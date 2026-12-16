@@ -26,6 +26,12 @@ connecting them, in `map.json`. Run every step yourself, from scan to finished p
   it goes into the repo), add `--work <folder>` and `--out <folder>` to every command, and write
   `map.json` into the `--out` folder. Suggest adding `.trailhead/` to the repo's `.gitignore`, but
   don't edit it unasked.
+- **Check the output folder is allowed.** Before writing into the repo, read its contributor
+  rules (README, CONTRIBUTING, AGENTS.md or CLAUDE.md) and any test that checks which files or
+  folders may exist (for example a test listing the allowed top-level docs). If they don't allow
+  `docs/repo-atlas/`, or you can't tell, tell the user what you found and ask where to put the
+  map; until they answer, write to a scratch folder with `--work` and `--out`. Never edit the
+  repo's tests, rules or `.gitignore` to make room for the map yourself.
 
 ## Maps are outputs
 
