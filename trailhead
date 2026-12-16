@@ -2,6 +2,8 @@
 """trailhead: run the scripted steps of repo-trailhead, with no AI.
 
     trailhead scan <repo>     collect facts            → <work>/facts.json
+                              and save <out>/map.json, if there is one, with the paths
+                              changed since its commit → <work>/previous.json
     trailhead check <repo>    check <out>/map.json against <work>/facts.json
     trailhead render <repo>   check, lay out           → <work>/layout.json,
                               run the line checks on every screen,
@@ -12,7 +14,8 @@ By default the work folder is <repo>/.trailhead (keep it git-ignored in that rep
 output folder is <repo>/docs/repo-atlas. Pass --work and --out to use other folders, for
 example a scratch folder; map.json is read from (and written back to) the output folder.
 
-render sets map.json's repo.generated_on to today. When the layout fails the line checks
+check (and render) hold a rerun to the previous map: a box whose files didn't change keeps
+its id, place and wording. render sets map.json's repo.generated_on to today. When the layout fails the line checks
 (line_checks.py), render prints each failed check and draws nothing; --fallback-layout lays
 the wide views out with ELK instead, and --draw-anyway draws the page despite the problems,
 with a warning.
@@ -85,7 +88,32 @@ def cmd_scan(args: argparse.Namespace) -> int:
     out = _work_dir(args) / "facts.json"
     scan.write_facts(facts, out)
     print(f"trailhead scan: {len(facts['files'])} tracked files → {out}", file=sys.stderr)
+    save_previous(args)
     return 0
+
+
+def save_previous(args: argparse.Namespace) -> None:
+    """Save the map already in the output folder, if any, as <work>/previous.json, with its
+    commit and the paths changed since, so check holds a rerun to the parts that didn't change.
+    With no map there, remove an old record."""
+    record = _work_dir(args) / "previous.json"
+    map_path = _out_dir(args) / "map.json"
+    if not map_path.exists():
+        record.unlink(missing_ok=True)
+        return
+    old = _read_json(map_path, "")
+    commit = old.get("repo", {}).get("commit") if isinstance(old, dict) and isinstance(old.get("repo"), dict) else None
+    try:
+        changed = scan.changed_since(args.repo, commit)
+    except scan.ScanError as err:
+        raise CommandError(str(err)) from err
+    record.write_text(json.dumps({"commit": commit, "changed": changed, "map": old}, indent=1) + "\n", encoding="utf-8")
+    if changed is None:
+        print(f"trailhead scan: found a previous map, but can't tell what changed since its commit "
+              f"({commit!r}); nothing is held to it", file=sys.stderr)
+    else:
+        print(f"trailhead scan: found the previous map ({commit[:7]}); {len(changed)} path(s) changed since. "
+              f"check holds every part that didn't change to it → {record}", file=sys.stderr)
 
 
 def _checked_map(args: argparse.Namespace) -> tuple[dict, dict, list[str]]:
@@ -99,7 +127,9 @@ def _checked_map(args: argparse.Namespace) -> tuple[dict, dict, list[str]]:
         raise CommandError(str(err)) from err
     allowed = check_map.read_allow_list(work / "allow.txt")
     read_doc = check_map.doc_reader(args.repo, facts) if isinstance(facts, dict) else None
-    return map_data, facts, check_map.check_map(map_data, facts, icons, allowed, read_doc)
+    record = work / "previous.json"
+    previous = _read_json(record, "") if record.exists() else None
+    return map_data, facts, check_map.check_map(map_data, facts, icons, allowed, read_doc, previous)
 
 
 def _report(name: str, map_path: Path, problems: list[str]) -> int:
@@ -240,7 +270,8 @@ def build_parser() -> argparse.ArgumentParser:
         command.set_defaults(func=func, command_name=name)
         return command
 
-    add("scan", "collect facts about a repo into facts.json", cmd_scan, with_out=False)
+    add("scan", "collect facts about a repo into facts.json, and save the map already in the "
+        "output folder as the previous map", cmd_scan, with_out=True)
     add("check", "check map.json against facts.json", cmd_check, with_out=True)
     render_command = add("render", "check the map, lay it out, run the line checks and write map.html "
                          "and map.svg", cmd_render, with_out=True)

@@ -12,7 +12,7 @@ import json
 import posixpath
 import re
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterator
 
 SCHEMA_VERSION = 4
 # Older versions an upgrade brings up to SCHEMA_VERSION by setting the number and adding the
@@ -55,19 +55,121 @@ VALUE_PATTERNS = (
 
 
 def check_map(map_data: object, facts: dict, icons: set[str], allowed: set[str],
-              read_doc: Callable[[str], str | None] | None = None) -> list[str]:
+              read_doc: Callable[[str], str | None] | None = None,
+              previous: dict | None = None) -> list[str]:
     """Return every problem found in `map_data`; an empty list means it passes.
 
     `facts` is the parsed facts.json, `icons` the valid Lucide icon names and `allowed` the
     exact strings that may match a value pattern (the allow list). `read_doc` returns a Markdown
     doc's text by repo path (see `doc_reader`); with it, every quote must appear word for word in
-    its doc's prose. Without it, that one rule is skipped.
+    its doc's prose. Without it, that one rule is skipped. `previous` is the previous run's
+    record that `trailhead scan` saves (`{"commit", "changed", "map"}`, see `kept_problems`);
+    with it, the parts of the repo that haven't changed must keep their place and wording.
     """
     if not isinstance(map_data, dict):
         return ["map: the file must hold a JSON object"]
     checker = _Checker(facts, icons, allowed, read_doc)
     checker.check_top(map_data)
+    if previous:
+        checker.problems += kept_problems(map_data, previous, facts)
     return checker.problems
+
+
+# --- a rerun keeps what hasn't changed ---------------------------------------
+
+KEPT_FIELDS = ("label", "icon", "folder", "purpose", "quote", "outside", "sources")
+
+
+def _screens(screen: dict, screen_id: str = "_root") -> Iterator[tuple[str, dict]]:
+    """Every screen of a map, with its id: "_root", then each sub-map by its parent box's id."""
+    yield screen_id, screen
+    for node in screen.get("nodes", []) if isinstance(screen.get("nodes"), list) else []:
+        if isinstance(node, dict) and isinstance(node.get("children"), dict):
+            yield from _screens(node["children"], str(node.get("id")))
+
+
+def _boxes(map_data: dict) -> dict[str, tuple[str, dict]]:
+    """Every box of a map by id, with the id of the screen it is on."""
+    return {node["id"]: (screen_id, node) for screen_id, screen in _screens(map_data)
+            for node in screen.get("nodes", []) if isinstance(node, dict) and isinstance(node.get("id"), str)}
+
+
+def _box_paths(node: dict) -> list[str]:
+    """The repo paths a box stands on: its sources and its quote's doc."""
+    paths = [p for p in node.get("sources", []) if isinstance(p, str)]
+    quote = node.get("quote")
+    if isinstance(quote, dict) and isinstance(quote.get("source"), str):
+        paths.append(quote["source"].split("#", 1)[0])
+    return [_clean_path(p) for p in paths]
+
+
+def unchanged_boxes(previous_map: dict, changed: list[str], facts: dict) -> set[str]:
+    """The ids of the previous map's boxes whose paths all still exist and none of which (nor
+    anything inside them) is in `changed`."""
+    tracked = {f["path"] for f in facts.get("files", [])}
+    present = tracked | _parent_folders(tracked)
+
+    def unchanged(path: str) -> bool:
+        return path in present and not any(c == path or c.startswith(path + "/") for c in changed)
+
+    return {box_id for box_id, (_, node) in _boxes(previous_map).items()
+            if _box_paths(node) and all(unchanged(p) for p in _box_paths(node))}
+
+
+def kept_problems(map_data: dict, previous: dict, facts: dict) -> list[str]:
+    """Problems where `map_data` drops or changes a part of the previous map that the repo
+    didn't change. `previous` holds the previous map (`map`), its commit (`commit`) and the
+    paths changed since (`changed`, or None when that can't be told; then nothing is held).
+    A box whose paths didn't change keeps its id, screen, group, wording, sources and order;
+    its group keeps its label and tone; an arrow between two such boxes keeps its label and
+    kind."""
+    old, changed = previous.get("map"), previous.get("changed")
+    if not isinstance(old, dict) or changed is None:
+        return []
+    since = f"since {str(previous.get('commit'))[:7]}"
+    keep = unchanged_boxes(old, changed, facts)
+    old_boxes, new_boxes = _boxes(old), _boxes(map_data)
+    old_groups = {(s, g.get("id")): g for s, screen in _screens(old) for g in screen.get("groups", []) if isinstance(g, dict)}
+    new_groups = {(s, g.get("id")): g for s, screen in _screens(map_data) for g in screen.get("groups", []) if isinstance(g, dict)}
+    problems, groups_seen = [], set()
+    for box_id in sorted(keep):
+        where = f"kept.{box_id}"
+        old_screen, old_node = old_boxes[box_id]
+        if box_id not in new_boxes:
+            problems.append(f"{where}: box gone, but none of its files changed {since}; keep it as it was")
+            continue
+        new_screen, new_node = new_boxes[box_id]
+        if new_screen != old_screen:
+            problems.append(f"{where}: moved from screen {old_screen} to {new_screen}, but none of its files changed {since}")
+        if new_node.get("group") != old_node.get("group"):
+            problems.append(f"{where}: moved from group {old_node.get('group')} to {new_node.get('group')}, "
+                            f"but none of its files changed {since}")
+        for field in KEPT_FIELDS:
+            if new_node.get(field) != old_node.get(field):
+                problems.append(f"{where}.{field}: changed from {json.dumps(old_node.get(field))} to "
+                                f"{json.dumps(new_node.get(field))}, but none of its files changed {since}; keep it")
+        key = (old_screen, old_node.get("group"))
+        if key in old_groups and key not in groups_seen:
+            groups_seen.add(key)
+            new_group = new_groups.get((new_screen, new_node.get("group")), {})
+            for field in ("label", "tone"):
+                if new_group.get(field) != old_groups[key].get(field):
+                    problems.append(f"kept group {key[1]}.{field}: changed from {json.dumps(old_groups[key].get(field))} "
+                                    f"to {json.dumps(new_group.get(field))}, but it holds unchanged boxes; keep it")
+    for screen_id, screen in _screens(old):
+        new_screen = dict(_screens(map_data)).get(screen_id, {})
+        order = [n["id"] for n in screen.get("nodes", []) if isinstance(n, dict) and n.get("id") in keep]
+        new_order = [n["id"] for n in new_screen.get("nodes", []) if isinstance(n, dict) and n.get("id") in order]
+        if new_order != [i for i in order if i in new_order]:
+            problems.append(f"kept order on screen {screen_id}: unchanged boxes were {', '.join(order)}; keep that order")
+        new_edges = {(e.get("from"), e.get("to")): e for e in new_screen.get("edges", []) if isinstance(e, dict)}
+        for edge in screen.get("edges", []):
+            if isinstance(edge, dict) and edge.get("from") in keep and edge.get("to") in keep:
+                now = new_edges.get((edge["from"], edge["to"]))
+                if not now or (now.get("label"), now.get("kind")) != (edge.get("label"), edge.get("kind")):
+                    problems.append(f"kept edge {edge['from']} -> {edge['to']}: gone or changed, but neither box "
+                                    f"changed {since}; keep it as \"{edge.get('label')}\" ({edge.get('kind')})")
+    return problems
 
 
 class _Checker:

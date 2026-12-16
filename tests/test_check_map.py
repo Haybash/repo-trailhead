@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from fixture_repos import FIXTURES, ROOT, make_fixture_repo
+from fixture_repos import FIXTURES, ROOT, git, make_fixture_repo
 
 sys.path.insert(0, str(ROOT / "shared" / "scan"))
 sys.path.insert(0, str(ROOT / "skills" / "repo-atlas" / "scripts"))
@@ -358,7 +358,7 @@ class CheckCommandTests(unittest.TestCase):
     def run_trailhead(self, *args: str) -> subprocess.CompletedProcess:
         return subprocess.run(
             [sys.executable, str(ROOT / "trailhead"), *args, str(self.repo),
-             "--work", str(self.work)] + (["--out", str(self.out)] if args[0] in ("check", "upgrade") else []),
+             "--work", str(self.work)] + (["--out", str(self.out)] if args[0] in ("scan", "check", "upgrade") else []),
             capture_output=True, text=True,
         )
 
@@ -443,6 +443,106 @@ class CheckCommandTests(unittest.TestCase):
     def test_out_help_says_map_json_is_read_from_it(self) -> None:
         result = subprocess.run([sys.executable, str(ROOT / "trailhead"), "render", "--help"], capture_output=True, text=True)
         self.assertIn("map.json is read from it", " ".join(result.stdout.split()))
+
+
+
+class KeepPreviousMapTests(unittest.TestCase):
+    """A rerun keeps what hasn't changed: `trailhead scan` saves the map already in the output
+    folder with the paths changed since its commit, and `trailhead check` refuses a new map
+    that drops or rewords a box none of whose files changed. The fixture: the mixed repo's
+    map, then one small change to the repo (one file of the cleaning step)."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.repo = make_fixture_repo("mixed", Path(tmp.name))
+        self.work, self.out = Path(tmp.name) / "work", Path(tmp.name) / "out"
+        self.out.mkdir()
+        self.write_map(GOOD_MAP)  # the previous run's map, at the fixture's first commit
+        clean = self.repo / "src" / "pipeline" / "clean.py"
+        clean.write_text(clean.read_text(encoding="utf-8") + "\n# drop duplicate readings too\n", encoding="utf-8")
+        git(self.repo, "commit", "-qam", "Clean: drop duplicates")
+        self.scanned = self.run_trailhead("scan")
+        self.commit = git(self.repo, "rev-parse", "HEAD").strip()
+
+    def run_trailhead(self, command: str) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, str(ROOT / "trailhead"), command, str(self.repo),
+                               "--work", str(self.work), "--out", str(self.out)], capture_output=True, text=True)
+
+    def write_map(self, data: dict) -> None:
+        (self.out / "map.json").write_text(json.dumps(data), encoding="utf-8")
+
+    def rerun(self, change=None) -> subprocess.CompletedProcess:
+        """Write the rerun's map: the previous one at the new commit, with `change` applied;
+        return trailhead check's result."""
+        data = copy.deepcopy(GOOD_MAP)
+        data["repo"]["commit"] = self.commit
+        if change:
+            change(data)
+        self.write_map(data)
+        return self.run_trailhead("check")
+
+    def node(self, data: dict, node_id: str) -> dict:
+        for screen in [data] + [n["children"] for n in data["nodes"] if n.get("children")]:
+            for node in screen["nodes"]:
+                if node["id"] == node_id:
+                    return node
+        raise KeyError(node_id)
+
+    def test_scan_saves_the_previous_map_and_what_changed(self) -> None:
+        self.assertEqual(self.scanned.returncode, 0, self.scanned.stderr)
+        self.assertIn("1 path(s) changed since", self.scanned.stderr)
+        record = json.loads((self.work / "previous.json").read_text(encoding="utf-8"))
+        self.assertEqual(record["changed"], ["src/pipeline/clean.py"])
+        self.assertEqual(record["map"], GOOD_MAP)
+
+    def test_the_same_map_at_the_new_commit_passes(self) -> None:
+        result = self.rerun()
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_the_changed_part_may_change(self) -> None:
+        def reword(data: dict) -> None:
+            self.node(data, "clean-step")["purpose"] = "Drops bad and duplicate readings"
+            self.node(data, "pipeline")["purpose"] = "Loads, cleans, de-duplicates and summarises"
+        result = self.rerun(reword)
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_an_unchanged_box_keeps_its_id_and_wording(self) -> None:
+        result = self.rerun(lambda d: self.node(d, "runner").update(label="Command runner"))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('kept.runner.label: changed from "', result.stdout)
+        renamed = self.rerun(lambda d: [self.node(d, "load-step").update(id="loader"),
+                                        d["nodes"][1]["children"]["edges"][0].update({"from": "loader"})])
+        self.assertIn("kept.load-step: box gone, but none of its files changed since", renamed.stdout)
+
+    def test_an_unchanged_box_keeps_its_group_and_the_group_its_name(self) -> None:
+        moved = self.rerun(lambda d: self.node(d, "settings").update(group="run"))
+        self.assertIn("kept.settings: moved from group inputs to run", moved.stdout)
+        renamed = self.rerun(lambda d: d["groups"][1].update(label="Data in"))
+        self.assertIn('kept group inputs.label: changed from "Inputs" to "Data in"', renamed.stdout)
+
+    def test_unchanged_boxes_keep_their_order_and_arrows(self) -> None:
+        def swap(data: dict) -> None:
+            nodes = data["nodes"]
+            a, b = nodes.index(self.node(data, "readings")), nodes.index(self.node(data, "settings"))
+            nodes[a], nodes[b] = nodes[b], nodes[a]
+        self.assertIn("kept order on screen _root", self.rerun(swap).stdout)
+        relabel = self.rerun(lambda d: d["edges"][2].update(label="sets up"))
+        self.assertIn("kept edge settings -> runner: gone or changed", relabel.stdout)
+
+    def test_a_previous_commit_this_repo_does_not_know_holds_nothing(self) -> None:
+        old = copy.deepcopy(GOOD_MAP)
+        old["repo"]["commit"] = "--output=elsewhere"
+        self.write_map(old)
+        scanned = self.run_trailhead("scan")
+        self.assertIn("can't tell what changed", scanned.stderr)
+        result = self.rerun(lambda d: self.node(d, "runner").update(label="Command runner"))
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_no_map_in_the_output_folder_removes_an_old_record(self) -> None:
+        (self.out / "map.json").unlink()
+        self.assertEqual(self.run_trailhead("scan").returncode, 0)
+        self.assertFalse((self.work / "previous.json").exists())
 
 
 if __name__ == "__main__":

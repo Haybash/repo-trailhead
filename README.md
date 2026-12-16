@@ -45,7 +45,7 @@ In the mapped repo:
 | `docs/repo-atlas/map.html` | The page. One file, works offline. | Yes |
 | `docs/repo-atlas/map.json` | The map itself: boxes, groups, arrows, quotes, sources. | Yes |
 | `docs/repo-atlas/map.svg` | A still image of the top screen, for READMEs. | Yes, if you embed it |
-| `.trailhead/` | Working files (`facts.json`, `layout.json`). | No: add it to `.gitignore` |
+| `.trailhead/` | Working files (`facts.json`, `layout.json`, and `previous.json` on a rerun). | No: add it to `.gitignore` |
 
 To put the output somewhere else first, for example a scratch folder to review, ask the agent to
 use one, or pass `--work <folder> --out <folder>` to the commands below.
@@ -70,7 +70,7 @@ These commands re-check, re-draw or upgrade a map without changing its content; 
 this repo's root:
 
 ```sh
-./trailhead scan  <repo>   # refresh facts.json, if the repo changed
+./trailhead scan  <repo>   # refresh facts.json, and save the current map as the previous one
 ./trailhead check <repo>   # every box must cite real files; no values in the text
 ./trailhead render <repo>  # check again, lay out, check the lines, write map.html and map.svg
 ./trailhead upgrade <repo> # bring a map from an older format version up to the current one

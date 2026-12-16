@@ -98,6 +98,12 @@ Details. At least one group on a screen has no `spans`.
 It reports every problem, one per line, and fails if there is any:
 
 - `note` is the exact "don't edit" line above, and `schema_version` is 4;
+- on a rerun (`trailhead scan` found a map in the output folder and saved it as
+  `<work>/previous.json`, with the paths changed since its commit): a box of the previous map
+  none of whose sources or quote doc changed keeps its id, screen, group, `label`, `icon`,
+  `folder`, `purpose`, `quote`, `outside` and `sources`; its group keeps its `label` and
+  `tone`; such boxes keep their order; an arrow between two of them keeps its `label` and
+  `kind`. When the previous commit isn't known to the repo, nothing is held;
 - every `sources` path and `quote.source` path is a tracked file, or a folder holding one, in
   `facts.json`;
 - every node has at least one source;

@@ -120,6 +120,23 @@ def _git(root: Path, *args: str) -> str:
     return result.stdout
 
 
+COMMIT_ID = re.compile(r"[0-9a-f]{7,40}")
+
+
+def changed_since(repo: Path, commit: str) -> list[str] | None:
+    """The tracked paths that changed between `commit` and the working tree of `repo` (commits
+    since, plus uncommitted changes), sorted; None when `commit` isn't a commit id this repo
+    knows, so nothing can be said about what changed."""
+    if not isinstance(commit, str) or not COMMIT_ID.fullmatch(commit):
+        return None
+    root = _repo_root(repo)
+    try:
+        since = _git(root, "diff", "--name-only", "-z", f"{commit}^{{commit}}", "--")
+    except ScanError:
+        return None
+    return sorted({p for p in since.split("\0") if p})
+
+
 def _repo_root(repo: Path) -> Path:
     if not repo.is_dir():
         raise ScanError(f"not a folder: {repo}")

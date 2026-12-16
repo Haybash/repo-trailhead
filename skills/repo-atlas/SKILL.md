@@ -38,6 +38,7 @@ suggest the change. Every `map.json` starts with the `note` field from the forma
 
 1. Run `trailhead scan REPO`. Then read `facts.json` and the repo's top README before anything
    else. `shared/schema/facts.schema.md` (in `$SKILL_DIR/../..`) explains each field.
+   If the scan says it found the previous map, this is a rerun: see "Rerunning" below first.
 2. Find the repo's purpose in one line, in the README's own words where possible.
 3. Choose the top-level boxes by what each part is for, seen from the reader's side. Merge folders
    that serve one purpose. Split a folder only when it does two unrelated jobs.
@@ -81,12 +82,30 @@ the screen, width, level, measure and how far over the limit it is, and draws no
 1. Never edit positions, routes or `layout.json`. Fix only `map.json`'s content, with one of
    these: regroup boxes so arrows run between neighbouring rows; move detail into a sub-map;
    mark a group of rules, guides or tests `"spans": "all"`; or drop a weak arrow the facts
-   barely support. Then run `trailhead check REPO` and `trailhead render REPO` again.
+   barely support. Then run `trailhead check REPO` and `trailhead render REPO` again. On a
+   rerun, change only parts whose files changed; if no such fix helps, go to step 2.
 2. Make that one retry only. If it still fails, run `trailhead render REPO --fallback-layout`
    (ELK's layout, checked the same way).
 3. If that fails too, run `trailhead render REPO --draw-anyway`. It draws the page and warns.
    Tell the user plainly which checks failed and that the lines are untidy. Never leave a
    failure out of the report.
+
+## Rerunning
+
+When the output folder already holds a `map.json`, `trailhead scan` saves it in the work folder
+as `previous.json`: `map` is the last run's map, `commit` its commit and `changed` the repo paths
+changed since (`null` when that can't be told). Read it before anything else, and start from
+that map, not from a blank page:
+
+- Keep every group name, box id, order and wording for parts of the repo that haven't changed.
+  Change only what the repo changed: add, remove or reword the boxes whose files are in
+  `changed`, and their arrows. A small repo change gives a small diff; with nothing changed,
+  write the same map with the new commit.
+- `trailhead check` holds you to this: it refuses a map that drops, moves or rewords a box none
+  of whose sources (or quote's doc) changed, renames or recolours its group, reorders such boxes,
+  or drops or relabels an arrow between two of them.
+- If the previous map broke a rule that `check` now enforces, the check's other problems say so;
+  fix those, and say in your report what changed and why.
 
 ## Writing map.json
 
