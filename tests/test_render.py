@@ -253,7 +253,7 @@ def lanes_map() -> dict:
              ("board", "kit", "feeds"), ("kit", "site", "freezes episode pages"),
              ("site", "guard", "checks with"), ("kit", "guard", "checks with")]
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "repo": {"name": "lanes", "purpose": "Test map", "commit": "a" * 40, "generated_on": "2026-12-15"},
         "layout_type": "layered",
         "groups": [{"id": g, "label": g.title(), "tone": i + 1} for i, g in enumerate(groups)],
@@ -419,6 +419,22 @@ class RenderUnitTest(unittest.TestCase):
         self.assertEqual(page.count("</script>"), 2)  # the data block and the page script
         self.assertEqual(page_data(page)["map"]["nodes"][0]["purpose"], tricky)
         self.assertIn("Ends &lt;/script&gt;&lt;b&gt;here", page)
+
+    @unittest.skipUnless(LUCIDE.is_dir(), "icons need `npm ci`")
+    def test_an_outside_box_is_marked_in_the_outline_and_the_image(self) -> None:
+        outside = self.map["nodes"][0]
+        outside["outside"] = True
+        outside.pop("folder", None)
+        inside = self.map["nodes"][1]
+        links = render.link_targets(self.map, self.facts, Path("/repo"), Path("/repo/docs/repo-atlas"))
+        page = render.render_page(self.map, self.layout, self.facts, links, LUCIDE)
+        outline = page.split("<noscript>")[1]
+        self.assertIn(f"<strong>{outside['label']}</strong> (outside this repo):", outline)
+        self.assertNotIn(f"<strong>{inside['label']}</strong> (outside this repo)", outline)
+        self.assertIn('id="key-outside" hidden', page)  # the page's script shows it
+        image = render.render_svg(self.map, self.layout, LUCIDE)
+        self.assertEqual(image.count('class="box outside"'), 1)
+        self.assertEqual(image.count(">outside this repo</text>"), 1)
 
     def test_relative_links_from_the_output_folder(self) -> None:
         links = render.link_targets(self.map, self.facts, Path("/repo"), Path("/repo/docs/repo-atlas"))

@@ -38,17 +38,22 @@ connecting them, in `map.json`. Run every step yourself, from scan to finished p
    them under a parent box as a sub-map (`children`). Never add a box just to fill space.
 5. Name each box in plain words, at most 8 words, by purpose: "Weekly dashboard", not `scripts/`.
    Put the main folder or file in `folder`. Pick a Lucide icon that fits the purpose.
-6. Draw an edge only when the facts show a link: an import (`code_links`), a doc link
-   (`docs[].links`), a script that reads or writes another part's files, or the README saying so.
+6. Add an outside box (`"outside": true`) for something beyond the repo that the main path
+   starts from or ends in, when a repo doc describes it: a data source, a service the code
+   calls, a host or platform it publishes to. Give it no `folder`; its `sources` are the docs
+   that describe it. Put it in the group whose work it feeds or receives. Use at most 3 per
+   screen (they don't count toward the 9), and none for tools every repo uses (git, Python).
+7. Draw an edge only when the facts show a link: an import (`code_links`), a doc link
+   (`docs[].links`), a script that reads or writes another part's files, or a doc saying so.
    Label it with a short verb phrase: "builds", "feeds", "documents".
-7. Quote the side-card text from the doc that owns the part: copy one or two sentences word for
+8. Quote the side-card text from the doc that owns the part: copy one or two sentences word for
    word, with the doc's path and heading as `source`. Drop Markdown marks (link brackets,
    backticks, emphasis), since the page shows plain text. Write a one-line `purpose` for every box; it
    stands alone only when no doc covers the part. Never write values (see below).
-8. Put every top-level folder and top-level doc in some box's `sources` or in `skipped`, with a
+9. Put every top-level folder and top-level doc in some box's `sources` or in `skipped`, with a
    reason.
-9. Run `trailhead check REPO`. Fix everything it reports and run it again, until it passes.
-10. Run `trailhead render REPO`, which computes the layout and writes the page. Report the paths
+10. Run `trailhead check REPO`. Fix everything it reports and run it again, until it passes.
+11. Run `trailhead render REPO`, which computes the layout and writes the page. Report the paths
     of `map.html`, `map.json` and `map.svg`, and summarise the boxes in a few lines.
 
 ## Writing map.json
@@ -59,7 +64,8 @@ before writing the file. Points that are easy to miss:
 - `repo.commit` is `facts.json`'s `repo.commit`; `generated_on` is today's date.
 - Ids are lower-case words joined by hyphens, unique across the whole map, sub-maps included.
 - Groups are coloured bands of related boxes. Use 2 to 4 groups per screen, each with its own
-  `tone` from 1 to 6. A group needs at least one box.
+  `tone` from 1 to 6. A group needs at least one box, and at most 4 keeps it to one row on
+  wide screens.
 - Icons: any name from `node_modules/lucide-static/icons/` without `.svg`. To find one, search
   `node_modules/lucide-static/tags.json`, which lists keywords for each icon.
 - `sources` can name folders (`src/pipeline`) or files. Cite what the box really stands for.

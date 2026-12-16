@@ -17,6 +17,7 @@
 
   var nodes = {};
   var screenOf = {};
+  var hasOutside = false;
   var state = { screen: ROOT, level: "overview", card: null };
 
   var el = {
@@ -43,12 +44,14 @@
     screen.nodes.forEach(function (node) {
       nodes[node.id] = node;
       screenOf[node.id] = screenId;
+      if (node.outside) hasOutside = true;
       if (node.children && node.children.nodes && node.children.nodes.length) {
         indexScreen(node.children, node.id);
       }
     });
   }
   indexScreen(DATA.map, ROOT);
+  document.getElementById("key-outside").hidden = !hasOutside;
 
   function screenData(id) {
     return id === ROOT ? DATA.map : nodes[id].children;
@@ -246,7 +249,7 @@
   }
 
   function drawNode(node, box, tone) {
-    var card = make("div", "node tone-" + tone);
+    var card = make("div", "node tone-" + tone + (node.outside ? " node-outside" : ""));
     card.dataset.id = node.id;
     if (state.card === node.id) card.classList.add("is-open");
     place(card, box);
@@ -260,7 +263,8 @@
     hit.appendChild(badge);
     var text = make("span", "node-text");
     text.appendChild(make("span", "node-label", node.label));
-    if (node.folder) text.appendChild(make("span", "node-folder", node.folder));
+    if (node.outside) text.appendChild(make("span", "node-folder node-where", "outside this repo"));
+    else if (node.folder) text.appendChild(make("span", "node-folder", node.folder));
     hit.appendChild(text);
     if (hasSubmap(node)) {
       var sub = make("span", "node-sub");
@@ -321,8 +325,9 @@
     el.cardIcon.textContent = "";
     el.cardIcon.appendChild(icon(node.icon));
     el.cardTitle.textContent = node.label;
-    el.cardFolder.textContent = node.folder || "";
-    el.cardFolder.hidden = !node.folder;
+    el.cardFolder.textContent = node.outside ? "Outside this repo" : (node.folder || "");
+    el.cardFolder.hidden = !node.outside && !node.folder;
+    el.cardFolder.classList.toggle("is-where", Boolean(node.outside));
     el.cardPurpose.textContent = node.purpose;
 
     el.cardQuote.hidden = !node.quote;

@@ -103,7 +103,7 @@ export function boxHeight(node, width, level) {
   const inner = width - 2 * BOX.padX - 2 * BOX.border;
   const labelWidth = inner - BOX.icon - BOX.iconGap - (node.children ? BOX.badge : 0);
   const head = lineCount(node.label, LABEL.charWidth, labelWidth, LABEL.maxLines) * LABEL.lineHeight
-    + (node.folder ? FOLDER_HEIGHT : 0) + 1;
+    + (node.folder || node.outside ? FOLDER_HEIGHT : 0) + 1; // an outside box says so on that line
   let height = 2 * BOX.padY + 2 * BOX.border + Math.max(BOX.icon, head);
   if (level === "details") {
     height += BOX.gap + lineCount(node.purpose, SMALL.charWidth, inner, SMALL.maxLines) * SMALL.lineHeight;

@@ -13,7 +13,7 @@ details, even when the repo holds them.
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "repo": {
     "name": "weather-digest",
     "purpose": "Turns daily station readings into a one-page summary",
@@ -44,7 +44,7 @@ details, even when the repo holds them.
 
 | Field | Required | Meaning |
 |---|---|---|
-| `schema_version` | yes | Format version, currently `1`. |
+| `schema_version` | yes | Format version, currently `2` (version 2 added `outside`). |
 | `repo` | yes | `name`, `purpose` (one line, in the README's own words where possible), `commit` (the `facts.json` commit the map was made from) and `generated_on` (`YYYY-MM-DD`). |
 | `layout_type` | yes | `"layered"`, the only layout in this version. |
 | `groups`, `nodes`, `edges` | yes | The top-level screen (below). |
@@ -66,13 +66,14 @@ group and a node may share an id.
 |---|---|---|
 | `id` | yes | Lower-case letters, digits and hyphens, starting with a letter or digit. Unique across the whole map, sub-maps included, because it appears in page links such as `map.html#pipeline/details`. |
 | `label` | yes | What the part is for, in plain words, at most 8 words. "Weekly dashboard", not `scripts/`. |
-| `folder` | no | The main folder or file, shown as small text under the label. |
+| `folder` | no | The main folder or file, shown as small text under the label. Not on an outside box. |
 | `icon` | yes | A Lucide icon name, such as `workflow` or `book-open` (any file name in `node_modules/lucide-static/icons/`, without `.svg`). |
 | `group` | yes | The `id` of a group on the same screen. |
 | `purpose` | yes | One line saying what the part does. |
 | `quote` | no | `{"text", "source"}`: at most 2 sentences copied from the repo doc that owns this part, and that doc's path with an optional `#heading`. Use a quote whenever a doc covers the part; the purpose line alone is for parts no doc covers. |
 | `sources` | yes | At least one repo-relative path, file or folder, of what this box stands for. |
-| `children` | no | A sub-map: `{"groups", "nodes", "edges"}`. The box then shows "Open map". |
+| `children` | no | A sub-map: `{"groups", "nodes", "edges"}`. The box then shows "Open map". Not on an outside box. |
+| `outside` | no | `true` for something outside the repo that its parts depend on or deliver to, such as a data source, a host or a platform. The page draws it as a dashed box marked "outside this repo". Its `sources` are the repo's Markdown docs that describe it. |
 
 **`edges[]`**: an arrow between two boxes on the same screen.
 
@@ -89,8 +90,10 @@ It reports every problem, one per line, and fails if there is any:
 - every `sources` path and `quote.source` path is a tracked file, or a folder holding one, in
   `facts.json`;
 - every node has at least one source;
-- a screen has at most 9 nodes; a node label has at most 8 words; an edge label at most 4 words;
-  a quote at most 2 sentences;
+- a screen has at most 9 nodes, not counting outside boxes, and at most 3 outside boxes; a node
+  label has at most 8 words; an edge label at most 4 words; a quote at most 2 sentences;
+- an outside box has no `folder` and no `children`, and every one of its `sources` is a Markdown
+  doc listed in `facts.json`'s `docs`;
 - every edge joins two nodes on its screen; every node's group exists on its screen;
 - every icon is a Lucide icon name;
 - every top-level folder and top-level doc (a Markdown file at the repo root) is covered: the

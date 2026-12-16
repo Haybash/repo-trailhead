@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "repo": {
     "name": "code-only",
     "purpose": "A small Python app with a TypeScript front end and a build script",

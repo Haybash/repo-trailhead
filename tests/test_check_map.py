@@ -105,6 +105,55 @@ class CheckMapTests(unittest.TestCase):
             node(m, "runner")["quote"]["text"] = "One. Two. Three."
         self.assertOnly(self.problems(mutate), "map.nodes[runner].quote.text: has 3 sentences")
 
+    # Outside boxes: things beyond the repo, described by its docs.
+
+    @staticmethod
+    def outside_box(box_id: str) -> dict:
+        return {"id": box_id, "label": "Weather station feed", "icon": "database", "group": "inputs",
+                "purpose": "Sends the daily readings", "sources": ["docs/running.md"], "outside": True}
+
+    def test_outside_boxes_do_not_count_toward_nine(self) -> None:
+        def mutate(m: dict) -> None:
+            for index in range(4):
+                extra = copy.deepcopy(node(m, "runner"))
+                extra.pop("children", None)
+                extra["id"] = f"extra-{index}"
+                m["nodes"].append(extra)
+            m["nodes"] += [self.outside_box(f"feed-{index}") for index in range(3)]
+        self.assertEqual(self.problems(mutate), [])
+
+    def test_more_than_three_outside_boxes(self) -> None:
+        def mutate(m: dict) -> None:
+            m["nodes"] += [self.outside_box(f"feed-{index}") for index in range(4)]
+        self.assertOnly(self.problems(mutate), "map: has 4 outside boxes; a screen holds at most 3")
+
+    def test_outside_box_with_folder_or_sub_map(self) -> None:
+        def mutate(m: dict) -> None:
+            box = self.outside_box("feed")
+            box["folder"] = "feeds/"
+            part = {"id": "feed-part", "label": "Part", "icon": "database", "group": "feed-parts",
+                    "purpose": "One part", "sources": ["docs/running.md"]}
+            box["children"] = {"groups": [{"id": "feed-parts", "label": "Parts", "tone": 1}],
+                               "nodes": [part], "edges": []}
+            m["nodes"].append(box)
+        self.assertOnly(self.problems(mutate),
+                        "map.nodes[feed].folder: an outside box has no folder",
+                        "map.nodes[feed].children: an outside box can't have a sub-map")
+
+    def test_outside_box_sources_must_be_docs(self) -> None:
+        def mutate(m: dict) -> None:
+            box = self.outside_box("feed")
+            box["sources"] = ["config/settings.json", "data", "docs/pipeline.md"]
+            m["nodes"].append(box)
+        self.assertOnly(self.problems(mutate),
+                        "map.nodes[feed].sources[0]: \"config/settings.json\" is not a Markdown doc",
+                        "map.nodes[feed].sources[1]: \"data\" is not a Markdown doc")
+
+    def test_outside_must_be_true_or_false(self) -> None:
+        def mutate(m: dict) -> None:
+            node(m, "runner")["outside"] = "yes"
+        self.assertOnly(self.problems(mutate), "map.nodes[runner].outside: must be true or false")
+
     # References between parts of the map.
 
     def test_edge_to_missing_node(self) -> None:

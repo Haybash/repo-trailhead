@@ -127,7 +127,8 @@ def outline_html(map_data: dict, links: dict[str, str]) -> str:
         children = node.get("children") or {}
         inner = screen_list(children) if children.get("nodes") else ""
         return (
-            f"<li><strong>{html.escape(node['label'])}</strong>: {html.escape(node['purpose'])}"
+            f"<li><strong>{html.escape(node['label'])}</strong>"
+            f"{' (outside this repo)' if node.get('outside') else ''}: {html.escape(node['purpose'])}"
             f" ({sources}){inner}</li>"
         )
 
@@ -253,6 +254,8 @@ def _svg_style() -> str:
         ".page{fill:oklch(98.6% 0.004 250)}"
         ".box{fill:oklch(99.6% 0.002 250);stroke-width:1}"
         ".band{stroke-width:1}"
+        ".box.outside{fill:none;stroke-dasharray:5 4}"
+        f".folder.where{{font-family:{SVG_FONT};font-style:italic}}"
         ".band-label{font-size:11px;font-weight:700;letter-spacing:0.09em}"
         ".label{font-size:15px;font-weight:600;fill:oklch(25% 0.035 250)}"
         f".folder{{font-family:{SVG_MONO};font-size:11px;fill:oklch(50% 0.02 250)}}"
@@ -376,13 +379,16 @@ def render_svg(map_data: dict, layout: dict, lucide_dir: Path) -> str:
             f'<text class="label" x="{text_x:.1f}" y="{y + 26 + i * 18.75:.1f}">{esc(line)}</text>'
             for i, line in enumerate(lines)
         )
-        if node.get("folder"):
+        if node.get("outside"):
+            texts += (f'<text class="folder where" x="{text_x:.1f}" y="{y + 26 + len(lines) * 18.75 + 2:.1f}">'
+                      "outside this repo</text>")
+        elif node.get("folder"):
             folder = wrap_words(node["folder"].replace("/", "/ "), FOLDER_CHAR, text_width, 1)[0].replace("/ ", "/")
             texts += (f'<text class="folder" x="{text_x:.1f}" y="{y + 26 + len(lines) * 18.75 + 2:.1f}">'
                       f"{esc(folder)}</text>")
         parts.append(
             f'<g class="t{tones[node["group"]]}">'
-            f'<rect class="box" x="{x + 0.5:.1f}" y="{y + 0.5:.1f}" width="{box["width"] - 1:.1f}" '
+            f'<rect class="{"box outside" if node.get("outside") else "box"}" x="{x + 0.5:.1f}" y="{y + 0.5:.1f}" width="{box["width"] - 1:.1f}" '
             f'height="{box["height"] - 1:.1f}" rx="10"/>'
             f'<rect class="tile" x="{x + 12:.1f}" y="{y + 11:.1f}" width="32" height="32" rx="8"/>'
             f'<use class="tile-icon" href="#i-{node["icon"]}" x="{x + 19:.1f}" y="{y + 18:.1f}" width="18" height="18"/>'

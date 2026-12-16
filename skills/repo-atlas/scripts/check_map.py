@@ -12,7 +12,9 @@ import posixpath
 import re
 from pathlib import Path
 
-MAX_NODES_PER_SCREEN = 9
+SCHEMA_VERSION = 2
+MAX_NODES_PER_SCREEN = 9  # boxes for parts of the repo; outside boxes are counted apart
+MAX_OUTSIDE_PER_SCREEN = 3
 MAX_LABEL_WORDS = 8
 MAX_EDGE_LABEL_WORDS = 4
 MAX_QUOTE_SENTENCES = 2
@@ -54,6 +56,7 @@ class _Checker:
         self.problems: list[str] = []
         self.tracked = {f["path"] for f in facts.get("files", [])}
         self.folders = _parent_folders(self.tracked)
+        self.docs = {d["path"] for d in facts.get("docs", [])}
         self.ids_seen: dict[str, dict[str, str]] = {"group": {}, "node": {}}
         self.covered: list[str] = []
 
@@ -63,8 +66,8 @@ class _Checker:
     # --- top level ---------------------------------------------------------
 
     def check_top(self, data: dict) -> None:
-        if data.get("schema_version") != 1:
-            self.add("schema_version", f"must be 1, found {data.get('schema_version')!r}")
+        if data.get("schema_version") != SCHEMA_VERSION:
+            self.add("schema_version", f"must be {SCHEMA_VERSION}, found {data.get('schema_version')!r}")
         if data.get("layout_type") != "layered":
             self.add("layout_type", f"must be \"layered\", found {data.get('layout_type')!r}")
         self.check_repo(data.get("repo"))
@@ -126,8 +129,13 @@ class _Checker:
         nodes = nodes if isinstance(nodes, list) else []
         edges = edges if isinstance(edges, list) else []
 
-        if len(nodes) > MAX_NODES_PER_SCREEN:
-            self.add(where, f"has {len(nodes)} nodes; a screen holds at most {MAX_NODES_PER_SCREEN}. Nest some under a parent node")
+        outside = [n for n in nodes if isinstance(n, dict) and n.get("outside") is True]
+        inside = len(nodes) - len(outside)
+        if inside > MAX_NODES_PER_SCREEN:
+            self.add(where, f"has {inside} nodes; a screen holds at most {MAX_NODES_PER_SCREEN}, outside boxes aside. "
+                            "Nest some under a parent node")
+        if len(outside) > MAX_OUTSIDE_PER_SCREEN:
+            self.add(where, f"has {len(outside)} outside boxes; a screen holds at most {MAX_OUTSIDE_PER_SCREEN}")
         if not nodes:
             self.add(where, "has no nodes")
 
@@ -184,6 +192,11 @@ class _Checker:
                 if self.check_path(f"{where}.sources[{index}]", path):
                     self.covered.append(_clean_path(path))
 
+        if "outside" in node and not isinstance(node["outside"], bool):
+            self.add(f"{where}.outside", f"must be true or false, found {node['outside']!r}")
+        elif node.get("outside"):
+            self.check_outside(node, where)
+
         if "quote" in node and node["quote"] is not None:
             self.check_quote(node["quote"], f"{where}.quote")
         if "children" in node and node["children"] is not None:
@@ -191,6 +204,18 @@ class _Checker:
                 self.check_screen(node["children"], f"{where}.children")
             else:
                 self.add(f"{where}.children", "must be an object with groups, nodes and edges")
+
+    def check_outside(self, node: dict, where: str) -> None:
+        """An outside box stands for something beyond the repo, described by the repo's docs."""
+        if node.get("folder"):
+            self.add(f"{where}.folder", "an outside box has no folder; what it stands for isn't in the repo")
+        if node.get("children"):
+            self.add(f"{where}.children", "an outside box can't have a sub-map")
+        for index, path in enumerate(node.get("sources") or []):
+            known = _is_text(path) and (_clean_path(path) in self.tracked or _clean_path(path) in self.folders)
+            if known and _clean_path(path) not in self.docs:
+                self.add(f"{where}.sources[{index}]",
+                         f"\"{path}\" is not a Markdown doc; an outside box's sources are the docs that describe it")
 
     def check_quote(self, quote: object, where: str) -> None:
         if not isinstance(quote, dict) or not _is_text(quote.get("text")) or not _is_text(quote.get("source")):

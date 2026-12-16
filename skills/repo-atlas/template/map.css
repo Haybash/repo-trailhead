@@ -250,6 +250,13 @@ h1 {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 
+/* Something outside the repo (a data source, a host): dashed, on the band's own tint. */
+.node-outside {
+  border-style: dashed; background: transparent; box-shadow: none;
+  border-color: oklch(calc(var(--box-line-l) - 18%) calc(var(--box-line-c) + 0.03) var(--h));
+}
+.node-where { font-family: var(--font); font-style: italic; }
+
 .node-sub {
   position: absolute; top: 8px; right: 8px;
   display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px;
@@ -320,6 +327,7 @@ h1 {
 .card-heading h2 { margin: 0; font-size: var(--text-lg); line-height: 1.25; text-wrap: balance; overflow-wrap: anywhere; }
 .card-heading h2:focus { outline: none; }
 .card-folder { margin: 2px 0 0; font-family: var(--mono); font-size: var(--text-xs); color: var(--ink-muted); overflow-wrap: anywhere; }
+.card-folder.is-where { font-family: var(--font); font-style: italic; }
 
 .card-close {
   display: grid; place-items: center; width: 36px; height: 36px; margin: -6px -6px 0 0;
@@ -377,6 +385,8 @@ h1 {
 .key svg path { fill: none; stroke: var(--edge); stroke-width: 1.5; }
 .key svg .key-dash { stroke: var(--edge-soft); stroke-dasharray: 5 4; }
 .key svg .key-head { fill: var(--edge); stroke: none; }
+.key div[hidden] { display: none; }
+.key-outside { width: 26px; height: 14px; border: 1px dashed var(--edge); border-radius: 4px; }
 .key-link { color: var(--link); text-decoration: underline; text-underline-offset: 0.18em; }
 .snapshot { margin: 0; }
 

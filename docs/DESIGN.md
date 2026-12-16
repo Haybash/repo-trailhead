@@ -192,6 +192,10 @@ lighter surfaces instead.
 - **States:** hover darkens the border; the open box gets a 2px ring in its group's label ink;
   keyboard focus draws the focus-blue ring around the whole box. A box with a sub-map shows a
   small "layers" badge in its top-right corner.
+- **Outside box:** something outside the repo (a data source, a host, a platform). Same shape
+  and content, but a dashed border, no fill and no shadow, so it sits on the band's tint; in
+  place of the folder it says "outside this repo" in italic. The footer key gains a dashed
+  swatch, "outside this repo", when the map has one.
 
 ### Group band
 - A tinted field (14px radius) with a 1px border one step darker and an uppercase label at top

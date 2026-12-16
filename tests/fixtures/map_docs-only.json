@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "repo": {
     "name": "docs-only",
     "purpose": "The Field Handbook explains how the volunteer team runs its weekend clean-ups",
