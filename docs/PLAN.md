@@ -134,7 +134,7 @@ repo-trailhead/
 
 The quiz will later sit in `skills/trailhead-quiz/` and reuse `shared/scan/` and `map.json`. Nothing for it gets built now.
 
-Language split: Python 3 with only the standard library for the scanner, checks, renderer and tests, matching IBKR. A small Node script runs ELK only, because ELK is a JavaScript library. The skill needs Python 3.10+ and Node 18+ on the machine running it. `[TODO: confirm the minimum versions during M4; the dev machine has Python 3.11 and Node 26]`
+Language split: Python 3 with only the standard library for the scanner, checks, renderer and tests, matching IBKR. A small Node script runs ELK only, because ELK is a JavaScript library. The skill needs Python 3.10+ and Node 18+ on the machine running it. Checked by reading the code (2026-12-15): it uses nothing newer than Python 3.10 or Node 18, and `install.sh` checks both. Only Python 3.11 and Node 26 have been run.
 
 ## Milestones
 

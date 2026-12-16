@@ -242,6 +242,96 @@ class LayoutTest(unittest.TestCase):
         self.assertEqual(again.read_text("utf-8"), (entry["work"] / "layout.json").read_text("utf-8"))
 
 
+def lanes_map() -> dict:
+    """A made-up map shaped like the first real run's (four bands, nine boxes, three side
+    lanes on phones). There, lane labels landed in the same row as other labels and read as
+    one phrase ("freezes episode pages checks with")."""
+    groups = {"rules": ["agents", "book", "notes"], "checks": ["tests"],
+              "make": ["build", "board"], "share": ["kit", "site", "guard"]}
+    edges = [("notes", "build", "documents"), ("tests", "build", "pins output of"),
+             ("build", "board", "renders"), ("build", "site", "rebuilds front page"),
+             ("board", "kit", "feeds"), ("kit", "site", "freezes episode pages"),
+             ("site", "guard", "checks with"), ("kit", "guard", "checks with")]
+    return {
+        "schema_version": 1,
+        "repo": {"name": "lanes", "purpose": "Test map", "commit": "a" * 40, "generated_on": "2026-12-15"},
+        "layout_type": "layered",
+        "groups": [{"id": g, "label": g.title(), "tone": i + 1} for i, g in enumerate(groups)],
+        "nodes": [{"id": n, "label": f"The {n} part", "folder": f"{n}/", "icon": "box", "group": g,
+                   "purpose": f"Does the {n} work", "sources": [f"{n}"]}
+                  for g, ids in groups.items() for n in ids],
+        "edges": [{"from": a, "to": b, "label": label, "kind": "flow"} for a, b, label in edges],
+        "skipped": [],
+    }
+
+
+ROW_CLEAR = 16  # px between two labels that share a row (over two characters), so they read as two
+
+
+@NEEDS_NODE
+class NarrowLabelTest(unittest.TestCase):
+    """On phones, a label shares its row with another label only when it has to, and then
+    keeps clear of it."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        folder = Path(TMP.name) / "lanes"
+        folder.mkdir()
+        (folder / "map.json").write_text(json.dumps(lanes_map()), "utf-8")
+        result = subprocess.run(["node", str(LAYOUT), str(folder / "map.json"), str(folder / "layout.json")],
+                                capture_output=True, text=True, check=False)
+        if result.returncode != 0:
+            raise AssertionError(result.stderr)
+        layout = json.loads((folder / "layout.json").read_text("utf-8"))
+        cls.views = dict(layout["screens"]["_root"]["narrow"])
+        for name, entry in RESULTS.items():
+            fixture = json.loads((entry["work"] / "layout.json").read_text("utf-8"))
+            for screen_id, screen in fixture["screens"].items():
+                for level, view in screen["narrow"].items():
+                    cls.views[f"{name} {screen_id} {level}"] = view
+
+    @staticmethod
+    def same_row(a: dict, b: dict) -> bool:
+        return a["y"] < b["y"] + b["height"] - TOUCH and b["y"] < a["y"] + a["height"] - TOUCH
+
+    @staticmethod
+    def gaps(view: dict, top: float, bottom: float) -> list[tuple[float, float]]:
+        """The spaces between consecutive boxes that lie inside [top, bottom]."""
+        boxes = sorted(view["nodes"].values(), key=lambda box: box["y"])
+        found = []
+        for upper, lower in zip(boxes, boxes[1:]):
+            start, end = upper["y"] + upper["height"], lower["y"]
+            if start >= top - TOUCH and end <= bottom + TOUCH:
+                found.append((start, end))
+        return found
+
+    def test_labels_in_one_row_keep_clear(self) -> None:
+        for name, view in self.views.items():
+            labels = [edge["label"] for edge in view["edges"]]
+            for i, a in enumerate(labels):
+                for b in labels[i + 1:]:
+                    with self.subTest(view=name, a=a, b=b):
+                        if self.same_row(a, b):
+                            space = max(b["x"] - a["x"] - a["width"], a["x"] - b["x"] - b["width"])
+                            self.assertGreaterEqual(space, ROW_CLEAR)
+
+    def test_a_lane_label_shares_a_row_only_when_every_gap_is_taken(self) -> None:
+        for name, view in self.views.items():
+            labels = [edge["label"] for edge in view["edges"]]
+            for edge in view["edges"]:
+                if len(edge["points"]) != 4:
+                    continue  # a straight arrow, not a side lane
+                label = edge["label"]
+                if not any(other is not label and self.same_row(label, other) for other in labels):
+                    continue
+                ys = [point[1] for point in edge["points"]]
+                for start, end in self.gaps(view, min(ys), max(ys)):
+                    row = {"y": start, "height": end - start}
+                    with self.subTest(view=name, label=label, gap=(start, end)):
+                        self.assertTrue(any(self.same_row(row, other) for other in labels),
+                                        "a gap along the lane holds no label")
+
+
 @NEEDS_NODE
 class RenderFailureTest(unittest.TestCase):
     def setUp(self) -> None:

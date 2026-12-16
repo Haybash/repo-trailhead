@@ -204,7 +204,9 @@ lighter surfaces instead.
   0.75rem text on a paper chip, sitting on the line.
 - **Phones:** boxes stack in one column, group by group. An arrow to the box just below runs
   straight down; any other arrow takes its own lane to the right of the column, shortest lanes
-  nearest the boxes. A lane's label sits just left of its line, in a gap between boxes.
+  nearest the boxes. A lane's label sits just left of its line, in a gap between boxes. It takes
+  a gap of its own when one is free. When it has to share a row, it keeps 16 px from the other
+  label, and a straight arrow's label there moves to sit just left of its own line.
 
 ### Depth switch
 - A pill segmented control (Overview / Details / Sources) built from real radio inputs, so arrow

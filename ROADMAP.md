@@ -17,4 +17,9 @@ Future tools and features, listed only. None of these are built in the MVP, whic
 
 ## Known issues
 
-None yet.
+- **Phones: a lane label can sit over a shorter lane.** On phones, an arrow to a box further
+  down takes a side lane, and its label sits just left of that lane. When a shorter lane runs
+  beside it for its whole length, every spot for the label crosses that shorter line. Seen in
+  the IBKR map's "Snapshot refresh pipeline" sub-map ("reuses").
+- **Box heights are estimates.** Text height is estimated from character widths set
+  generously for fallback fonts, so some boxes keep about one spare line.

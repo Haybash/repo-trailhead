@@ -50,6 +50,7 @@ const BAND_LABEL_CHAR = 8.4; // 11 px bold capitals with 0.09em letter spacing
    leaves after the page's 16 px side padding. */
 const STACK = { nodeGap: 36, groupGap: 28, laneStart: 12, laneStep: 10 };
 const LANE_LABEL_GAP = 3;
+const ROW_CLEAR = 16; // px between two labels in one row (over two characters), so they read as two
 
 const ELK_OPTIONS = {
   "elk.algorithm": "layered",
@@ -296,14 +297,13 @@ function stackBoxes(screen, order, level) {
   return { groups, nodes, column, gaps, height: y };
 }
 
-/** The unused gap (between boxes or bands) inside [from, to] for a label: first the gaps
-    where the fewest other lines run under the label (`crossings(gap)`), then the one
-    nearest `middle`. Null when no gap is free. */
-function pickGap(gaps, used, from, to, middle, crossings = () => 0) {
+/** The unused gap (between boxes or bands) inside [from, to] nearest `middle`, for a
+    straight arrow's label. Null when no gap is free. */
+function pickGap(gaps, used, from, to, middle) {
   const distance = (gap) => Math.abs((gap.top + gap.bottom) / 2 - middle);
   const free = gaps
     .filter((gap) => gap.top >= from - 1 && gap.bottom <= to + 1 && !used.has(gap))
-    .sort((a, b) => (crossings(a) - crossings(b)) || (distance(a) - distance(b)));
+    .sort((a, b) => distance(a) - distance(b));
   return free[0] || null;
 }
 
@@ -348,21 +348,42 @@ function narrowLayout(screen, order, level) {
   /* A lane's label sits just left of its own line, where only shorter lanes could run. */
   const laneLabelX = (index, labelWidth) => Math.max(0, lanes.get(index) - LANE_LABEL_GAP - labelWidth);
 
-  const edges = screen.edges.map((edge, index) => {
+  /* The labels already in each gap's row, with the x of the line each belongs to. */
+  const rows = new Map();
+  const remember = (gap, label, line, straight) => {
+    if (!gap) return;
+    if (!rows.has(gap)) rows.set(gap, []);
+    rows.get(gap).push({ label, line, straight });
+  };
+
+  const straightRoute = (edge, index) => {
     const from = nodes[edge.from];
     const to = nodes[edge.to];
     const labelWidth = edgeLabelWidth(edge.label);
-    if (!lanes.has(index)) {
-      const x = from.x + from.width / 2;
-      const gap = pickGap(gaps, usedStraight, from.y + from.height, to.y, (from.y + from.height + to.y) / 2);
-      if (gap) usedStraight.add(gap);
-      const middle = gap ? (gap.top + gap.bottom) / 2 : (from.y + from.height + to.y) / 2;
-      return {
-        index,
-        points: [[x, from.y + from.height], [x, to.y]],
-        label: { x: x - labelWidth / 2, y: middle - EDGE_LABEL.height / 2, width: labelWidth, height: EDGE_LABEL.height },
-      };
-    }
+    const x = from.x + from.width / 2;
+    const gap = pickGap(gaps, usedStraight, from.y + from.height, to.y, (from.y + from.height + to.y) / 2);
+    if (gap) usedStraight.add(gap);
+    const middle = gap ? (gap.top + gap.bottom) / 2 : (from.y + from.height + to.y) / 2;
+    const label = { x: x - labelWidth / 2, y: middle - EDGE_LABEL.height / 2, width: labelWidth, height: EDGE_LABEL.height };
+    remember(gap, label, x, true);
+    return { index, points: [[x, from.y + from.height], [x, to.y]], label };
+  };
+
+  /* How well a lane label at [x, x + width] fits a gap's row: 0 the row is empty, 1 it keeps
+     ROW_CLEAR from every label there, 2 it does once the straight labels there move beside
+     their lines, 3 it doesn't fit. */
+  const rowFit = (gap, x, width) => {
+    const others = rows.get(gap) || [];
+    if (!others.length) return 0;
+    const clear = (left, right) => right + ROW_CLEAR <= x || x + width + ROW_CLEAR <= left;
+    if (others.every(({ label }) => clear(label.x, label.x + label.width))) return 1;
+    const aside = ({ label, line, straight }) => straight && line - LANE_LABEL_GAP - label.width >= 0
+      && clear(line - LANE_LABEL_GAP - label.width, line - LANE_LABEL_GAP);
+    return others.every(aside) ? 2 : 3;
+  };
+
+  const laneRoute = (edge, index) => {
+    const labelWidth = edgeLabelWidth(edge.label);
     const lane = lanes.get(index);
     const startY = portY(edge.from, index, "from");
     const endY = portY(edge.to, index, "to");
@@ -372,16 +393,35 @@ function narrowLayout(screen, order, level) {
     const crossings = (gap) => [...spans].filter(([other, span]) => other !== index
       && span.x >= labelX && span.x <= labelX + labelWidth
       && span.top < gap.bottom && span.bottom > gap.top).length;
-    const gap = pickGap(gaps, usedLane, top, bottom, (top + bottom) / 2, crossings);
+    const distance = (gap) => Math.abs((gap.top + gap.bottom) / 2 - (top + bottom) / 2);
+    /* Never on another label if avoidable; then fewest lines under it, then its own row,
+       then nearest the middle of the lane. */
+    const options = gaps
+      .filter((gap) => gap.top >= top - 1 && gap.bottom <= bottom + 1 && !usedLane.has(gap))
+      .map((gap) => ({ gap, fit: rowFit(gap, labelX, labelWidth) }))
+      .sort((a, b) => (Number(a.fit === 3) - Number(b.fit === 3)) || (crossings(a.gap) - crossings(b.gap))
+        || (a.fit - b.fit) || (distance(a.gap) - distance(b.gap)));
+    const best = options[0];
+    if (best && best.fit === 2) {
+      for (const other of rows.get(best.gap)) {
+        other.label.x = other.line - LANE_LABEL_GAP - other.label.width;
+        other.label.align = "end";
+      }
+    }
+    const gap = best ? best.gap : null;
     if (gap) usedLane.add(gap);
     const middle = gap ? (gap.top + gap.bottom) / 2 : (top + bottom) / 2;
+    const label = { x: labelX, y: middle - EDGE_LABEL.height / 2, width: labelWidth, height: EDGE_LABEL.height, align: "end" };
+    remember(gap, label, lane, false);
     right = Math.max(right, lane, labelX + labelWidth);
-    return {
-      index,
-      points: [[boxRight, startY], [lane, startY], [lane, endY], [boxRight, endY]],
-      label: { x: labelX, y: middle - EDGE_LABEL.height / 2, width: labelWidth, height: EDGE_LABEL.height, align: "end" },
-    };
-  });
+    return { index, points: [[boxRight, startY], [lane, startY], [lane, endY], [boxRight, endY]], label };
+  };
+
+  /* Straight labels first, so each lane label knows which rows are already taken. */
+  const routes = new Map();
+  screen.edges.forEach((edge, index) => { if (!lanes.has(index)) routes.set(index, straightRoute(edge, index)); });
+  screen.edges.forEach((edge, index) => { if (lanes.has(index)) routes.set(index, laneRoute(edge, index)); });
+  const edges = screen.edges.map((edge, index) => routes.get(index));
   right = Math.max(right, maxLane);
   return { width: Math.ceil(right + 4), height: Math.ceil(stack.height + 4), groups: stack.groups, nodes, edges };
 }
