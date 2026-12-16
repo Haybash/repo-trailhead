@@ -70,6 +70,10 @@ suggest the change. Every `map.json` starts with the `note` field from the forma
    comment in one. Never cut a sentence short or add "…". Drop Markdown marks (link brackets,
    backticks, emphasis), since the page shows plain text. Write a one-line `purpose` for every
    box. Leave the quote out when it would only repeat the purpose: a quote must add something.
+   Quote only a sentence that makes sense on its own: skip one that points at text around it
+   in its doc and not on the map, with words such as "below", "above", "the following" or a
+   "this" or "here" that means the doc ("Every step below is required." says nothing on a
+   card). `check` refuses the plainest of these words.
    Never write values (see below).
 9. Put every top-level folder and top-level doc in some box's `sources` or in `skipped`, with a
    reason.
@@ -123,7 +127,8 @@ that map, not from a blank page:
   of whose sources (or quote's doc) changed, renames or recolours its group, reorders such boxes,
   or drops or relabels an arrow between two of them.
 - If the previous map broke a rule that `check` now enforces, the check's other problems say so;
-  fix those, and say in your report what changed and why.
+  fix those (the check doesn't hold a field it finds wrong), and say in your report what
+  changed and why.
 
 ## Writing map.json
 

@@ -148,6 +148,12 @@ class CheckMapTests(unittest.TestCase):
             node(m, "runner")["quote"]["text"] = "This script runs the whole digest from the command line."
         self.assertOnly(self.problems(mutate), "map.nodes[runner].quote: repeats the box's purpose")
 
+    def test_quote_that_points_at_text_around_it(self) -> None:
+        def mutate(m: dict) -> None:
+            node(m, "runner")["quote"]["text"] = "Every step below is required."
+        self.assertOnly(self.problems(mutate),
+                        'map.nodes[runner].quote.text: points at text around it in its doc ("below")')
+
     def test_quote_from_a_file_that_is_not_a_doc(self) -> None:
         def mutate(m: dict) -> None:
             node(m, "runner")["quote"]["source"] = "scripts/run_digest.py"
@@ -529,6 +535,29 @@ class KeepPreviousMapTests(unittest.TestCase):
         self.assertIn("kept order on screen _root", self.rerun(swap).stdout)
         relabel = self.rerun(lambda d: d["edges"][2].update(label="sets up"))
         self.assertIn("kept edge settings -> runner: gone or changed", relabel.stdout)
+
+    def test_a_kept_field_the_previous_map_got_wrong_may_be_fixed(self) -> None:
+        """The runner's files don't change, but its old quote breaks today's quote rule: the
+        rerun may replace it, and keeping it fails that rule."""
+        pointing = "Every step below is required."
+        doc = self.repo / "docs" / "running.md"
+        doc.write_text(doc.read_text(encoding="utf-8") + f"\n{pointing}\n", encoding="utf-8")
+        git(self.repo, "commit", "-qam", "Docs: a note")
+        old = copy.deepcopy(GOOD_MAP)
+        old["repo"]["commit"] = git(self.repo, "rev-parse", "HEAD").strip()
+        self.node(old, "runner")["quote"] = {"text": pointing, "source": "docs/running.md#running-the-digest"}
+        self.write_map(old)
+        clean = self.repo / "src" / "pipeline" / "clean.py"
+        clean.write_text(clean.read_text(encoding="utf-8") + "# and empty ones\n", encoding="utf-8")
+        git(self.repo, "commit", "-qam", "Clean: drop empty readings")
+        self.assertEqual(self.run_trailhead("scan").returncode, 0)
+        self.commit = git(self.repo, "rev-parse", "HEAD").strip()
+        fixed = self.rerun()
+        self.assertEqual(fixed.returncode, 0, fixed.stdout)
+        kept = self.rerun(lambda d: self.node(d, "runner").update(quote=self.node(old, "runner")["quote"]))
+        self.assertEqual(kept.returncode, 1)
+        self.assertIn('runner].quote.text: points at text around it in its doc ("below")', kept.stdout)
+        self.assertNotIn("kept.", kept.stdout)
 
     def test_a_previous_commit_this_repo_does_not_know_holds_nothing(self) -> None:
         old = copy.deepcopy(GOOD_MAP)

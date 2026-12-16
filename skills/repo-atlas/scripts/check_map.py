@@ -30,6 +30,7 @@ MAX_QUOTE_CHARS = 160  # about five lines in a box, so the whole quote always sh
 REPEAT_SHARE = 0.75  # this share of the shorter text's words in the other: the quote repeats the purpose
 MAX_DOC_BYTES = 1024 * 1024  # the scanner reads no larger file
 SENTENCE_END = re.compile(r"[.!?][\"'”’)\]]*$")
+POINTING = re.compile(r"\b(?:below|above|the following|as follows)\b", re.IGNORECASE)  # words that point at text around a sentence
 FENCE = re.compile(r"^\s*(```|~~~)")
 BLOCK_MARK = re.compile(r"^\s{0,3}(?:#{1,6}|>|[-*+]|\d+[.)])\s+")
 STOP_WORDS = frozenset(
@@ -64,14 +65,20 @@ def check_map(map_data: object, facts: dict, icons: set[str], allowed: set[str],
     doc's text by repo path (see `doc_reader`); with it, every quote must appear word for word in
     its doc's prose. Without it, that one rule is skipped. `previous` is the previous run's
     record that `trailhead scan` saves (`{"commit", "changed", "map"}`, see `kept_problems`);
-    with it, the parts of the repo that haven't changed must keep their place and wording.
+    with it, the parts of the repo that haven't changed must keep their place and wording,
+    except a box field the previous map got wrong by these rules, which may be fixed.
     """
     if not isinstance(map_data, dict):
         return ["map: the file must hold a JSON object"]
     checker = _Checker(facts, icons, allowed, read_doc)
     checker.check_top(map_data)
     if previous:
-        checker.problems += kept_problems(map_data, previous, facts)
+        broken = set()
+        if isinstance(previous.get("map"), dict):
+            old = _Checker(facts, icons, allowed, read_doc)
+            old.check_top(previous["map"])
+            broken = broken_fields(old.problems)
+        checker.problems += kept_problems(map_data, previous, facts, broken)
     return checker.problems
 
 
@@ -116,13 +123,27 @@ def unchanged_boxes(previous_map: dict, changed: list[str], facts: dict) -> set[
             if _box_paths(node) and all(unchanged(p) for p in _box_paths(node))}
 
 
-def kept_problems(map_data: dict, previous: dict, facts: dict) -> list[str]:
+def broken_fields(problems: list[str]) -> set[tuple[str, str]]:
+    """The (box id, field) pairs that `problems` (check_map's messages) name, such as
+    ("dashboard", "quote") for "map.nodes[dashboard].quote.text: ..."."""
+    found = set()
+    for problem in problems:
+        where = problem.split(": ", 1)[0]
+        hits = re.findall(r"nodes\[([^\]]+)\]\.(\w+)", where)
+        if hits:
+            found.add(hits[-1])
+    return found
+
+
+def kept_problems(map_data: dict, previous: dict, facts: dict,
+                  broken: set[tuple[str, str]] = frozenset()) -> list[str]:
     """Problems where `map_data` drops or changes a part of the previous map that the repo
     didn't change. `previous` holds the previous map (`map`), its commit (`commit`) and the
     paths changed since (`changed`, or None when that can't be told; then nothing is held).
     A box whose paths didn't change keeps its id, screen, group, wording, sources and order;
     its group keeps its label and tone; an arrow between two such boxes keeps its label and
-    kind."""
+    kind. A field in `broken` (box id, field: one the previous map got wrong by today's
+    checks) is not held, so a rerun can fix it."""
     old, changed = previous.get("map"), previous.get("changed")
     if not isinstance(old, dict) or changed is None:
         return []
@@ -145,7 +166,7 @@ def kept_problems(map_data: dict, previous: dict, facts: dict) -> list[str]:
             problems.append(f"{where}: moved from group {old_node.get('group')} to {new_node.get('group')}, "
                             f"but none of its files changed {since}")
         for field in KEPT_FIELDS:
-            if new_node.get(field) != old_node.get(field):
+            if (box_id, field) not in broken and new_node.get(field) != old_node.get(field):
                 problems.append(f"{where}.{field}: changed from {json.dumps(old_node.get(field))} to "
                                 f"{json.dumps(new_node.get(field))}, but none of its files changed {since}; keep it")
         key = (old_screen, old_node.get("group"))
@@ -366,6 +387,10 @@ class _Checker:
             self.add(f"{where}.text", "looks cut off; quote whole sentences, ending with . ! or ?")
         if len(text) > MAX_QUOTE_CHARS:
             self.add(f"{where}.text", f"has {len(text)} characters; quote at most {MAX_QUOTE_CHARS}, so it fits its box")
+        pointing = POINTING.search(text)
+        if pointing:
+            self.add(f"{where}.text", f"points at text around it in its doc (\"{pointing.group(0)}\"); quote a "
+                     "sentence that makes sense on its own, or leave the quote out")
         if isinstance(purpose, str) and _repeats(text, purpose):
             self.add(where, "repeats the box's purpose; leave the quote out, or quote a sentence that adds to it")
         self.check_values(f"{where}.text", text)
