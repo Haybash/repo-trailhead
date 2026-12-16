@@ -17,6 +17,7 @@ import tempfile
 import unittest
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
+from urllib.parse import unquote
 
 from fixture_repos import (EXPECTED_LINE_PROBLEMS, FIXTURES, MAP_FIXTURES, ROOT, SHAPES, make_fixture_repo,
                             make_map_fixture)
@@ -159,18 +160,14 @@ class RenderedPageTest(unittest.TestCase):
         for name, entry in RESULTS.items():
             with self.subTest(fixture=name):
                 data = page_data((entry["out"] / "map.html").read_text("utf-8"))
-                commit = entry["facts"]["repo"]["commit"]
                 for node in render.all_nodes(entry["map"]):
                     targets = list(node["sources"]) + ([node["quote"]["source"]] if node.get("quote") else [])
                     for target in targets:
                         self.assertIn(target, data["links"])
                         url = data["links"][target]
                         path = target.split("#")[0]
-                        if entry["facts"]["repo"]["github_url"]:
-                            self.assertRegex(url, rf"^https://github\.com/example-org/weather-digest/(blob|tree)/{commit}/")
-                        else:
-                            self.assertTrue((entry["out"] / url.split("#")[0]).resolve().exists(), url)
-                        self.assertIn(path, url)
+                        reached = (entry["out"] / unquote(url.split("#")[0])).resolve()
+                        self.assertEqual(reached, (entry["repo"] / path).resolve(), url)
 
     def test_snapshot_names_the_commit_and_date(self) -> None:
         for name, entry in RESULTS.items():
@@ -829,6 +826,44 @@ class ShapeFixtureTest(unittest.TestCase):
         self.assertTrue((out / "map.html").exists())
 
 
+@NEEDS_NODE
+class LinkFromPageTest(unittest.TestCase):
+    """Every file link is worked out from the folder the page is written to, and `trailhead
+    render` stops when one doesn't reach its file from there."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+
+    def render_inside(self) -> tuple[Path, Path, Path]:
+        """The mixed fixture (its origin is on GitHub), scanned, with its map in the default
+        output folder <repo>/docs/repo-atlas; returns repo, work folder and output folder."""
+        repo, work, staged = prepare("mixed", Path(self.tmp.name))
+        out = repo / "docs" / "repo-atlas"
+        out.mkdir(parents=True)
+        shutil.copy(staged / "map.json", out / "map.json")
+        return repo, work, out
+
+    def test_links_resolve_from_a_page_in_a_nested_folder(self) -> None:
+        repo, work, out = self.render_inside()
+        result = run("render", repo, "--work", work)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        links = page_data((out / "map.html").read_text("utf-8"))["links"]
+        self.assertGreater(len(links), 5)
+        for target, url in links.items():
+            with self.subTest(target=target):
+                reached = (out / unquote(url.split("#")[0])).resolve()
+                self.assertEqual(reached, (repo / target.split("#")[0]).resolve(), url)
+        self.assertNotIn("not inside", result.stderr)
+
+    def test_a_page_outside_the_repo_is_flagged(self) -> None:
+        repo, work, staged = prepare("mixed", Path(self.tmp.name))
+        result = run("render", repo, "--work", work, "--out", staged)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("is not inside", result.stderr)
+        self.assertIn("render it where it will live", result.stderr)
+
+
 class RenderUnitTest(unittest.TestCase):
     """render.py on its own, with a layout made by hand: no Node needed."""
 
@@ -848,7 +883,7 @@ class RenderUnitTest(unittest.TestCase):
         tricky = "Ends </script><b>here</b> and says __CSS__ & __DATA__"
         self.map["nodes"][0]["purpose"] = tricky
         self.map["repo"]["purpose"] = tricky
-        links = render.link_targets(self.map, self.facts, Path("/repo"), Path("/repo/docs/repo-atlas"))
+        links = render.link_targets(self.map, Path("/repo"), Path("/repo/docs/repo-atlas"))
         page = render.render_page(self.map, self.layout, self.facts, links, LUCIDE)
         self.assertNotIn("</script><b>", page)
         self.assertEqual(page.count("</script>"), 2)  # the data block and the page script
@@ -861,7 +896,7 @@ class RenderUnitTest(unittest.TestCase):
         outside["outside"] = True
         outside.pop("folder", None)
         inside = self.map["nodes"][1]
-        links = render.link_targets(self.map, self.facts, Path("/repo"), Path("/repo/docs/repo-atlas"))
+        links = render.link_targets(self.map, Path("/repo"), Path("/repo/docs/repo-atlas"))
         page = render.render_page(self.map, self.layout, self.facts, links, LUCIDE)
         outline = page.split("<noscript>")[1]
         self.assertIn(f"<strong>{outside['label']}</strong> (outside this repo):", outline)
@@ -872,18 +907,41 @@ class RenderUnitTest(unittest.TestCase):
         self.assertEqual(image.count(">outside this repo</text>"), 1)
 
     def test_relative_links_from_the_output_folder(self) -> None:
-        links = render.link_targets(self.map, self.facts, Path("/repo"), Path("/repo/docs/repo-atlas"))
+        links = render.link_targets(self.map, Path("/repo"), Path("/repo/docs/repo-atlas"))
         self.assertEqual(links["README.md"], "../../README.md")
         self.assertEqual(links["docs/reference"], "../reference")
 
-    def test_github_links_use_blob_for_files_tree_for_folders_and_keep_anchors(self) -> None:
+    def test_links_stay_relative_on_github_and_keep_anchors(self) -> None:
+        """D23: a map in a GitHub repo links to its files by path too, so the links work in a
+        clone, offline and at whatever commit is checked out."""
         self.facts["repo"]["github_url"] = "https://github.com/example-org/handbook"
         self.map["nodes"][1]["quote"]["source"] = "docs/guide.md#safety-talk"
-        links = render.link_targets(self.map, self.facts, Path("/repo"), Path("/repo/docs/repo-atlas"))
-        base = "https://github.com/example-org/handbook"
-        self.assertEqual(links["README.md"], f"{base}/blob/{'a' * 40}/README.md")
-        self.assertEqual(links["docs/reference"], f"{base}/tree/{'a' * 40}/docs/reference")
-        self.assertEqual(links["docs/guide.md#safety-talk"], f"{base}/blob/{'a' * 40}/docs/guide.md#safety-talk")
+        links = render.link_targets(self.map, Path("/repo"), Path("/repo/docs/repo-atlas"))
+        self.assertEqual(links["README.md"], "../../README.md")
+        self.assertEqual(links["docs/guide.md#safety-talk"], "../guide.md#safety-talk")
+        self.assertFalse([url for url in links.values() if "github.com" in url])
+
+    def test_a_link_that_reaches_nothing_is_reported(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            (repo / "docs").mkdir(parents=True)
+            (repo / "README.md").write_text("# Read me\n", "utf-8")
+            links = {"README.md": "../README.md", "docs/gone.md": "gone.md",
+                     "outside.md": "../../outside.md"}
+            (Path(tmp) / "outside.md").write_text("not in the repo\n", "utf-8")
+            self.assertEqual(render.broken_links(links, repo, repo / "docs"), ["docs/gone.md", "outside.md"])
+
+    def test_nothing_is_written_when_a_link_reaches_nothing(self) -> None:
+        """`trailhead check` stops a map whose sources aren't tracked; this catches the rest,
+        such as files gone from disk, before any page is written."""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            out = repo / "docs" / "repo-atlas"
+            (repo / "README.md").parent.mkdir(parents=True)
+            (repo / "README.md").write_text("# Read me\n", "utf-8")
+            with self.assertRaisesRegex(render.RenderError, r"file link\(s\) don't resolve from .*docs/guide\.md"):
+                render.write_outputs(self.map, self.layout, self.facts, repo, out, LUCIDE)
+            self.assertFalse(out.exists())
 
     def test_snapshot_says_when_the_tree_had_uncommitted_changes(self) -> None:
         self.facts["repo"]["dirty"] = True
@@ -914,7 +972,7 @@ class RenderUnitTest(unittest.TestCase):
         image = render.render_svg(self.map, layout, LUCIDE)
         self.assertEqual(image.count('<path class="edge'), len(self.map["edges"]) - 1)
         self.assertEqual(image.count(">Applies to everything below</text>"), 1)
-        links = render.link_targets(self.map, self.facts, Path("/repo"), Path("/repo/docs/repo-atlas"))
+        links = render.link_targets(self.map, Path("/repo"), Path("/repo/docs/repo-atlas"))
         outline = render.render_page(self.map, layout, self.facts, links, LUCIDE).split("<noscript>")[1]
         self.assertIn(f"<li>{group['label']} (applies to everything below)<ul>", outline)
 

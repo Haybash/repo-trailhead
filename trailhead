@@ -258,6 +258,10 @@ def cmd_render(args: argparse.Namespace) -> int:
     except render.RenderError as err:
         raise CommandError(str(err)) from err
     print(f"trailhead render: {page} and {image}", file=sys.stderr)
+    if not out.resolve().is_relative_to(args.repo.resolve()):
+        print(f"trailhead render: note: {out} is not inside {args.repo}, so the page's file links reach "
+              "into the repo from there and break if the page is moved; render it where it will live",
+              file=sys.stderr)
     return 0
 
 

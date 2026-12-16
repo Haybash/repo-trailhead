@@ -14,7 +14,7 @@ import os
 import re
 from datetime import date
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "template"
 PLACEHOLDER = re.compile(r"__(TITLE|REPO_NAME|REPO_PURPOSE|SNAPSHOT|OUTLINE|ICONS|CSS|JS|DATA)__")
@@ -48,25 +48,12 @@ def all_nodes(map_data: dict) -> list[dict]:
     return [node for screen in screens(map_data).values() for node in screen["nodes"]]
 
 
-def _tracked_folders(facts: dict) -> set[str]:
-    folders = set()
-    for entry in facts.get("files", []):
-        parts = entry["path"].split("/")[:-1]
-        for depth in range(1, len(parts) + 1):
-            folders.add("/".join(parts[:depth]))
-    return folders
-
-
-def link_targets(map_data: dict, facts: dict, repo_root: Path, out_dir: Path) -> dict[str, str]:
-    """Map every `sources` path and `quote.source` in the map to the URL the page links to.
-
-    On GitHub (facts' `github_url` and a commit): a blob or tree URL at the map's commit, so
-    links match the snapshot. Otherwise: a path relative to the output folder. A `#heading`
-    on a quote source is kept as the URL's fragment.
+def link_targets(map_data: dict, repo_root: Path, out_dir: Path) -> dict[str, str]:
+    """Map every `sources` path and `quote.source` in the map to the URL the page links to: the
+    path from `out_dir`, the folder the page is written to, to the file or folder in
+    `repo_root`, even when the repo is on GitHub (D23). A `#heading` on a quote source is kept
+    as the URL's fragment. The links hold only while the page stays in `out_dir`.
     """
-    github = facts["repo"].get("github_url")
-    commit = map_data["repo"].get("commit")
-    folders = _tracked_folders(facts)
     paths = set()
     for node in all_nodes(map_data):
         paths.update(node["sources"])
@@ -76,13 +63,21 @@ def link_targets(map_data: dict, facts: dict, repo_root: Path, out_dir: Path) ->
     for target in sorted(paths):
         path, _, anchor = target.partition("#")
         fragment = f"#{anchor}" if anchor else ""
-        if github and commit:
-            kind = "tree" if path in folders else "blob"
-            links[target] = f"{github}/{kind}/{commit}/{quote(path)}{fragment}"
-        else:
-            relative = os.path.relpath(repo_root / path, out_dir)
-            links[target] = quote(Path(relative).as_posix()) + fragment
+        relative = os.path.relpath(repo_root / path, out_dir)
+        links[target] = quote(Path(relative).as_posix()) + fragment
     return links
+
+
+def broken_links(links: dict[str, str], repo_root: Path, out_dir: Path) -> list[str]:
+    """The link targets whose URL, followed from `out_dir`, reaches no file or folder inside
+    `repo_root`, in order."""
+    root = repo_root.resolve()
+    broken = []
+    for target, url in sorted(links.items()):
+        reached = (out_dir / unquote(url.partition("#")[0])).resolve()
+        if not reached.exists() or not reached.is_relative_to(root):
+            broken.append(target)
+    return broken
 
 
 def icon_names(map_data: dict) -> set[str]:
@@ -446,8 +441,14 @@ def render_svg(map_data: dict, layout: dict, lucide_dir: Path) -> str:
 
 def write_outputs(map_data: dict, layout: dict, facts: dict, repo_root: Path, out_dir: Path,
                   lucide_dir: Path) -> tuple[Path, Path]:
-    """Write map.html and map.svg into `out_dir`; return their paths."""
-    links = link_targets(map_data, facts, repo_root, out_dir)
+    """Write map.html and map.svg into `out_dir`; return their paths. Every file link is
+    worked out from `out_dir`, and nothing is written if one doesn't reach its file there
+    (map.svg has no file links)."""
+    links = link_targets(map_data, repo_root, out_dir)
+    broken = broken_links(links, repo_root, out_dir)
+    if broken:
+        raise RenderError(f"{len(broken)} file link(s) don't resolve from {out_dir}: {', '.join(broken)}; "
+                          f"check that they are in {repo_root} and on disk")
     page = render_page(map_data, layout, facts, links, lucide_dir)
     image = render_svg(map_data, layout, lucide_dir)
     out_dir.mkdir(parents=True, exist_ok=True)

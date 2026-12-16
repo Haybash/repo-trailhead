@@ -58,8 +58,9 @@ use one, or pass `--work <folder> --out <folder>` to the commands below.
 
 The image follows the reader's light or dark mode. GitHub shows `map.html` as source code, not
 as a page, so the link is most useful in a local clone or from a site that serves the folder.
-Links inside the page point to the files on GitHub at the mapped commit when the repo is on
-GitHub, and to relative paths otherwise.
+Links inside the page are paths from the page's folder to the files, so they work in a clone and
+offline. Render the page where it will live: a page copied to another folder has broken links
+(`trailhead render` checks every link from the folder it writes to).
 
 ## Rebuild without AI
 

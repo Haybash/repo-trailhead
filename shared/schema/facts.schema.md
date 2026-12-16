@@ -51,7 +51,7 @@ called. Lists are sorted, so the same commit always gives the same file.
 | `name` | string | Folder name of the repo root. |
 | `commit` | string or null | Full id of `HEAD`; null when the repo has no commit yet. |
 | `dirty` | bool | True when tracked files have uncommitted changes. The facts then describe the working tree, not exactly `commit`. |
-| `github_url` | string or null | `https://github.com/<owner>/<repo>` when the `origin` remote is on GitHub, with any credentials dropped; otherwise null. Used to build links to files. |
+| `github_url` | string or null | `https://github.com/<owner>/<repo>` when the `origin` remote is on GitHub, with any credentials dropped; otherwise null. Used for the page footer's link to the commit; file links are always paths (D23). |
 | `readme` | string or null | Path of the top-level README (Markdown preferred). |
 | `readme_intro` | string or null | The README's first plain-text paragraph, inline Markdown removed, at most 600 characters. |
 

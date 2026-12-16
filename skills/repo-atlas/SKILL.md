@@ -26,6 +26,10 @@ connecting them, in `map.json`. Run every step yourself, from scan to finished p
   it goes into the repo), add `--work <folder>` and `--out <folder>` to every command, and write
   `map.json` into the `--out` folder. Suggest adding `.trailhead/` to the repo's `.gitignore`, but
   don't edit it unasked.
+- **Render where the page will live.** The page's file links are paths from the folder `render`
+  writes to, so never copy a rendered page to another folder: its links break. To move a map
+  reviewed in a scratch folder into the repo, copy only `map.json` there and run `trailhead
+  render` again with that folder as `--out` (or the default).
 - **Check the output folder is allowed.** Before writing into the repo, read its contributor
   rules (README, CONTRIBUTING, AGENTS.md or CLAUDE.md) and any test that checks which files or
   folders may exist (for example a test listing the allowed top-level docs). If they don't allow
