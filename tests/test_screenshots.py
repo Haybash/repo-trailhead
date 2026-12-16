@@ -119,7 +119,7 @@ class MainTest(unittest.TestCase):
 
 
 class LineReportTest(unittest.TestCase):
-    """The arrow measures of the top screen's Overview, from the page's own layout."""
+    """The line checks of every view, from the page's own layout."""
 
     @staticmethod
     def overview(*routes: list[list[float]]) -> dict:
@@ -131,7 +131,7 @@ class LineReportTest(unittest.TestCase):
         summaries, problems = screenshots.line_report({"layout": layout})
         self.assertEqual([s.split(":")[0] for s in summaries], ["lines wide", "lines narrow"])
         self.assertEqual(len(problems), 1)
-        self.assertTrue(problems[0].startswith("lines: wide Overview: crossings: 1 (limit 0"), problems)
+        self.assertTrue(problems[0].startswith("lines: top screen, wide, Overview: crossings 1, limit 0, 1 over"), problems)
 
     def test_a_layout_without_the_top_overview_fails_clearly(self) -> None:
         with self.assertRaisesRegex(screenshots.ScreenshotError, "can't be measured"):

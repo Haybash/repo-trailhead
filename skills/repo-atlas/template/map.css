@@ -193,7 +193,9 @@ h1 {
   pointer-events: none;
 }
 .edge-label span { padding: 1px 6px; border-radius: 4px; background: var(--chip); }
-.edge-label-end { justify-content: flex-end; }
+.edge-label-end { justify-content: flex-end; text-align: right; }
+.edge-label-start { justify-content: flex-start; }
+.edge-label-wrap { white-space: normal; }
 
 /* While a box is hovered, focused or open in the card, its own arrows stay at full strength. */
 .edge, .edge-label { transition: opacity 160ms var(--ease-out); }
@@ -260,9 +262,11 @@ h1 {
   font-size: var(--text-md); font-weight: 600; line-height: 1.25; color: var(--ink);
   overflow-wrap: anywhere;
 }
+/* Paths break after "/", "_", "." or "-" (map.js adds the break points), mid-piece only
+   when a piece is longer than a line. */
 .node-folder {
   margin-top: 2px; font-family: var(--mono); font-size: 0.6875rem; line-height: 1.3; color: var(--ink-muted);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 /* Something outside the repo (a data source, a host): dashed, on the band's own tint. */
@@ -293,7 +297,7 @@ h1 {
   margin: 0; padding: 0; list-style: none; font-family: var(--mono); font-size: 0.71875rem; line-height: 1.35;
   min-width: 0;
 }
-.node-sources li { min-width: 0; overflow-wrap: anywhere; }
+.node-sources li { min-width: 0; overflow-wrap: break-word; }
 .node-sources .more { color: var(--ink-muted); font-family: var(--font); font-size: var(--text-xs); }
 
 [data-level="overview"] .node-purpose,
@@ -339,7 +343,7 @@ h1 {
 .card-heading { flex: 1; min-width: 0; }
 .card-heading h2 { margin: 0; font-size: var(--text-lg); line-height: 1.25; text-wrap: balance; overflow-wrap: anywhere; }
 .card-heading h2:focus { outline: none; }
-.card-folder { margin: 2px 0 0; font-family: var(--mono); font-size: var(--text-xs); color: var(--ink-muted); overflow-wrap: anywhere; }
+.card-folder { margin: 2px 0 0; font-family: var(--mono); font-size: var(--text-xs); color: var(--ink-muted); overflow-wrap: break-word; }
 .card-folder.is-where { font-family: var(--font); font-style: italic; }
 
 .card-close {
@@ -386,7 +390,7 @@ h1 {
 .card-arrow-label { font-size: var(--text-sm); color: var(--ink-soft); overflow-wrap: anywhere; }
 .card-sources ul { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .card-sources li a {
-  display: block; padding: 6px 0; font-family: var(--mono); font-size: var(--text-sm); overflow-wrap: anywhere;
+  display: block; padding: 6px 0; font-family: var(--mono); font-size: var(--text-sm); overflow-wrap: break-word;
 }
 
 /* --- Footer --------------------------------------------------------------- */

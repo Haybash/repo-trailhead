@@ -7,9 +7,9 @@ it collects problems: console errors and warnings, page errors, requests for any
 page itself, box text that overflows its box, a map wider than a phone screen, a top-level
 Overview that doesn't fit the 1280 x 800 screen without scrolling, a selected box that the open
 card hides or that sits partly off screen, and (at 1280 px) an open card that covers the level
-switch. It also measures the arrows of the top screen's Overview at both widths with
-layout_metrics.py (crossings, bends, short jogs, spacing, labels) and reports any measure over
-its limit.
+switch. It also runs the line checks (skills/repo-atlas/scripts/line_checks.py: crossings,
+bends, short jogs, spacing, labels) on every screen of the page's layout, wide and narrow, at
+every level, and reports any measure over its limit.
 
 Playwright is not a dependency of this repo. Install it for your user, outside the
 repo: `python3 -m pip install --user playwright` and `python3 -m playwright install
@@ -29,7 +29,8 @@ import tempfile
 from pathlib import Path
 from typing import Any, Callable
 
-import layout_metrics
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "skills" / "repo-atlas" / "scripts"))
+import line_checks
 
 VIEWPORTS = {"1280": (1280, 800), "390": (390, 844)}
 SCHEMES = ("light", "dark")
@@ -243,13 +244,13 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
 
 def line_report(data: dict[str, Any]) -> tuple[list[str], list[str]]:
     """The arrow measures of the top screen's Overview (wide and narrow), and the problems:
-    each measure over its limit in layout_metrics.LIMITS."""
+    each measure over its limit (line_checks.LIMITS) on any screen, width or level."""
     try:
         layout = data["layout"]
-        summaries = [f"lines {width}: {layout_metrics.measure(layout['screens']['_root'][width]['compact']).summary()}"
+        summaries = [f"lines {width}: {line_checks.measure(layout['screens']['_root'][width]['compact']).summary()}"
                      for width in ("wide", "narrow")]
-        problems = [f"lines: {problem}" for problem in layout_metrics.level_one_problems(layout)]
-    except (KeyError, TypeError, layout_metrics.MetricsError) as err:
+        problems = [f"lines: {problem}" for problem in line_checks.layout_problems(layout)]
+    except (KeyError, TypeError, line_checks.LineCheckError) as err:
         raise ScreenshotError(f"the page's layout can't be measured: {err}") from err
     return summaries, problems
 

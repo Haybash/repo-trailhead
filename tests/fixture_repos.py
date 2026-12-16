@@ -1,11 +1,19 @@
-"""Turn a folder under tests/fixtures/ into a committed git repo inside a temp folder.
+"""Turn a fixture into a committed git repo inside a temp folder.
 
-The fixtures are stored as plain folders, because this repo can't hold nested git repos.
-Each test copies one into a temp folder and commits it with a fixed author and date.
+Two kinds of fixture:
+- a folder under tests/fixtures/ (code-only, docs-only, mixed), with its map in
+  tests/fixtures/map_<name>.json; the folders are stored plain, because this repo can't hold
+  nested git repos, and each test copies one into a temp folder and commits it;
+- a made-up map under tests/fixtures/shapes/ (structure only, no real repo's names or text),
+  whose repo is built from the map itself: one file for each path it cites, and each quote
+  written into its doc.
+
+Repos are committed with a fixed author and date.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -66,3 +74,65 @@ def make_fixture_repo(name: str, parent: Path) -> Path:
     for filename, text in IGNORED_FILES.get(name, {}).items():
         (repo / filename).write_text(text, encoding="utf-8")
     return repo
+
+
+SHAPES = FIXTURES / "shapes"
+# Every map fixture: name → (fixture folder, or None for a shape built from its map; map file).
+# "code-only-session" is the map a fresh Claude Code session wrote in M5 for code-only.
+MAP_FIXTURES: dict[str, tuple[str | None, Path]] = {
+    "code-only": ("code-only", FIXTURES / "map_code-only.json"),
+    "code-only-session": ("code-only", FIXTURES / "map_code-only-session.json"),
+    "docs-only": ("docs-only", FIXTURES / "map_docs-only.json"),
+    "mixed": ("mixed", FIXTURES / "map_mixed.json"),
+    **{path.stem: (None, path) for path in sorted(SHAPES.glob("*.json"))},
+}
+# Line-check problems a fixture is meant to show. "busy" (11 arrows, no spanning group) can't
+# keep its top Overview free of crossings while each group stays one row, and ELK's fallback
+# draws the same crossing: it is the fixture for render's failure path, and marking its rules
+# and tests groups "spans": "all" fixes it.
+EXPECTED_LINE_PROBLEMS: dict[str, tuple[str, ...]] = {
+    "busy": ("lines: top screen, wide, Overview: crossings 1, limit 0, 1 over",),
+}
+
+
+def _screens(screen: dict) -> list[dict]:
+    """`screen` and every sub-map below it."""
+    found = [screen]
+    for node in screen.get("nodes", []):
+        if node.get("children"):
+            found += _screens(node["children"])
+    return found
+
+
+def map_repo_files(map_data: dict) -> dict[str, str]:
+    """The files of a repo that holds what `map_data` cites: each source path (a path whose last
+    part has no dot after its first character is a folder, given one file), and each quote
+    written into its doc."""
+    files: dict[str, str] = {}
+    quotes: dict[str, list[str]] = {}
+    for screen in _screens(map_data):
+        for node in screen["nodes"]:
+            for path in node["sources"]:
+                last = path.rstrip("/").rsplit("/", 1)[-1]
+                if "." in last[1:]:
+                    files.setdefault(path, f"# {last}\n\nPart of the made-up {map_data['repo']['name']} repo.\n")
+                else:
+                    files[f"{path.rstrip('/')}/main.txt"] = "placeholder\n"
+            if node.get("quote"):
+                doc = node["quote"]["source"].split("#")[0]
+                quotes.setdefault(doc, []).append(node["quote"]["text"])
+    for item in map_data.get("skipped", []):
+        files.setdefault(item["path"], "placeholder\n")
+    for doc, texts in quotes.items():
+        files[doc] = f"# {doc}\n\n" + "\n\n".join(texts) + "\n"
+    return files
+
+
+def make_map_fixture(name: str, parent: Path) -> tuple[Path, dict]:
+    """The repo of map fixture `name`, committed in `parent`, and the fixture's map (its commit
+    not yet filled in)."""
+    folder, map_path = MAP_FIXTURES[name]
+    map_data = json.loads(map_path.read_text("utf-8"))
+    if folder is not None:
+        return make_fixture_repo(folder, parent), map_data
+    return make_repo(parent / name, map_repo_files(map_data)), map_data

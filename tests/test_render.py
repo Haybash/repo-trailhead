@@ -17,11 +17,11 @@ import unittest
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
-from fixture_repos import FIXTURES, ROOT, make_fixture_repo
+from fixture_repos import (EXPECTED_LINE_PROBLEMS, FIXTURES, MAP_FIXTURES, ROOT, SHAPES, make_fixture_repo,
+                            make_map_fixture)
 
 sys.path.insert(0, str(ROOT / "skills" / "repo-atlas" / "scripts"))
-sys.path.insert(0, str(ROOT / "tools"))
-import layout_metrics
+import line_checks
 import render
 
 TRAILHEAD = ROOT / "trailhead"
@@ -238,13 +238,13 @@ class LayoutTest(unittest.TestCase):
                         if side_by_side:
                             self.assertEqual(a["height"], b["height"], width)
 
-    def test_top_overview_keeps_within_the_line_limits(self) -> None:
-        """tools/layout_metrics.py's limits for the level-1 map, wide and narrow: crossings,
-        bends, short jogs, spacing and where labels sit."""
+    def test_every_view_keeps_within_the_line_limits(self) -> None:
+        """line_checks.py's limits on every screen, width and level: crossings, bends, short
+        jogs, spacing and where labels sit."""
         for name, entry in RESULTS.items():
             layout = json.loads((entry["work"] / "layout.json").read_text("utf-8"))
             with self.subTest(fixture=name):
-                self.assertEqual(layout_metrics.level_one_problems(layout), [])
+                self.assertEqual([str(p) for p in line_checks.layout_problems(layout)], [])
 
     def test_narrow_is_one_column_that_fits_a_phone(self) -> None:
         for name, screen_id, screen, width, level, view in self.views():
@@ -358,35 +358,12 @@ MIN_FIT = 0.8  # the page shrinks a wide map to fit, never below this
 
 
 def busy_map() -> dict:
-    """A made-up map shaped like the second real run's top screen: 9 boxes plus 3 outside
-    boxes, a 4-box group with a long arrow label, and 11 arrows (8 side lanes on phones)."""
-    groups = {"notes": ["guide", "agents", "book"], "checks": ["old", "tests"],
-              "make": ["source", "build", "board"], "share": ["site", "kit", "maker", "host"]}
-    outside = {"source", "maker", "host"}
-    edges = [("source", "build", "feeds"), ("build", "board", "renders"), ("build", "site", "builds front page"),
-             ("board", "kit", "feeds snapshot"), ("kit", "maker", "sends prompt"),
-             ("kit", "site", "freezes episode page"), ("site", "host", "deploys to"),
-             ("book", "board", "sets alert rules"), ("guide", "build", "documents"),
-             ("tests", "build", "checks"), ("tests", "kit", "checks")]
-    nodes = []
-    for group, ids in groups.items():
-        for n in ids:
-            box = {"id": n, "label": f"The {n} part of it", "icon": "box", "group": group,
-                   "purpose": f"Does the {n} work", "sources": ["README.md"]}
-            if n in outside:
-                box["outside"] = True
-            else:
-                box["folder"] = f"{n}/"
-            nodes.append(box)
-    return {
-        "schema_version": 3,
-        "repo": {"name": "busy", "purpose": "Test map", "commit": "a" * 40, "generated_on": "2026-12-16"},
-        "layout_type": "layered",
-        "groups": [{"id": g, "label": g.title(), "tone": i + 1} for i, g in enumerate(groups)],
-        "nodes": nodes,
-        "edges": [{"from": a, "to": b, "label": label, "kind": "flow"} for a, b, label in edges],
-        "skipped": [],
-    }
+    """The "busy" shape fixture (tests/fixtures/shapes/busy.json): shaped like the second real
+    run's top screen, 9 boxes plus 3 outside boxes, a 4-box group with a long arrow label, and
+    11 arrows, with no spanning group."""
+    data = json.loads((SHAPES / "busy.json").read_text("utf-8"))
+    data["repo"]["commit"] = "a" * 40
+    return data
 
 
 def layout_of(map_data: dict, name: str) -> dict:
@@ -625,6 +602,83 @@ class RenderFailureTest(unittest.TestCase):
         self.assertIn("can't read", result.stderr)
 
 
+def render_shape(name: str, parent: Path, *flags: str, edit=None) -> tuple[subprocess.CompletedProcess, Path, Path]:
+    """Build shape fixture `name` in `parent`, scan it, apply `edit` to its map and render it
+    with `flags`; return the render's result, the work folder and the output folder."""
+    repo, map_data = make_map_fixture(name, parent)
+    work, out = parent / "work", parent / "out"
+    scanned = run("scan", repo, "--work", work)
+    if scanned.returncode != 0:
+        raise AssertionError(scanned.stderr)
+    map_data["repo"]["commit"] = json.loads((work / "facts.json").read_text("utf-8"))["repo"]["commit"]
+    if edit:
+        edit(map_data)
+    out.mkdir()
+    (out / "map.json").write_text(json.dumps(map_data, indent=1), "utf-8")
+    return run("render", repo, "--work", work, "--out", out, *flags), work, out
+
+
+BUSY_PROBLEM = EXPECTED_LINE_PROBLEMS["busy"][0]
+
+
+@NEEDS_NODE
+class ShapeFixtureTest(unittest.TestCase):
+    """Every made-up shape (tests/fixtures/shapes/) passes the line checks on every screen,
+    wide and narrow, at every level; the busy shape shows what happens when a map can't."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+
+    def test_every_shape_passes_the_line_checks(self) -> None:
+        shapes = [name for name, (folder, _) in MAP_FIXTURES.items() if folder is None and name not in EXPECTED_LINE_PROBLEMS]
+        self.assertGreaterEqual(len(shapes), 6)
+        for name in shapes:
+            with self.subTest(shape=name):
+                result, work, out = render_shape(name, Path(self.tmp.name) / name)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertNotIn("lines:", result.stdout)
+                layout = json.loads((work / "layout.json").read_text("utf-8"))
+                self.assertEqual([str(p) for p in line_checks.layout_problems(layout)], [])
+                self.assertTrue((out / "map.html").exists())
+
+    def test_deep_shape_lays_out_every_level_of_sub_map(self) -> None:
+        _, work, _ = render_shape("deep", Path(self.tmp.name) / "deep")
+        layout = json.loads((work / "layout.json").read_text("utf-8"))
+        self.assertEqual(set(layout["screens"]), {"_root", "platform", "storage"})
+
+    def test_a_map_failing_the_line_checks_is_not_drawn_and_says_why(self) -> None:
+        result, _, out = render_shape("busy", Path(self.tmp.name) / "busy")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout.strip().splitlines(), [f"{BUSY_PROBLEM} ({line_checks.LIMITS['crossings'].reason})"])
+        self.assertIn("1 line check(s) failed (above); nothing was drawn", result.stderr)
+        self.assertIn("move detail into a sub-map", result.stderr)
+        self.assertIn("--fallback-layout", result.stderr)
+        self.assertFalse((out / "map.html").exists())
+
+    def test_the_fallback_layout_is_checked_too(self) -> None:
+        result, _, out = render_shape("busy", Path(self.tmp.name) / "busy", "--fallback-layout")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(BUSY_PROBLEM, result.stdout)
+        self.assertFalse((out / "map.html").exists())
+
+    def test_draw_anyway_draws_with_a_warning(self) -> None:
+        result, _, out = render_shape("busy", Path(self.tmp.name) / "busy", "--draw-anyway")
+        self.assertEqual(result.returncode, 0)
+        self.assertIn(BUSY_PROBLEM, result.stdout)
+        self.assertIn("warning: 1 line check(s) failed", result.stderr)
+        self.assertTrue((out / "map.html").exists())
+
+    def test_marking_rules_and_tests_as_spanning_fixes_the_busy_map(self) -> None:
+        def spans(map_data: dict) -> None:
+            for group in map_data["groups"]:
+                if group["id"] in ("notes", "checks"):
+                    group["spans"] = "all"
+        result, _, _ = render_shape("busy", Path(self.tmp.name) / "busy", edit=spans)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("lines:", result.stdout)
+
+
 class RenderUnitTest(unittest.TestCase):
     """render.py on its own, with a layout made by hand: no Node needed."""
 
@@ -727,7 +781,15 @@ class RenderUnitTest(unittest.TestCase):
 
     def test_a_word_longer_than_a_line_is_broken_not_cut(self) -> None:
         self.assertEqual(render.wrap_words("abcdefghij", 10, 40), ["abcd", "efgh", "ij"])
-        self.assertEqual(render.wrap_path("wheel_dashboard.html", 10, 80), ["wheel_da", "shboard.", "html"])
+
+
+    def test_a_path_breaks_only_after_a_separator(self) -> None:
+        self.assertEqual(render.wrap_path("wheel_dashboard_snapshot.html", 10, 200),
+                         ["wheel_dashboard_", "snapshot.html"])
+        self.assertEqual(render.wrap_path("docs/repo-atlas/map.json", 10, 120), ["docs/repo-", "atlas/map.", "json"])
+
+    def test_a_path_piece_longer_than_a_line_starts_a_line_then_breaks(self) -> None:
+        self.assertEqual(render.wrap_path("wheel_dashboard.html", 10, 80), ["wheel_", "dashboar", "d.html"])
 
 
 if __name__ == "__main__":

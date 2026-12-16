@@ -90,8 +90,18 @@
     return svg;
   }
 
+  /* A path that breaks only after "/", "_", "." or "-" (CSS breaks inside a piece only when
+     the piece is longer than a line); layout.mjs's pathLines counts lines the same way. */
+  function pathText(element, path) {
+    String(path).match(/[^/_.-]*[/_.-]?/g).filter(Boolean).forEach(function (piece, k) {
+      if (k > 0) element.appendChild(document.createElement("wbr"));
+      element.appendChild(document.createTextNode(piece));
+    });
+    return element;
+  }
+
   function sourceLink(path) {
-    var a = make("a", null, path);
+    var a = pathText(make("a"), path);
     a.href = (DATA.links && DATA.links[path]) || path;
     return a;
   }
@@ -231,6 +241,8 @@
         label.setAttribute("data-to", edge.to);
         place(label, route.label);
         if (route.label.align === "end") label.classList.add("edge-label-end");
+        if (route.label.align === "start") label.classList.add("edge-label-start");
+        if (route.label.lines === 2) label.classList.add("edge-label-wrap");
         label.appendChild(make("span", null, edge.label));
         labels.appendChild(label);
       }
@@ -295,7 +307,7 @@
     var text = make("span", "node-text");
     text.appendChild(make("span", "node-label", node.label));
     if (node.outside) text.appendChild(make("span", "node-folder node-where", "outside this repo"));
-    else if (node.folder) text.appendChild(make("span", "node-folder", node.folder));
+    else if (node.folder) text.appendChild(pathText(make("span", "node-folder"), node.folder));
     hit.appendChild(text);
     if (hasSubmap(node)) {
       var sub = make("span", "node-sub");
@@ -360,7 +372,9 @@
     el.cardIcon.textContent = "";
     el.cardIcon.appendChild(icon(node.icon));
     el.cardTitle.textContent = node.label;
-    el.cardFolder.textContent = node.outside ? "Outside this repo" : (node.folder || "");
+    el.cardFolder.textContent = "";
+    if (node.outside) el.cardFolder.textContent = "Outside this repo";
+    else if (node.folder) pathText(el.cardFolder, node.folder);
     el.cardFolder.hidden = !node.outside && !node.folder;
     el.cardFolder.classList.toggle("is-where", Boolean(node.outside));
     el.cardPurpose.textContent = node.purpose;

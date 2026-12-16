@@ -1,5 +1,6 @@
-"""Tests for tools/layout_metrics.py: each measure on small hand-made layouts, the limits,
-and the command line."""
+"""Tests for the line checks (skills/repo-atlas/scripts/line_checks.py): each measure on small
+hand-made layouts, failing and passing, the limits at every level, and the developer command
+tools/layout_metrics.py."""
 
 from __future__ import annotations
 
@@ -13,8 +14,10 @@ from pathlib import Path
 
 from fixture_repos import ROOT
 
+sys.path.insert(0, str(ROOT / "skills" / "repo-atlas" / "scripts"))
 sys.path.insert(0, str(ROOT / "tools"))
-import layout_metrics as lm
+import layout_metrics
+import line_checks as lm
 
 LANE = lm.LANE_SPACING
 
@@ -52,7 +55,8 @@ class BendTest(unittest.TestCase):
         detour = [[0, 0], [0, 30], [-50, 30], [-50, 120], [40, 120], [40, 150]]
         found = lm.measure(view((detour, None)))
         self.assertEqual((found.max_bends, found.over_two_bends), (4, 1))
-        self.assertIn("over two bends: 1", " ".join(lm.over_limits(found)))
+        problems = lm.view_problems("_root", "wide", "details", view((detour, None)))
+        self.assertEqual([(p.measure, p.value, p.limit) for p in problems], [("over_two_bends", 1, 0)])
 
     def test_points_in_a_straight_run_are_not_bends(self) -> None:
         self.assertEqual(lm.bends([[0, 0], [0, 20], [0, 20], [0, 60]]), 0)
@@ -125,27 +129,63 @@ class LabelTest(unittest.TestCase):
         self.assertEqual((found.labels_off_line, found.labels_near_other), (0, 0))
 
 
+def plus(count: int) -> dict:
+    """A view of `count` short level arrows, each crossed by one vertical arrow: `count`
+    crossings among 2 * count arrows."""
+    routes = []
+    for k in range(count):
+        routes += [([[k * 100, 50], [k * 100 + 80, 50]], None), ([[k * 100 + 40, 0], [k * 100 + 40, 100]], None)]
+    return {**view(*routes), "edges_raw": routes}
+
+
+def layout_of(wide_details: dict | None = None, top: dict | None = None, sub: dict | None = None) -> dict:
+    """A layout whose views are all empty but the ones given."""
+    def screen(compact: dict | None, details: dict | None) -> dict:
+        return {width: {"compact": compact or view(), "details": details or view()} for width in ("wide", "narrow")}
+    screens = {"_root": screen(top, wide_details)}
+    if sub is not None:
+        screens["kit"] = screen(sub, None)
+    return {"screens": screens}
+
+
 class LimitTest(unittest.TestCase):
     def test_a_clean_view_has_no_problems(self) -> None:
         clean = view(([[0, 0], [0, 40], [100, 40], [100, 80]], label_on(50, 40)))
-        self.assertEqual(lm.over_limits(lm.measure(clean)), [])
+        self.assertEqual(lm.view_problems("_root", "wide", "compact", clean), [])
 
-    def test_one_crossing_is_over_the_limit(self) -> None:
-        plus = view(([[0, 50], [100, 50]], None), ([[50, 0], [50, 100]], None))
-        self.assertEqual(lm.over_limits(lm.measure(plus)),
-                         [f"crossings: 1 (limit 0: {lm.LIMIT_REASONS['crossings']})"])
+    def test_one_crossing_on_the_top_overview_is_over_the_limit(self) -> None:
+        problems = lm.view_problems("_root", "wide", "compact", plus(1))
+        self.assertEqual([(p.measure, p.value, p.limit) for p in problems], [("crossings", 1, 0)])
+        self.assertIn("top screen, wide, Overview: crossings 1, limit 0, 1 over", str(problems[0]))
 
-    def test_level_one_problems_cover_both_widths_of_the_top_overview(self) -> None:
-        busy = view(([[0, 50], [100, 50]], None), ([[50, 0], [50, 100]], None),
-                    ([[20, 0], [20, 100]], None), ([[0, 70], [100, 70]], None))
-        layout = {"screens": {"_root": {"wide": {"compact": busy}, "narrow": {"compact": view()}}}}
-        problems = lm.level_one_problems(layout)
-        self.assertTrue(problems)
-        self.assertTrue(all(problem.startswith("wide Overview: ") for problem in problems))
+    def test_crossings_elsewhere_may_grow_with_the_arrows(self) -> None:
+        per = lm.LIMITS["crossings"].per_arrows
+        spare = [([[1000 + 30 * k, 0], [1000 + 30 * k, 100]], None) for k in range(per - 2)]
+        one_in_per = view(*plus(1)["edges_raw"], *spare)  # per arrows, 1 crossing: allowed
+        self.assertEqual(lm.view_problems("_root", "wide", "details", one_in_per), [])
+        self.assertEqual(lm.view_problems("kit", "narrow", "compact", one_in_per), [])
+        tangle = plus(per)  # 2 * per arrows and per crossings: 2 allowed
+        problems = lm.view_problems("_root", "narrow", "details", tangle)
+        self.assertEqual([(p.measure, p.value, p.limit) for p in problems], [("crossings", per, 2)])
+        self.assertIn("crossings", [p.measure for p in lm.view_problems("_root", "wide", "compact", one_in_per)])
 
-    def test_a_layout_without_the_top_overview_is_refused(self) -> None:
-        with self.assertRaises(lm.MetricsError):
-            lm.level_one_problems({"screens": {}})
+    def test_the_other_limits_are_zero_at_every_level(self) -> None:
+        for key, rule in lm.LIMITS.items():
+            if key != "crossings":
+                with self.subTest(measure=key):
+                    self.assertEqual((rule.fixed, rule.per_arrows), (0, None))
+                    self.assertTrue(rule.reason)
+
+    def test_layout_problems_cover_every_screen_width_and_level(self) -> None:
+        bad = view(([[0, 0], [0, 30], [-50, 30], [-50, 120], [40, 120], [40, 150]], None))
+        problems = lm.layout_problems(layout_of(wide_details=bad, sub=bad))
+        self.assertEqual({(p.screen, p.width, p.level) for p in problems},
+                         {("_root", "wide", "details"), ("_root", "narrow", "details"),
+                          ("kit", "wide", "compact"), ("kit", "narrow", "compact")})
+
+    def test_a_layout_without_the_top_screen_is_refused(self) -> None:
+        with self.assertRaises(lm.LineCheckError):
+            lm.layout_problems({"screens": {}})
 
 
 class CommandTest(unittest.TestCase):
@@ -155,7 +195,7 @@ class CommandTest(unittest.TestCase):
             path.write_text(json.dumps(layout) if not isinstance(layout, str) else layout, "utf-8")
             out, err = io.StringIO(), io.StringIO()
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-                code = lm.main([str(path)])
+                code = layout_metrics.main([str(path)])
         return code, out.getvalue(), err.getvalue()
 
     def test_clean_layout_exits_0(self) -> None:
@@ -169,7 +209,7 @@ class CommandTest(unittest.TestCase):
                         ([[20, 0], [20, 100]], None))
         code, out, _ = self.run_main({"screens": {"_root": {"wide": {"compact": crossing}, "narrow": {"compact": view()}}}})
         self.assertEqual(code, 1)
-        self.assertIn("problem: wide Overview: crossings: 2", out)
+        self.assertIn("problem: top screen, wide, Overview: crossings 2, limit 0", out)
 
     def test_unreadable_layout_exits_2(self) -> None:
         code, _, err = self.run_main("{not json")

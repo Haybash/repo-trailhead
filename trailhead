@@ -3,12 +3,18 @@
 
     trailhead scan <repo>     collect facts            → <work>/facts.json
     trailhead check <repo>    check <out>/map.json against <work>/facts.json
-    trailhead render <repo>   check, lay out with ELK  → <work>/layout.json,
+    trailhead render <repo>   check, lay out           → <work>/layout.json,
+                              run the line checks on every screen,
                               then draw the page       → <out>/map.html and <out>/map.svg
 
 By default the work folder is <repo>/.trailhead (keep it git-ignored in that repo) and the
 output folder is <repo>/docs/repo-atlas. Pass --work and --out to use other folders, for
 example a scratch folder.
+
+When the layout fails the line checks
+(line_checks.py), render prints each failed check and draws nothing; --fallback-layout lays
+the wide views out with ELK instead, and --draw-anyway draws the page despite the problems,
+with a warning.
 
 Exit codes: 0 success, 1 the map has problems, 2 the command couldn't run.
 """
@@ -27,6 +33,7 @@ sys.path.insert(0, str(HOME / "shared" / "scan"))
 sys.path.insert(0, str(HOME / "skills" / "repo-atlas" / "scripts"))
 
 import check_map
+import line_checks
 import render
 import scan
 
@@ -103,8 +110,9 @@ def cmd_check(args: argparse.Namespace) -> int:
     return 0
 
 
-def run_layout(map_path: Path, layout_path: Path) -> dict:
-    """Run layout.mjs (ELK) on map.json, write layout.json and return its content."""
+def run_layout(map_path: Path, layout_path: Path, fallback: bool = False) -> dict:
+    """Run layout.mjs on map.json (with --fallback, the ELK layout for wide views), write
+    layout.json and return its content."""
     node = shutil.which("node")
     if node is None:
         raise CommandError("Node.js 18 or later is needed for the layout step; install it, then run `npm ci` "
@@ -113,7 +121,8 @@ def run_layout(map_path: Path, layout_path: Path) -> dict:
         raise CommandError(f"elkjs is not installed; run `npm ci` in {HOME}")
     layout_path.parent.mkdir(parents=True, exist_ok=True)
     try:
-        result = subprocess.run([node, str(LAYOUT_SCRIPT), str(map_path), str(layout_path)],
+        command = [node, str(LAYOUT_SCRIPT), *(["--fallback"] if fallback else []), str(map_path), str(layout_path)]
+        result = subprocess.run(command,
                                 capture_output=True, text=True, timeout=300, check=False)
     except subprocess.TimeoutExpired as err:
         raise CommandError("the layout step took over 5 minutes and was stopped") from err
@@ -122,15 +131,45 @@ def run_layout(map_path: Path, layout_path: Path) -> dict:
     return _read_json(layout_path, "the layout step wrote nothing")
 
 
+LINE_FIXES = (
+    "change map.json's content, never positions: regroup boxes, move detail into a sub-map, "
+    "mark a group of rules, guides or tests \"spans\": \"all\", or drop a weak arrow; then run "
+    "`trailhead check` and `trailhead render` again. If it still fails, add --fallback-layout; "
+    "if that fails too, add --draw-anyway"
+)
+
+
+def line_problems(layout: dict, draw_anyway: bool) -> bool:
+    """Print the layout's line problems; return True when the page should still be drawn."""
+    try:
+        problems = line_checks.layout_problems(layout)
+    except line_checks.LineCheckError as err:
+        raise CommandError(str(err)) from err
+    for problem in problems:
+        print(f"lines: {problem}")
+    if not problems:
+        return True
+    if draw_anyway:
+        print(f"trailhead render: warning: {len(problems)} line check(s) failed (above); the page is "
+              "drawn anyway, with untidy lines", file=sys.stderr)
+        return True
+    print(f"trailhead render: {len(problems)} line check(s) failed (above); nothing was drawn. To fix: "
+          f"{LINE_FIXES}", file=sys.stderr)
+    return False
+
+
 def cmd_render(args: argparse.Namespace) -> int:
-    """Check the map, lay it out and write map.html and map.svg; return 1 if the map has problems."""
+    """Check the map, lay it out, run the line checks and write map.html and map.svg; return 1
+    if the map has problems or (without --draw-anyway) its layout fails the line checks."""
     out = _out_dir(args)
     map_path = out / "map.json"
     map_data, facts, problems = _checked_map(args)
     if _report("render", map_path, problems):
         print("trailhead render: fix these first; nothing was drawn", file=sys.stderr)
         return 1
-    layout = run_layout(map_path, _work_dir(args) / "layout.json")
+    layout = run_layout(map_path, _work_dir(args) / "layout.json", args.fallback_layout)
+    if not line_problems(layout, args.draw_anyway):
+        return 1
     try:
         page, image = render.write_outputs(map_data, layout, facts, args.repo.resolve(), out.resolve(), LUCIDE_DIR)
     except render.RenderError as err:
@@ -146,17 +185,23 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    def add(name: str, help_text: str, func, with_out: bool) -> None:
+    def add(name: str, help_text: str, func, with_out: bool) -> argparse.ArgumentParser:
         command = sub.add_parser(name, help=help_text)
         command.add_argument("repo", type=Path, help="root of the git repo")
         command.add_argument("--work", type=Path, help="work folder (default: <repo>/.trailhead)")
         if with_out:
             command.add_argument("--out", type=Path, help="output folder (default: <repo>/docs/repo-atlas)")
         command.set_defaults(func=func, command_name=name)
+        return command
 
     add("scan", "collect facts about a repo into facts.json", cmd_scan, with_out=False)
     add("check", "check map.json against facts.json", cmd_check, with_out=True)
-    add("render", "check the map, lay it out and write map.html and map.svg", cmd_render, with_out=True)
+    render_command = add("render", "check the map, lay it out, run the line checks and write map.html "
+                         "and map.svg", cmd_render, with_out=True)
+    render_command.add_argument("--fallback-layout", action="store_true",
+                                help="lay the wide views out with ELK, for a map whose layout fails the line checks")
+    render_command.add_argument("--draw-anyway", action="store_true",
+                                help="draw the page even when the line checks fail, with a warning")
     return parser
 
 

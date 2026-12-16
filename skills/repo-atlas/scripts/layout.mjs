@@ -2,7 +2,9 @@
 /* layout.mjs: compute where every box, group band, arrow and arrow label sits, for every
    screen of a map.json (sub-maps included), at two widths and three depth levels.
 
-   Usage: node layout.mjs <map.json> <layout.json>
+   Usage: node layout.mjs [--fallback] <map.json> <layout.json>
+   --fallback lays out every screen's wide views with the ELK fallback (one ELK graph, top to
+   bottom), for a map whose rows-and-channels layout fails the line checks (line_checks.py).
 
    Output (layout.json):
      {"screens": {"_root" | <node id with a sub-map>: {"wide" | "narrow": {
@@ -10,10 +12,11 @@
           "width", "height",
           "groups": {<group id>: {x, y, width, height}},
           "nodes":  {<node id>: {x, y, width, height}},
-          "edges":  [{"index", "points": [[x, y], ...], "label": {x, y, width, height, align?}}
+          "edges":  [{"index", "points": [[x, y], ...], "label": {x, y, width, height, align?, lines?}}
                      or {"index", "hidden": true}]}}}}}
    "compact" is the Overview level. Edge "index" is the edge's position in its screen's list.
-   A label's text is centred in its box, or pushed to the right edge when align is "end".
+   A label's text is centred in its box, or pushed to the right edge when align is "end" or
+   the left edge when it is "start". "lines": 2 marks a phone lane label wrapped onto two lines.
    An edge is "hidden" at the Overview when one of its boxes is in a spanning group
    ("spans": "all", see "Spanning groups"); cards and the deeper levels still show it.
 
@@ -51,7 +54,7 @@ const LABEL = { charWidth: 8.6, lineHeight: 18.75 };
 const FOLDER = { charWidth: 6.8, lineHeight: 14.3, top: 2 }; // 11 px mono
 const SMALL = { charWidth: 7.1, lineHeight: 18.2 };
 const SOURCES = { charWidth: 7.0, lineHeight: 15.6, gap: 3, max: 3 }; // 11.5 px mono
-const EDGE_LABEL = { charWidth: 6.8, padX: 16, height: 18 };
+const EDGE_LABEL = { charWidth: 6.8, padX: 16, height: 18, wrapHeight: 34 }; // wrapHeight: two lines
 const GROUP_PAD = { top: 34, side: 16, bottom: 16 };
 const BAND_LABEL_CHAR = 8.4; // 11 px bold capitals with 0.09em letter spacing
 /* A spanning group's note, "Applies to everything below" (map.js), on its own line under the
@@ -132,10 +135,26 @@ export function lineCount(text, charWidth, width) {
   return lines;
 }
 
-/** Lines a path takes at `width` px: the page breaks a path anywhere, so count characters. */
-function pathLines(path, charWidth, width) {
+/** Lines a path takes at `width` px. The page breaks a path only after "/", "_", "." or "-"
+    (map.js's pathText), and inside a piece only when the piece is longer than a line. */
+export function pathLines(path, charWidth, width) {
   const perLine = Math.max(1, Math.floor(width / charWidth));
-  return Math.max(1, Math.ceil(String(path).length / perLine));
+  const pieces = String(path).match(/[^/_.-]*[/_.-]?/g).filter(Boolean);
+  let lines = 1;
+  let used = 0;
+  for (const piece of pieces) {
+    if (used + piece.length <= perLine) {
+      used += piece.length;
+    } else if (piece.length <= perLine) {
+      lines += 1;
+      used = piece.length;
+    } else {
+      if (used > 0) lines += 1; // a piece longer than a line starts a line, then breaks inside
+      lines += Math.ceil(piece.length / perLine) - 1;
+      used = piece.length % perLine || perLine;
+    }
+  }
+  return lines;
 }
 
 /** Estimated height of `node`'s box at `level` when the box is `width` px wide. */
@@ -166,6 +185,18 @@ export function boxHeight(node, width, level) {
 
 function edgeLabelWidth(text) {
   return Math.ceil(String(text).length * EDGE_LABEL.charWidth + EDGE_LABEL.padX);
+}
+
+/** The width of `text` wrapped onto two lines at the space that makes the longer line
+    shortest, or null when it has no space. */
+function wrappedLabelWidth(text) {
+  const words = String(text).split(" ");
+  if (words.length < 2) return null;
+  let best = Infinity;
+  for (let k = 1; k < words.length; k += 1) {
+    best = Math.min(best, Math.max(words.slice(0, k).join(" ").length, words.slice(k).join(" ").length));
+  }
+  return Math.ceil(best * EDGE_LABEL.charWidth + EDGE_LABEL.padX);
 }
 
 /* --- Wide: ELK fallback ---------------------------------------------------
@@ -327,7 +358,7 @@ const BAND_GAP = 32; // px between bands side by side
 const BOX_GAP = 40; // px between neighbours in a row with no arrow between them
 const LABEL_PAD = 16; // px each side of the label on an arrow between neighbours
 const CHANNEL = { empty: 28, used: 48 }; // px between tiers, without and with arrows
-const LABEL_CLEAR = 4; // px from a label to every line but its own
+const LABEL_GAP = 8; // px a label keeps from every line but its own (line_checks.py's LABEL_GAP)
 const MIN_JOG = 16; // px: the shortest piece between two corners, twice map.js's 8 px radius
 const PORT_SHIFT = 32; // px an arrow end may move from its evenly spaced spot to run straight
 const MARGIN = 4; // px around the layout
@@ -336,6 +367,8 @@ const MARGIN = 4; // px around the layout
    a screen with a row still too wide uses the ELK fallback. */
 const MAX_ROW_WIDTH = Math.floor(1216 / 0.8);
 const PACK_PULL = { row: 0.3, tier: 0.15 }; // how hard neighbours pull together; an arrow pulls 1
+const CORRIDOR_PULL = 1000; // a corridor sits under its arrow's upper end: the bands beside it make room
+const EXTRA_BENDS_COST = 6; // in orderCost: an arrow whose corridors sit under neither of its boxes bends 4 times
 const HIDDEN_WEIGHT = 0.25; // what an arrow only the deeper levels draw counts in orderCost
 
 const bandLabelWidth = (group) => group.label.length * BAND_LABEL_CHAR + 8;
@@ -496,8 +529,13 @@ function packedCentres(plan) {
         return;
       }
       cursor += GROUP_PAD.side;
+      const gates = gatesIn(plan, item.band, null);
       plan.orders[item.band].forEach((id, k) => {
-        if (k > 0) cursor += rowGap(plan.straight[item.band].get(k - 1));
+        if (k > 0 && gates.has(k - 1)) {
+          const { lead, total } = gateSpace(gates.get(k - 1).length);
+          gates.get(k - 1).forEach((key, i) => { x[key] = cursor + lead + i * LANE_SPACING; keys.push(key); });
+          cursor += total;
+        } else if (k > 0) cursor += rowGap(plan.straight[item.band].get(k - 1));
         x[id] = cursor + width / 2;
         cursor += width;
         keys.push(id);
@@ -531,6 +569,11 @@ function orderCost(plan) {
       const top = plan.tierOf[chain[0].node];
       for (let k = 0; k + 1 < chain.length; k += 1) {
         pieces[top + k].push([at(chain[k]), at(chain[k + 1]), Boolean(chain[k + 1].dummy), weight]);
+      }
+      /* Its corridors line up under one of its boxes, or it takes more than two bends. */
+      if (chain.length > 2) {
+        const under = (point) => chain.slice(1, -1).every((c) => Math.abs(at(c) - at(point)) <= BOX_WIDTH.wide.compact / 2 - MIN_JOG);
+        if (!under(chain[0]) && !under(chain[chain.length - 1])) cost += weight * EXTRA_BENDS_COST;
       }
     }
   }
@@ -624,7 +667,7 @@ function planScreen(screen) {
   const bandOf = {};
   bands.forEach((band, b) => { for (const id of band.ids) bandOf[id] = b; });
   const edges = screen.edges.map((edge, index) => ({ ...edge, index }));
-  const plan = { bands, bandOf, edges, lanes: new Set(), straight: [], straightSet: new Set() };
+  const plan = { bands, bandOf, edges, lanes: new Set(), straight: [], straightSet: new Set(), gates: new Map() };
   plan.inside = bands.map((_, b) => edges.filter((edge) => bandOf[edge.from] === b && bandOf[edge.to] === b));
   plan.orders = bands.map((band, b) => rowOrder(band.ids, plan.inside[b]));
   bands.forEach((_, b) => refreshStraight(plan, b));
@@ -657,7 +700,87 @@ function planScreen(screen) {
       refreshStraight(plan, b);
     }
   }
+  openGates(plan);
   return plan;
+}
+
+/* --- Gates -------------------------------------------------------------------
+   An arrow that skips a tier runs down a corridor beside the bands in between. When no such
+   corridor can sit under either of its boxes, it would bend four times; a gate lets the
+   corridor pass through a band instead, between two neighbouring boxes with no arrow between
+   them, and the band slides until the gate sits under the arrow's upper end. */
+
+/** For band `b`, the corridors in its gates: place k (the gate after the band's k-th box)
+    → corridor keys, only those of arrows in `shown` (every arrow when null). */
+function gatesIn(plan, b, shown) {
+  const out = new Map();
+  for (const [key, gate] of plan.gates) {
+    if (gate.band !== b || (shown && !shown.has(gate.edge))) continue;
+    if (!out.has(gate.after)) out.set(gate.after, []);
+    out.get(gate.after).push(key);
+  }
+  return out;
+}
+
+/** The room a gate of `count` corridors takes between two boxes, and where its first
+    corridor sits in it: TRACK_PAD from each box, LANE_SPACING apart, at least BOX_GAP. */
+function gateSpace(count) {
+  const total = Math.max(BOX_GAP, 2 * TRACK_PAD + (count - 1) * LANE_SPACING);
+  return { total, lead: (total - (count - 1) * LANE_SPACING) / 2 };
+}
+
+/** The arrows that bend more than twice at Details, where every arrow is drawn. */
+function overBent(plan) {
+  const width = BOX_WIDTH.wide.details;
+  const x = placeTiers(plan, width, plan.edges);
+  const ports = portsOf(plan, x, width, plan.edges);
+  straightenEnds(plan, plan.edges, x, ports, width);
+  const bent = new Set();
+  for (const edge of plan.edges) {
+    const kind = arrowKind(plan, edge);
+    if (kind !== "down" && kind !== "up") continue;
+    const xs = chainOf(plan, edge).map((point) => (point.dummy ? x[point.dummy] : x[ports[point.key].id] + ports[point.key].offset));
+    const turns = xs.slice(1).filter((value, k) => Math.abs(value - xs[k]) > 0.5).length;
+    if (2 * turns > 2) bent.add(edge.index);
+  }
+  return bent;
+}
+
+/** Moves corridors into gates, one at a time, where that leaves fewer arrows bending more
+    than twice, the lowest orderCost breaking ties. A gate needs two neighbouring boxes with
+    no arrow straight between them, and clears the band's label. */
+function openGates(plan) {
+  let bent = overBent(plan);
+  for (const index of [...bent]) {
+    for (const key of plan.dummies[index]) {
+      if (!bent.has(index)) break;
+      const t = plan.tiers.findIndex((items) => items.some((item) => item.dummy === key));
+      const at = plan.tiers[t].findIndex((item) => item.dummy === key);
+      const [item] = plan.tiers[t].splice(at, 1);
+      const options = [];
+      for (const { band: b } of plan.tiers[t].filter((other) => !other.dummy)) {
+        const order = plan.orders[b];
+        for (let k = 0; k + 1 < order.length; k += 1) {
+          const clearsHead = k > 0 || bandHeadWidth(plan.bands[b].group) + 14 <= GROUP_PAD.side + BOX_WIDTH.wide.compact;
+          if (!plan.straight[b].has(k) && clearsHead) options.push({ band: b, after: k, edge: index });
+        }
+      }
+      let best = { bent: bent.size, cost: orderCost(plan), gate: null };
+      plan.tiers[t].splice(at, 0, item);
+      best.cost = orderCost(plan);
+      plan.tiers[t].splice(at, 1);
+      for (const gate of options) {
+        plan.gates.set(key, gate);
+        const now = overBent(plan);
+        const cost = orderCost(plan);
+        if (now.size < best.bent || (now.size === best.bent && best.gate && cost < best.cost - 1e-9)) best = { bent: now.size, cost, gate };
+        plan.gates.delete(key);
+      }
+      if (best.gate) plan.gates.set(key, best.gate);
+      else plan.tiers[t].splice(at, 0, item);
+      bent = overBent(plan);
+    }
+  }
 }
 
 /** One tier as a list of slots, left to right: its boxes (`width` px) and the corridors of
@@ -678,9 +801,19 @@ function slotsOf(plan, items, width, shown) {
       return;
     }
     const order = plan.orders[item.band];
-    const content = order.length * width + order.slice(1).reduce((sum, _, k) => sum + gapAfter(item.band, k), 0);
+    const gates = gatesIn(plan, item.band, shown);
+    const between = (k) => (gates.has(k) ? gateSpace(gates.get(k).length).total : gapAfter(item.band, k));
+    const content = order.length * width + order.slice(1).reduce((sum, _, k) => sum + between(k), 0);
     const extra = Math.max(0, Math.ceil(bandHeadWidth(plan.bands[item.band].group) + 20 - content - 2 * GROUP_PAD.side));
     order.forEach((id, k) => {
+      if (k < order.length - 1 && gates.has(k)) {
+        const keys = gates.get(k);
+        const { lead, total } = gateSpace(keys.length);
+        slots.push({ key: id, node: id, band: item.band, width, gap: lead });
+        keys.forEach((key, i) => slots.push({ key, dummy: true, width: 0,
+          gap: i < keys.length - 1 ? LANE_SPACING : total - lead - (keys.length - 1) * LANE_SPACING }));
+        return;
+      }
       const gap = k < order.length - 1 ? gapAfter(item.band, k) : GROUP_PAD.side + extra + after;
       slots.push({ key: id, node: id, band: item.band, width, gap });
     });
@@ -726,8 +859,8 @@ function portsOf(plan, x, width, visible) {
 /** Where each slot is pulled: by the arrows that leave or enter it (weight 1), and by its
     neighbours in the tier, which keep a row together unless arrows pull it apart. An arrow
     that skips tiers runs straight down its corridors from its upper end and turns once,
-    above its lower end: its corridors follow the upper end (weight 10, so the bands beside
-    them make room), the upper end leans toward them (weight 2), and the lower end is free. */
+    above its lower end: its corridors follow the upper end (CORRIDOR_PULL, so the bands
+    beside them make room), the upper end leans toward them (weight 2), and the lower end is free. */
 function pullsOf(plan, tiers, x, ports, visible) {
   const pulls = {};
   const add = (key, value, weight) => (pulls[key] = pulls[key] || []).push({ value, weight });
@@ -742,7 +875,7 @@ function pullsOf(plan, tiers, x, ports, visible) {
       const [p, q] = [chain[k], chain[k + 1]];
       if (long && !q.dummy) continue;
       add(p.dummy || p.node, at(q) - offset(p), long ? 2 : 1);
-      add(q.dummy || q.node, at(p) - offset(q), long ? 10 : 1);
+      add(q.dummy || q.node, at(p) - offset(q), long ? CORRIDOR_PULL : 1);
     }
   }
   for (const slots of tiers) {
@@ -922,7 +1055,7 @@ function rectLineDistance(box, [a, b]) {
 
 /** Where a `width` px label goes on the arrow through `points`: centred on its longest
     straight piece, or slid along it (then along the next longest), keeping 8 px from its
-    corners, clear of every box in `blocked` and LABEL_CLEAR from every line in `lines`.
+    corners, clear of every box in `blocked` and more than LABEL_GAP from every line in `lines`.
     A spot that also stays off every line in `soft` (band edges) is taken first. Null when
     no spot is clear. */
 function labelSpot(points, width, blocked, lines, soft = []) {
@@ -950,7 +1083,7 @@ function spotOn(points, width, blocked, lines) {
         const spot = vertical
           ? { x: a[0] - width / 2, y: centre - height / 2, width, height }
           : { x: centre - width / 2, y: a[1] - height / 2, width, height };
-        if (!clashes(spot, blocked) && lines.every((line) => rectLineDistance(spot, line) >= LABEL_CLEAR)) return spot;
+        if (!clashes(spot, blocked) && lines.every((line) => rectLineDistance(spot, line) >= LABEL_GAP + 1)) return spot;
       }
     }
   }
@@ -1140,9 +1273,122 @@ function readingOrder(screen, wide) {
     }));
 }
 
-/** How untidy a phone layout is: 1 per crossing, 2 per label that overlaps another label
-    or sits nearer another line than its own, 0.5 per side lane, and 0.25 per arrow that
-    points up. */
+/* --- Narrow: one column ---------------------------------------------------
+   Groups stack top to bottom, one column of boxes each. An arrow to the box directly below
+   runs straight down the middle of the column; any other takes a side lane, on the right of
+   the column or, when that keeps two lanes from crossing, on the left. Lanes nest: on each
+   side the shortest runs nearest the boxes. Boxes keep TIGHT_GAP between them unless a label
+   needs the room (a straight arrow's label, or a lane label with no clear spot elsewhere).
+   The column order follows the arrows: few lanes, no crossings, and long runs of straight
+   arrows (a chain of boxes, each feeding the next). */
+
+const TIGHT_GAP = 16; // px between boxes in a column with no label between them
+const ROW_STEP = EDGE_LABEL.height + 4; // px a gap grows for each extra row of labels
+const CHAIN_WEIGHT = 0.02; // what a run of straight arrows (its length squared) takes off a column's cost
+const LEFT_LANE_COST = 0.05; // what a lane on the left costs, so lanes go right unless that crosses
+const SIDE_SEARCH_LIMIT = 12; // most lanes whose sides are tried every way
+
+/** An arrow's reach in the column: [upper, lower] place of its boxes. */
+const reachOf = (edge, position) => [Math.min(position[edge.from], position[edge.to]), Math.max(position[edge.from], position[edge.to])];
+
+/** Whether two lanes on one side cross: their reaches overlap, neither holding the other. */
+const reachesCross = ([a, b], [c, d]) => (a < c && c < b && b < d) || (c < a && a < d && d < b);
+
+/** A side, "right" or "left", for each reach in `reaches` (in order), and the crossings that
+    leaves: none when the lanes can be split so (each side's crossing pairs two-coloured),
+    with the larger part of each tangle on the right; otherwise the fewest crossings found. */
+function laneSides(reaches) {
+  const n = reaches.length;
+  const conflicts = reaches.map((r, i) => reaches.flatMap((s, j) => (i !== j && reachesCross(r, s) ? [j] : [])));
+  const side = new Array(n).fill(null);
+  let bipartite = true;
+  for (let start = 0; start < n && bipartite; start += 1) {
+    if (side[start] !== null) continue;
+    const part = [start];
+    side[start] = 0;
+    for (let k = 0; k < part.length && bipartite; k += 1) {
+      for (const j of conflicts[part[k]]) {
+        if (side[j] === null) {
+          side[j] = 1 - side[part[k]];
+          part.push(j);
+        } else if (side[j] === side[part[k]]) bipartite = false;
+      }
+    }
+    const ones = part.filter((i) => side[i] === 1).length;
+    if (ones * 2 > part.length) for (const i of part) side[i] = 1 - side[i];
+  }
+  const crossingsOf = (sides) => {
+    let count = 0;
+    for (let i = 0; i < n; i += 1) for (const j of conflicts[i]) if (j > i && sides[i] === sides[j]) count += 1;
+    return count;
+  };
+  let best = bipartite ? side : null;
+  if (!best) {
+    if (n <= SIDE_SEARCH_LIMIT) {
+      let bestCost = Infinity;
+      for (let mask = 0; mask < 2 ** n; mask += 1) {
+        const sides = reaches.map((_, i) => (mask >> i) & 1);
+        const cost = crossingsOf(sides) + LEFT_LANE_COST * sides.filter(Boolean).length;
+        if (cost < bestCost) [bestCost, best] = [cost, sides];
+      }
+    } else {
+      best = [];
+      reaches.forEach((_, i) => {
+        const clash = (s) => conflicts[i].filter((j) => j < i && best[j] === s).length;
+        best.push(clash(1) < clash(0) ? 1 : 0);
+      });
+    }
+  }
+  return { sides: best.map((s) => (s ? "left" : "right")), crossings: crossingsOf(best) };
+}
+
+/** Places k in the column where an arrow drawn at `level` runs straight from box k to box
+    k + 1 (the box directly below). */
+function straightPlaces(screen, column, level) {
+  const position = Object.fromEntries(column.map((id, k) => [id, k]));
+  const hidden = hiddenEdges(screen, level);
+  return new Set(screen.edges.flatMap((edge, index) => (!hidden.has(index) && position[edge.to] === position[edge.from] + 1 ? [position[edge.from]] : [])));
+}
+
+/** Runs of straight arrows down the column, each run's length squared, summed: higher when
+    boxes follow their chain of arrows. */
+function chainScore(straight) {
+  let score = 0;
+  let run = 0;
+  const last = Math.max(-1, ...straight);
+  for (let k = 0; k <= last + 1; k += 1) {
+    if (straight.has(k)) run += 1;
+    else {
+      score += run * run;
+      run = 0;
+    }
+  }
+  return score;
+}
+
+/** How untidy a phone column is at `level`, before it is laid out: 1 per crossing of lanes
+    (after choosing their sides), 0.5 per lane, LEFT_LANE_COST per lane on the left and 0.25
+    per arrow that points up, less CHAIN_WEIGHT times the chain score. */
+function columnLevelCost(screen, column, level) {
+  const position = Object.fromEntries(column.map((id, k) => [id, k]));
+  const hidden = hiddenEdges(screen, level);
+  const lanes = screen.edges.filter((edge, index) => !hidden.has(index) && position[edge.to] !== position[edge.from] + 1);
+  const { sides, crossings } = laneSides(lanes.map((edge) => reachOf(edge, position)));
+  const up = lanes.filter((edge) => position[edge.to] < position[edge.from]).length;
+  return crossings + lanes.length / 2 + LEFT_LANE_COST * sides.filter((s) => s === "left").length + up / 4
+    - CHAIN_WEIGHT * chainScore(straightPlaces(screen, column, level));
+}
+
+/** columnLevelCost at the Overview, plus HIDDEN_WEIGHT times at Details (where the arrows a
+    spanning group leaves out of the Overview are drawn too). */
+function columnCost(screen, groups) {
+  const column = groups.flatMap((group) => group.nodes);
+  return columnLevelCost(screen, column, "compact") + HIDDEN_WEIGHT * columnLevelCost(screen, column, "details");
+}
+
+/** How untidy a laid-out phone view is: 1 per crossing, 2 per label that overlaps another
+    label or sits nearer another line than its own, 0.5 per side lane, and 0.25 per arrow
+    that points up. */
 function narrowCost(view) {
   const drawn = view.edges.filter((edge) => !edge.hidden);
   const pieces = drawn.map((edge) => edge.points.slice(1).map((point, i) => [edge.points[i], point]));
@@ -1160,24 +1406,7 @@ function narrowCost(view) {
     const label = drawn[i].label;
     const own = Math.min(...lines.map((line) => rectLineDistance(label, line)));
     const other = Math.min(Infinity, ...pieces.flatMap((list, j) => (j === i ? [] : list.map((line) => rectLineDistance(label, line)))));
-    if (other < own + LABEL_CLEAR || drawn.some((edge, j) => j !== i && clashes(label, [edge.label]))) cost += 2;
-  });
-  return cost;
-}
-
-/** How untidy a phone column is before it is laid out: 1 per pair of side lanes that cross
-    (their spans overlap without one holding the other) and 0.5 per arrow that needs a lane
-    (any arrow the Overview draws but one to the box directly below). */
-function columnCost(screen, groups) {
-  const position = {};
-  groups.flatMap((group) => group.nodes).forEach((id, k) => { position[id] = k; });
-  const hidden = hiddenEdges(screen, "compact");
-  const spans = screen.edges
-    .filter((edge, index) => !hidden.has(index) && position[edge.to] !== position[edge.from] + 1)
-    .map((edge) => [Math.min(position[edge.from], position[edge.to]), Math.max(position[edge.from], position[edge.to])]);
-  let cost = spans.length / 2;
-  spans.forEach(([a, b], i) => {
-    for (const [c, d] of spans.slice(i + 1)) if ((a < c && c < b && b < d) || (c < a && a < d && d < b)) cost += 1;
+    if (other < Math.max(own + 3, LABEL_GAP) || drawn.some((edge, j) => j !== i && clashes(label, [edge.label]))) cost += 2;
   });
   return cost;
 }
@@ -1232,73 +1461,86 @@ function improveColumn(groups, score, moving) {
   return { groups: current, cost: best };
 }
 
-/** The phone column: the order with the lowest narrowCost of the Overview's layout, improved
-    from two starts, the wide reading order (`order`) and that order improved for columnCost.
-    A tie keeps the reading order. */
+/** The phone column: the wide reading order (`order`) improved for columnCost, unless the
+    reading order itself lays out tidier (narrowCost of the Overview, plus HIDDEN_WEIGHT times
+    that of Details, less the chain score). */
 function columnOrder(screen, order) {
-  const tidy = (groups) => narrowCost(narrowLayout(screen, groups, "compact"));
-  const hidden = hiddenEdges(screen, "compact");
   const groupOf = Object.fromEntries(screen.nodes.map((node) => [node.id, node.group]));
-  const moving = new Set(screen.edges.flatMap((edge, index) => (hidden.has(index) ? [] : [groupOf[edge.from], groupOf[edge.to]])));
-  const fromReading = improveColumn(order, tidy, moving);
-  const fromLanes = improveColumn(improveColumn(order, (groups) => columnCost(screen, groups), moving).groups, tidy, moving);
-  return fromLanes.cost < fromReading.cost ? fromLanes.groups : fromReading.groups;
+  const moving = new Set(screen.edges.flatMap((edge) => [groupOf[edge.from], groupOf[edge.to]]));
+  const improved = improveColumn(order, (groups) => columnCost(screen, groups), moving).groups;
+  const tidy = (groups) => {
+    const column = groups.flatMap((group) => group.nodes);
+    return narrowCost(narrowLayout(screen, groups, "compact")) + HIDDEN_WEIGHT * narrowCost(narrowLayout(screen, groups, "details"))
+      - CHAIN_WEIGHT * chainScore(straightPlaces(screen, column, "compact"));
+  };
+  return tidy(improved) < tidy(order) - 1e-9 ? improved : order;
 }
 
-/** Boxes and bands stacked in one column, `width` px boxes. */
-function stackBoxes(screen, order, level, width) {
+/** Boxes and bands stacked in one column: `width` px boxes, `left` px from the canvas's left
+    edge, each at least `minHeights[id]` tall. `rows` maps a place in the column (that of the
+    upper box of a gap) to the rows of labels its gap holds: two boxes in one band are
+    TIGHT_GAP apart with no row, STACK.nodeGap with one and ROW_STEP more for each further
+    row; two bands are STACK.groupGap apart, plus ROW_STEP for each row past the first.
+    Returns positions and the gaps that hold labels, each with its rows' centres. */
+function stackBoxes(screen, order, level, width, left, rows, minHeights) {
   const byId = Object.fromEntries(screen.nodes.map((node) => [node.id, node]));
   const groupById = Object.fromEntries(screen.groups.map((group) => [group.id, group]));
   const groups = {};
   const nodes = {};
   const gaps = [];
   let y = 0;
+  let place = 0;
   order.forEach((group, groupIndex) => {
     const top = y;
     y += bandTop(groupById[group.id]);
     group.nodes.forEach((id, index) => {
       if (index > 0) {
-        gaps.push({ top: y - STACK.nodeGap, bottom: y });
+        const count = rows.get(place - 1) || 0;
+        const gap = count ? STACK.nodeGap + (count - 1) * ROW_STEP : TIGHT_GAP;
+        if (count) gaps.push(gapRows(y, gap, count, place - 1));
+        y += gap;
       }
-      nodes[id] = { x: GROUP_PAD.side, y, width, height: boxHeight(byId[id], width, level) };
-      y += nodes[id].height + STACK.nodeGap;
+      nodes[id] = { x: left + GROUP_PAD.side, y, width, height: Math.max(boxHeight(byId[id], width, level), minHeights[id] || 0) };
+      y += nodes[id].height;
+      place += 1;
     });
-    y += GROUP_PAD.bottom - STACK.nodeGap;
-    groups[group.id] = { x: 0, y: top, width: width + 2 * GROUP_PAD.side, height: y - top };
+    y += GROUP_PAD.bottom;
+    groups[group.id] = { x: left, y: top, width: width + 2 * GROUP_PAD.side, height: y - top };
     if (groupIndex < order.length - 1) {
-      gaps.push({ top: y, bottom: y + STACK.groupGap });
-      y += STACK.groupGap;
+      const count = Math.max(1, rows.get(place - 1) || 0);
+      const gap = STACK.groupGap + (count - 1) * ROW_STEP;
+      gaps.push(gapRows(y, gap, count, place - 1));
+      y += gap;
     }
   });
   return { groups, nodes, gaps, height: y };
 }
 
-/** The unused gap (between boxes or bands) inside [from, to] nearest `middle`, for a
-    straight arrow's label. Null when no gap is free. */
-function pickGap(gaps, used, from, to, middle) {
-  const distance = (gap) => Math.abs((gap.top + gap.bottom) / 2 - middle);
-  const free = gaps
-    .filter((gap) => gap.top >= from - 1 && gap.bottom <= to + 1 && !used.has(gap))
-    .sort((a, b) => distance(a) - distance(b));
-  return free[0] || null;
+/** A gap from `top`, `height` px tall, holding `count` rows of labels centred in it. */
+function gapRows(top, height, count, place) {
+  const first = top + (height - count * EDGE_LABEL.height - (count - 1) * (ROW_STEP - EDGE_LABEL.height)) / 2 + EDGE_LABEL.height / 2;
+  return { top, bottom: top + height, place, centres: Array.from({ length: count }, (_, k) => first + k * ROW_STEP) };
 }
 
-/** The narrow box width that leaves room for `lanes` side lanes on a phone. */
-function narrowBoxWidth(level, lanes) {
-  const lanesWidth = lanes ? TRACK_PAD + (lanes - 1) * LANE_SPACING : 0;
-  return Math.min(BOX_WIDTH.narrow[level], NARROW_ROOM - 2 * GROUP_PAD.side - lanesWidth);
+/** Width the lanes on one side take: TRACK_PAD to the first, LANE_SPACING to each next. */
+const lanesWidth = (count) => (count ? TRACK_PAD + (count - 1) * LANE_SPACING : 0);
+const SIDE_MARGIN = 4; // px outside the outermost lane
+
+/** The narrow box width that leaves room for `left` and `right` side lanes on a phone. */
+function narrowBoxWidth(level, left, right) {
+  const room = NARROW_ROOM - 2 * GROUP_PAD.side - lanesWidth(right) - (left ? lanesWidth(left) + SIDE_MARGIN : 0);
+  return Math.min(BOX_WIDTH.narrow[level], room);
 }
 
-/** A side lane for each arrow in `laneEdges` (index → lane number, 0 nearest the boxes): the
+/** A lane number for each arrow in `items` (index → number, 0 nearest the boxes): the
     shortest arrows nearest the boxes, and arrows whose boxes are at least one box apart
     sharing a lane. `position` is each box's place in the column. */
-function narrowLanes(laneEdges, position) {
-  const reach = ({ edge }) => [Math.min(position[edge.from], position[edge.to]), Math.max(position[edge.from], position[edge.to])];
-  const length = (item) => reach(item)[1] - reach(item)[0];
+function narrowLanes(items, position) {
+  const length = ({ edge }) => reachOf(edge, position)[1] - reachOf(edge, position)[0];
   const taken = [];
   const lanes = new Map();
-  for (const item of laneEdges.slice().sort((a, b) => (length(a) - length(b)) || (a.index - b.index))) {
-    const [lo, hi] = reach(item);
+  for (const item of items.slice().sort((a, b) => (length(a) - length(b)) || (a.index - b.index))) {
+    const [lo, hi] = reachOf(item.edge, position);
     let k = 0;
     while (taken[k] && taken[k].some(([a, b]) => lo <= b + 1 && a <= hi + 1)) k += 1;
     (taken[k] = taken[k] || []).push([lo, hi]);
@@ -1307,28 +1549,90 @@ function narrowLanes(laneEdges, position) {
   return { lanes, count: taken.length };
 }
 
+/** The phone layout of `screen` at `level`, boxes in the column order `order`. */
 function narrowLayout(screen, order, level) {
   const column = order.flatMap((group) => group.nodes);
   const position = Object.fromEntries(column.map((id, index) => [id, index]));
   const hidden = hiddenEdges(screen, level);
-  /* Edges to the box directly below go straight down; the rest take a lane to the right. */
-  const laneEdges = screen.edges
+  const laneItems = screen.edges
     .map((edge, index) => ({ edge, index }))
     .filter(({ edge, index }) => !hidden.has(index) && position[edge.to] !== position[edge.from] + 1);
-  const { lanes: laneOf, count: laneCount } = narrowLanes(laneEdges, position);
-  const boxWidth = narrowBoxWidth(level, laneCount);
-  const stack = stackBoxes(screen, order, level, boxWidth);
-  const { nodes, gaps } = stack;
-  const bandRight = boxWidth + 2 * GROUP_PAD.side;
-  const boxRight = GROUP_PAD.side + boxWidth;
+  const { sides } = laneSides(laneItems.map(({ edge }) => reachOf(edge, position)));
+  const sideOf = new Map(laneItems.map(({ index }, k) => [index, sides[k]]));
+  const right = narrowLanes(laneItems.filter(({ index }) => sideOf.get(index) === "right"), position);
+  const leftLanes = narrowLanes(laneItems.filter(({ index }) => sideOf.get(index) === "left"), position);
+  const boxWidth = narrowBoxWidth(level, leftLanes.count, right.count);
+  const bandLeft = leftLanes.count ? lanesWidth(leftLanes.count) + SIDE_MARGIN : 0;
+  /* A box with lane ends on one side is tall enough to space them a lane apart. */
+  const ends = {};
+  for (const { edge, index } of laneItems) {
+    for (const id of [edge.from, edge.to]) ends[`${id}:${sideOf.get(index)}`] = (ends[`${id}:${sideOf.get(index)}`] || 0) + 1;
+  }
+  const minHeights = {};
+  for (const [key, count] of Object.entries(ends)) {
+    const id = key.slice(0, key.lastIndexOf(":"));
+    minHeights[id] = Math.max(minHeights[id] || 0, (count + 1) * LANE_SPACING);
+  }
+  /* Every gap a straight arrow runs through holds a row for its label; a lane label with no
+     clear spot opens the gap along its lane nearest its middle, or adds a row to it, and one
+     that shares a row with another label opens a closed gap along its lane if there is one. */
+  const rows = new Map([...straightPlaces(screen, column, level)].map((k) => [k, 1]));
+  const groupAt = order.flatMap((group) => group.nodes.map(() => group.id));
+  const plan = { position, hidden, laneItems, sideOf, right, leftLanes, boxWidth, bandLeft, rows, minHeights };
+  for (let pass = 0; pass <= 2 * laneItems.length; pass += 1) {
+    const view = drawColumn(screen, order, level, plan);
+    if (!view.unplaced.length) return view.layout;
+    let grew = false;
+    for (const { spans, crowded } of view.unplaced) {
+      const along = [];
+      for (const { top, bottom } of spans) {
+        const middle = (top + bottom) / 2;
+        for (let k = 0; k < column.length - 1; k += 1) {
+          const upper = view.layout.nodes[column[k]];
+          const lower = view.layout.nodes[column[k + 1]];
+          const closed = !rows.get(k) && groupAt[k] === groupAt[k + 1];
+          const room = crowded ? closed : (rows.get(k) || 0) < 3;
+          if (upper.y + upper.height >= top - 1 && lower.y <= bottom + 1 && room) {
+            along.push({ k, closed, distance: Math.abs((upper.y + upper.height + lower.y) / 2 - middle) });
+          }
+        }
+      }
+      along.sort((a, b) => (Number(b.closed) - Number(a.closed)) || (a.distance - b.distance));
+      if (along.length) {
+        const { k } = along[0];
+        rows.set(k, (rows.get(k) || (groupAt[k] === groupAt[k + 1] ? 0 : 1)) + 1); // a gap between bands has a row already
+        grew = true;
+      }
+    }
+    if (!grew) return view.layout;
+  }
+  return drawColumn(screen, order, level, plan).layout;
+}
 
-  /* Each lane end gets its own point on the box's right side, spread evenly: lanes going
-     up above lanes going down, and the outer lanes in the middle, so no end crosses a lane
-     of the same box. */
+/** Positions, routes and labels of one phone view (see narrowLayout); `unplaced` lists the
+    lane labels (their lane's top and bottom) with no clear spot, each given its fallback, or
+    `crowded` in a row with another label. */
+function drawColumn(screen, order, level, plan) {
+  const { position, hidden, laneItems, sideOf, right: rightLanes, leftLanes, boxWidth, bandLeft, rows, minHeights } = plan;
+  const stack = stackBoxes(screen, order, level, boxWidth, bandLeft, rows, minHeights);
+  const { nodes, gaps } = stack;
+  const groupById = Object.fromEntries(screen.groups.map((group) => [group.id, group]));
+  const bandRight = bandLeft + boxWidth + 2 * GROUP_PAD.side;
+  const boxLeft = bandLeft + GROUP_PAD.side;
+  const boxRight = boxLeft + boxWidth;
+  const laneX = (index) => (sideOf.get(index) === "right"
+    ? bandRight + TRACK_PAD + rightLanes.lanes.get(index) * LANE_SPACING
+    : bandLeft - TRACK_PAD - leftLanes.lanes.get(index) * LANE_SPACING);
+
+  /* Each lane end gets its own point on its side of the box, spread evenly: lanes going up
+     above lanes going down, and the outer lanes in the middle, so no end crosses a lane of
+     the same box on that side. */
   const ports = {};
-  for (const { edge, index } of laneEdges) {
+  for (const { edge, index } of laneItems) {
+    const lane = (sideOf.get(index) === "right" ? rightLanes : leftLanes).lanes.get(index);
     for (const [id, other, end] of [[edge.from, edge.to, "from"], [edge.to, edge.from, "to"]]) {
-      (ports[id] = ports[id] || []).push({ key: `${index}:${end}`, up: position[other] < position[id], lane: laneOf.get(index), index });
+      const key = `${id}:${sideOf.get(index)}`;
+      (ports[key] = ports[key] || []).push({ key: `${index}:${end}`, up: position[other] < position[id], lane, index });
     }
   }
   for (const list of Object.values(ports)) {
@@ -1336,102 +1640,135 @@ function narrowLayout(screen, order, level) {
   }
   const portY = (id, index, end) => {
     const box = nodes[id];
-    const list = ports[id];
+    const list = ports[`${id}:${sideOf.get(index)}`];
     return box.y + (box.height * (list.findIndex((port) => port.key === `${index}:${end}`) + 1)) / (list.length + 1);
   };
 
-  const usedStraight = new Set();
-  const usedLane = new Set();
-  let right = bandRight;
-
-  /* Lanes nest: the shortest span runs nearest the boxes, the longest furthest out. */
-  const spans = new Map(laneEdges.map(({ edge, index }) => {
-    const ends = [portY(edge.from, index, "from"), portY(edge.to, index, "to")];
-    return [index, { top: Math.min(...ends), bottom: Math.max(...ends) }];
-  }));
-  const lanes = new Map([...laneOf].map(([index, k]) => [index, bandRight + TRACK_PAD + k * LANE_SPACING]));
-  for (const [index, x] of lanes) spans.get(index).x = x;
-  const maxLane = laneCount ? bandRight + TRACK_PAD + (laneCount - 1) * LANE_SPACING : bandRight;
-
-  /* A lane's label sits just left of its own line, where only shorter lanes could run. */
-  const laneLabelX = (index, labelWidth) => Math.max(0, lanes.get(index) - LANE_LABEL_GAP - labelWidth);
-
-  /* The labels already in each gap's row, with the x of the line each belongs to. */
-  const rows = new Map();
-  const remember = (gap, label, line, straight) => {
-    if (!gap) return;
-    if (!rows.has(gap)) rows.set(gap, []);
-    rows.get(gap).push({ label, line, straight });
-  };
-
-  const straightRoute = (edge, index) => {
-    const from = nodes[edge.from];
-    const to = nodes[edge.to];
-    const labelWidth = edgeLabelWidth(edge.label);
-    const x = from.x + from.width / 2;
-    const gap = pickGap(gaps, usedStraight, from.y + from.height, to.y, (from.y + from.height + to.y) / 2);
-    if (gap) usedStraight.add(gap);
-    const middle = gap ? (gap.top + gap.bottom) / 2 : (from.y + from.height + to.y) / 2;
-    const label = { x: x - labelWidth / 2, y: middle - EDGE_LABEL.height / 2, width: labelWidth, height: EDGE_LABEL.height };
-    remember(gap, label, x, true);
-    return { index, points: [[x, from.y + from.height], [x, to.y]], label };
-  };
-
-  /* How well a lane label at [x, x + width] fits a gap's row: 0 the row is empty, 1 it keeps
-     ROW_CLEAR from every label there, 2 it does once the straight labels there move beside
-     their lines, 3 it doesn't fit. */
-  const rowFit = (gap, x, width) => {
-    const others = rows.get(gap) || [];
-    if (!others.length) return 0;
-    const clear = (left, right) => right + ROW_CLEAR <= x || x + width + ROW_CLEAR <= left;
-    if (others.every(({ label }) => clear(label.x, label.x + label.width))) return 1;
-    const aside = ({ label, line, straight }) => straight && line - LANE_LABEL_GAP - label.width >= 0
-      && clear(line - LANE_LABEL_GAP - label.width, line - LANE_LABEL_GAP);
-    return others.every(aside) ? 2 : 3;
-  };
-
-  const laneRoute = (edge, index) => {
-    const labelWidth = edgeLabelWidth(edge.label);
-    const lane = lanes.get(index);
-    const startY = portY(edge.from, index, "from");
-    const endY = portY(edge.to, index, "to");
-    const top = Math.min(startY, endY);
-    const bottom = Math.max(startY, endY);
-    const labelX = laneLabelX(index, labelWidth);
-    const crossings = (gap) => [...spans].filter(([other, span]) => other !== index
-      && span.x >= labelX && span.x <= labelX + labelWidth
-      && span.top < gap.bottom && span.bottom > gap.top).length;
-    const distance = (gap) => Math.abs((gap.top + gap.bottom) / 2 - (top + bottom) / 2);
-    /* Never on another label if avoidable; then fewest lines under it, then its own row,
-       then nearest the middle of the lane. */
-    const options = gaps
-      .filter((gap) => gap.top >= top - 1 && gap.bottom <= bottom + 1 && !usedLane.has(gap))
-      .map((gap) => ({ gap, fit: rowFit(gap, labelX, labelWidth) }))
-      .sort((a, b) => (Number(a.fit === 3) - Number(b.fit === 3)) || (crossings(a.gap) - crossings(b.gap))
-        || (a.fit - b.fit) || (distance(a.gap) - distance(b.gap)));
-    const best = options[0];
-    if (best && best.fit === 2) {
-      for (const other of rows.get(best.gap)) {
-        other.label.x = other.line - LANE_LABEL_GAP - other.label.width;
-        other.label.align = "end";
-      }
-    }
-    const gap = best ? best.gap : null;
-    if (gap) usedLane.add(gap);
-    const middle = gap ? (gap.top + gap.bottom) / 2 : (top + bottom) / 2;
-    const label = { x: labelX, y: middle - EDGE_LABEL.height / 2, width: labelWidth, height: EDGE_LABEL.height, align: "end" };
-    remember(gap, label, lane, false);
-    right = Math.max(right, lane, labelX + labelWidth);
-    return { index, points: [[boxRight, startY], [lane, startY], [lane, endY], [boxRight, endY]], label };
-  };
-
-  /* Straight labels first, so each lane label knows which rows are already taken. */
+  /* Routes first, so every label can keep clear of every line. */
   const routes = new Map();
-  screen.edges.forEach((edge, index) => { if (!hidden.has(index) && !lanes.has(index)) routes.set(index, straightRoute(edge, index)); });
-  screen.edges.forEach((edge, index) => { if (lanes.has(index)) routes.set(index, laneRoute(edge, index)); });
+  screen.edges.forEach((edge, index) => {
+    if (hidden.has(index)) return;
+    if (sideOf.has(index)) {
+      const x = laneX(index);
+      const side = sideOf.get(index) === "right" ? boxRight : boxLeft;
+      const startY = portY(edge.from, index, "from");
+      const endY = portY(edge.to, index, "to");
+      routes.set(index, { index, points: [[side, startY], [x, startY], [x, endY], [side, endY]] });
+    } else {
+      const from = nodes[edge.from];
+      const x = from.x + from.width / 2;
+      routes.set(index, { index, points: [[x, from.y + from.height], [x, nodes[edge.to].y]] });
+    }
+  });
+  const segmentsOf = (index) => {
+    const points = routes.get(index).points;
+    return points.slice(1).map((point, i) => [points[i], point]);
+  };
+  const otherLines = (index) => [...routes.keys()].filter((other) => other !== index).flatMap(segmentsOf);
+  const boxes = Object.values(nodes);
+  const heads = order.map((group) => {
+    const band = stack.groups[group.id];
+    return { x: band.x, y: band.y, width: band.width, height: bandTop(groupById[group.id]) - 6 };
+  });
+  const placed = [];
+  const clearOf = (rect, own, lines) => !clashes({ x: rect.x - 2, y: rect.y - 2, width: rect.width + 4, height: rect.height + 4 }, [...boxes, ...heads])
+    && rect.x >= 0 && placed.every((other) => rect.y + rect.height + 2 <= other.y || other.y + other.height + 2 <= rect.y
+      || rect.x + rect.width + ROW_CLEAR <= other.x || other.x + other.width + ROW_CLEAR <= rect.x)
+    && lines.every((line) => rectLineDistance(rect, line) >= Math.max(own + 3, LABEL_GAP) + 1);
+  const sharesRow = (rect) => placed.some((other) => rect.y < other.y + other.height && other.y < rect.y + rect.height);
+
+  /* A straight arrow's label sits on its line, in the first row of the gap between its boxes. */
+  for (const [index, route] of routes) {
+    if (sideOf.has(index)) continue;
+    const width = edgeLabelWidth(screen.edges[index].label);
+    const [[x]] = route.points;
+    const gap = gaps.find((item) => item.place === position[screen.edges[index].from]);
+    const label = { x: x - width / 2, y: gap.centres[0] - EDGE_LABEL.height / 2, width, height: EDGE_LABEL.height };
+    route.label = label;
+    placed.push(label);
+  }
+
+  /* A lane's label sits just beside its own line, on the side nearer the boxes, where it is
+     clear of every box, band label and other line, and best in a row of its own: tried in
+     the gaps along the lane and beside each box it passes, nearest the lane's middle first;
+     then the same on two lines, when the label is too wide for one anywhere. */
+  const laneOrder = laneItems.slice().sort((a, b) => {
+    const span = (item) => Math.abs(routes.get(item.index).points[2][1] - routes.get(item.index).points[1][1]);
+    return span(a) - span(b) || a.index - b.index;
+  });
+  /* The best spot for a lane's label among the labels placed so far: {label, top, bottom,
+     found}; when nothing is clear, `found` is false and the label sits mid-lane. */
+  const spotFor = ({ edge, index }) => {
+    const route = routes.get(index);
+    const x = route.points[1][0];
+    const onRight = sideOf.get(index) === "right";
+    const top = Math.min(route.points[1][1], route.points[2][1]);
+    const bottom = Math.max(route.points[1][1], route.points[2][1]);
+    const middle = (top + bottom) / 2;
+    const lines = otherLines(index);
+    const shapes = [{ width: edgeLabelWidth(edge.label), height: EDGE_LABEL.height }];
+    const wrapped = wrappedLabelWidth(edge.label);
+    if (wrapped) shapes.push({ width: wrapped, height: EDGE_LABEL.wrapHeight, lines: 2 });
+    const spot = (shape, y) => ({
+      x: onRight ? x - LANE_LABEL_GAP - shape.width : x + LANE_LABEL_GAP, y: y - shape.height / 2,
+      width: shape.width, height: shape.height, align: onRight ? "end" : "start", ...(shape.lines ? { lines: shape.lines } : {}),
+    });
+    for (const shape of shapes) {
+      const centres = [
+        ...gaps.flatMap((gap) => [...gap.centres, (gap.top + gap.bottom) / 2]),
+        ...boxes.map((box) => box.y + box.height / 2),
+        middle,
+      ].filter((y) => y - shape.height / 2 >= top && y + shape.height / 2 <= bottom);
+      const options = centres
+        .map((y) => spot(shape, y))
+        .filter((rect) => clearOf(rect, LANE_LABEL_GAP, lines))
+        .sort((a, b) => (Number(sharesRow(a)) - Number(sharesRow(b))) || (Math.abs(a.y + a.height / 2 - middle) - Math.abs(b.y + b.height / 2 - middle)));
+      if (options.length) return { label: options[0], top, bottom, found: true };
+    }
+    return { label: spot(shapes[0], middle), top, bottom, found: false };
+  };
+  const lanePlaced = new Map();
+  for (const item of laneOrder) {
+    const result = spotFor(item);
+    lanePlaced.set(item.index, result);
+    placed.push(result.label);
+  }
+  /* A label that shares a row moves to a spot of its own along its lane, when it has one. */
+  for (let round = 0; round < 3; round += 1) {
+    let moved = false;
+    for (const item of laneOrder) {
+      const current = lanePlaced.get(item.index);
+      placed.splice(placed.indexOf(current.label), 1);
+      const again = current.found && sharesRow(current.label) ? spotFor(item) : null;
+      const better = again && again.found && !sharesRow(again.label);
+      lanePlaced.set(item.index, better ? again : current);
+      placed.push(better ? again.label : current.label);
+      moved = moved || Boolean(better);
+    }
+    if (!moved) break;
+  }
+  const unplaced = [];
+  for (const item of laneOrder) {
+    const { label, top, bottom, found } = lanePlaced.get(item.index);
+    routes.get(item.index).label = label;
+    const others = placed.filter((other) => other !== label && label.y < other.y + other.height && other.y < label.y + label.height);
+    if (!found) unplaced.push({ spans: [{ top, bottom }], crowded: false });
+    else if (others.length) {
+      const spans = [...lanePlaced.values()].filter((entry) => others.includes(entry.label)).map(({ top: t, bottom: b }) => ({ top: t, bottom: b }));
+      unplaced.push({ spans: [{ top, bottom }, ...spans], crowded: true });
+    }
+  }
+
   const edges = screen.edges.map((edge, index) => routes.get(index) || { index, hidden: true });
-  right = Math.max(right, maxLane);
-  return { width: Math.ceil(right + 4), height: Math.ceil(stack.height + 4), groups: stack.groups, nodes, edges };
+  let width = bandRight;
+  for (const route of routes.values()) {
+    for (const [x] of route.points) width = Math.max(width, x);
+    width = Math.max(width, route.label.x + route.label.width);
+  }
+  return {
+    layout: { width: Math.ceil(width + 4), height: Math.ceil(stack.height + 4), groups: stack.groups, nodes, edges },
+    unplaced,
+  };
 }
 
 /* --- Screens --------------------------------------------------------------- */
@@ -1451,13 +1788,13 @@ export function screensOf(map) {
   return screens;
 }
 
-/** layout.json's content for `map`. */
-export async function layoutMap(map) {
+/** layout.json's content for `map`; with `fallback`, every wide view comes from ELK. */
+export async function layoutMap(map, { fallback = false } = {}) {
   const elk = new ELK();
   const screens = {};
   for (const [id, screen] of Object.entries(screensOf(map))) {
     const wide = {};
-    const plan = planScreen(screen);
+    const plan = fallback ? null : planScreen(screen);
     for (const level of LEVELS) wide[level] = plan ? rowsLayout(plan, screen, level) : await layeredLayout(elk, screen, level);
     const order = columnOrder(screen, readingOrder(screen, wide.compact));
     const narrow = {};
@@ -1468,11 +1805,13 @@ export async function layoutMap(map) {
 }
 
 async function main(argv) {
-  if (argv.length !== 2) {
-    console.error("usage: node layout.mjs <map.json> <layout.json>");
+  const fallback = argv[0] === "--fallback";
+  const paths = fallback ? argv.slice(1) : argv;
+  if (paths.length !== 2) {
+    console.error("usage: node layout.mjs [--fallback] <map.json> <layout.json>");
     return 2;
   }
-  const [mapPath, outPath] = argv;
+  const [mapPath, outPath] = paths;
   let map;
   try {
     map = JSON.parse(readFileSync(mapPath, "utf8"));
@@ -1482,14 +1821,14 @@ async function main(argv) {
   }
   let layout;
   try {
-    layout = await layoutMap(map);
+    layout = await layoutMap(map, { fallback });
   } catch (err) {
     console.error(`layout: ELK could not lay out ${mapPath}: ${err.message || err}`);
     return 2;
   }
   writeFileSync(outPath, JSON.stringify(layout, null, 1) + "\n");
   const count = Object.keys(layout.screens).length;
-  console.error(`layout: ${count} screen(s), wide and narrow → ${outPath}`);
+  console.error(`layout: ${count} screen(s), wide and narrow${fallback ? " (ELK fallback)" : ""} → ${outPath}`);
   return 0;
 }
 

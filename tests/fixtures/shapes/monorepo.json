@@ -1,0 +1,316 @@
+{
+ "schema_version": 3,
+ "repo": {
+  "name": "shop-monorepo",
+  "purpose": "Three apps and the shared packages they are built from",
+  "commit": "<commit>",
+  "generated_on": "2026-01-01"
+ },
+ "layout_type": "layered",
+ "groups": [
+  {
+   "id": "apps-g",
+   "label": "Apps",
+   "tone": 1
+  },
+  {
+   "id": "shared-g",
+   "label": "Shared code",
+   "tone": 3
+  },
+  {
+   "id": "tooling",
+   "label": "Tooling",
+   "tone": 6,
+   "spans": "all"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "web-app",
+   "label": "Web app",
+   "folder": "apps/web",
+   "icon": "globe",
+   "group": "apps-g",
+   "purpose": "The shop in a browser",
+   "sources": [
+    "apps/web"
+   ]
+  },
+  {
+   "id": "mobile-app",
+   "label": "Mobile app",
+   "folder": "apps/mobile",
+   "icon": "smartphone",
+   "group": "apps-g",
+   "purpose": "The shop on phones",
+   "sources": [
+    "apps/mobile"
+   ]
+  },
+  {
+   "id": "docs-site",
+   "label": "Docs site",
+   "folder": "apps/docs",
+   "icon": "book-open",
+   "group": "apps-g",
+   "purpose": "Public docs for partners",
+   "sources": [
+    "apps/docs"
+   ]
+  },
+  {
+   "id": "packages",
+   "label": "Shared packages",
+   "folder": "packages",
+   "icon": "package",
+   "group": "shared-g",
+   "purpose": "Nine small packages the apps import",
+   "sources": [
+    "packages"
+   ],
+   "children": {
+    "groups": [
+     {
+      "id": "ui-g",
+      "label": "Look and feel",
+      "tone": 2
+     },
+     {
+      "id": "data-g",
+      "label": "Data access",
+      "tone": 1
+     },
+     {
+      "id": "base-g",
+      "label": "Foundations",
+      "tone": 6
+     }
+    ],
+    "nodes": [
+     {
+      "id": "ui-kit",
+      "label": "UI kit",
+      "folder": "packages/ui",
+      "icon": "component",
+      "group": "ui-g",
+      "purpose": "Buttons, forms and layouts every app shares",
+      "sources": [
+       "packages/ui"
+      ]
+     },
+     {
+      "id": "icons",
+      "label": "Icon set",
+      "folder": "packages/icons",
+      "icon": "shapes",
+      "group": "ui-g",
+      "purpose": "The icons drawn as components",
+      "sources": [
+       "packages/icons"
+      ]
+     },
+     {
+      "id": "theme",
+      "label": "Theme tokens",
+      "folder": "packages/theme",
+      "icon": "palette",
+      "group": "ui-g",
+      "purpose": "Colours, type sizes and spacing",
+      "sources": [
+       "packages/theme"
+      ]
+     },
+     {
+      "id": "api-client",
+      "label": "API client",
+      "folder": "packages/api-client",
+      "icon": "plug",
+      "group": "data-g",
+      "purpose": "Typed calls to the back end",
+      "sources": [
+       "packages/api-client"
+      ]
+     },
+     {
+      "id": "auth",
+      "label": "Sign-in helpers",
+      "folder": "packages/auth",
+      "icon": "key-round",
+      "group": "data-g",
+      "purpose": "Keeps the session and refreshes it",
+      "sources": [
+       "packages/auth"
+      ]
+     },
+     {
+      "id": "models",
+      "label": "Data models",
+      "folder": "packages/models",
+      "icon": "braces",
+      "group": "data-g",
+      "purpose": "Shapes of every record the apps show",
+      "sources": [
+       "packages/models"
+      ]
+     },
+     {
+      "id": "config",
+      "label": "Shared config",
+      "folder": "packages/config",
+      "icon": "settings",
+      "group": "base-g",
+      "purpose": "Settings read at start-up",
+      "sources": [
+       "packages/config"
+      ]
+     },
+     {
+      "id": "logger",
+      "label": "Logger",
+      "folder": "packages/logger",
+      "icon": "scroll-text",
+      "group": "base-g",
+      "purpose": "One way to write logs everywhere",
+      "sources": [
+       "packages/logger"
+      ]
+     },
+     {
+      "id": "utils",
+      "label": "Small helpers",
+      "folder": "packages/utils",
+      "icon": "wrench",
+      "group": "base-g",
+      "purpose": "Dates, money formatting and other helpers",
+      "sources": [
+       "packages/utils"
+      ]
+     }
+    ],
+    "edges": [
+     {
+      "from": "theme",
+      "to": "ui-kit",
+      "label": "styles",
+      "kind": "flow"
+     },
+     {
+      "from": "icons",
+      "to": "ui-kit",
+      "label": "supplies icons to",
+      "kind": "uses"
+     },
+     {
+      "from": "models",
+      "to": "api-client",
+      "label": "types",
+      "kind": "uses"
+     },
+     {
+      "from": "auth",
+      "to": "api-client",
+      "label": "signs requests for",
+      "kind": "uses"
+     },
+     {
+      "from": "config",
+      "to": "api-client",
+      "label": "configures",
+      "kind": "uses"
+     },
+     {
+      "from": "logger",
+      "to": "auth",
+      "label": "logs for",
+      "kind": "uses"
+     },
+     {
+      "from": "utils",
+      "to": "models",
+      "label": "helps",
+      "kind": "uses"
+     }
+    ]
+   }
+  },
+  {
+   "id": "build-tools",
+   "label": "Build tooling",
+   "folder": "tools/build",
+   "icon": "hammer",
+   "group": "tooling",
+   "purpose": "One command builds any app or package",
+   "sources": [
+    "tools/build"
+   ]
+  },
+  {
+   "id": "lint-config",
+   "label": "Lint rules",
+   "folder": "tools/lint",
+   "icon": "list-checks",
+   "group": "tooling",
+   "purpose": "The style rules every package follows",
+   "sources": [
+    "tools/lint"
+   ]
+  },
+  {
+   "id": "test-runner",
+   "label": "Test runner",
+   "folder": "tools/test",
+   "icon": "flask-conical",
+   "group": "tooling",
+   "purpose": "Runs the tests of whatever changed",
+   "sources": [
+    "tools/test"
+   ]
+  }
+ ],
+ "edges": [
+  {
+   "from": "web-app",
+   "to": "packages",
+   "label": "imports",
+   "kind": "uses"
+  },
+  {
+   "from": "mobile-app",
+   "to": "packages",
+   "label": "imports",
+   "kind": "uses"
+  },
+  {
+   "from": "docs-site",
+   "to": "packages",
+   "label": "documents",
+   "kind": "uses"
+  },
+  {
+   "from": "build-tools",
+   "to": "web-app",
+   "label": "builds",
+   "kind": "flow"
+  },
+  {
+   "from": "build-tools",
+   "to": "packages",
+   "label": "builds",
+   "kind": "flow"
+  },
+  {
+   "from": "test-runner",
+   "to": "packages",
+   "label": "tests",
+   "kind": "uses"
+  },
+  {
+   "from": "lint-config",
+   "to": "packages",
+   "label": "checks",
+   "kind": "uses"
+  }
+ ],
+ "skipped": []
+}

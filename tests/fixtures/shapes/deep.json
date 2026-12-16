@@ -1,0 +1,239 @@
+{
+ "schema_version": 3,
+ "repo": {
+  "name": "layered-platform",
+  "purpose": "A small platform with services inside services",
+  "commit": "<commit>",
+  "generated_on": "2026-01-01"
+ },
+ "layout_type": "layered",
+ "groups": [
+  {
+   "id": "apps",
+   "label": "Apps",
+   "tone": 1
+  },
+  {
+   "id": "core-g",
+   "label": "Platform",
+   "tone": 3
+  },
+  {
+   "id": "docs-g",
+   "label": "Handbook",
+   "tone": 4,
+   "spans": "all"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "admin-app",
+   "label": "Admin console",
+   "folder": "apps/admin",
+   "icon": "layout-dashboard",
+   "group": "apps",
+   "purpose": "Lets staff manage accounts and plans",
+   "sources": [
+    "apps/admin"
+   ]
+  },
+  {
+   "id": "public-app",
+   "label": "Customer app",
+   "folder": "apps/public",
+   "icon": "smartphone",
+   "group": "apps",
+   "purpose": "What customers install and use every day",
+   "sources": [
+    "apps/public"
+   ]
+  },
+  {
+   "id": "platform",
+   "label": "Platform services",
+   "folder": "platform",
+   "icon": "boxes",
+   "group": "core-g",
+   "purpose": "The services both apps call",
+   "sources": [
+    "platform"
+   ],
+   "children": {
+    "groups": [
+     {
+      "id": "services",
+      "label": "Services",
+      "tone": 1
+     },
+     {
+      "id": "shared",
+      "label": "Shared",
+      "tone": 6
+     }
+    ],
+    "nodes": [
+     {
+      "id": "gateway",
+      "label": "Request gateway",
+      "folder": "platform/gateway",
+      "icon": "door-open",
+      "group": "services",
+      "purpose": "Routes every call to the right service",
+      "sources": [
+       "platform/gateway"
+      ]
+     },
+     {
+      "id": "billing",
+      "label": "Billing service",
+      "folder": "platform/billing",
+      "icon": "receipt",
+      "group": "services",
+      "purpose": "Works out invoices from recorded usage",
+      "sources": [
+       "platform/billing"
+      ]
+     },
+     {
+      "id": "storage",
+      "label": "Storage service",
+      "folder": "platform/storage",
+      "icon": "hard-drive",
+      "group": "services",
+      "purpose": "Keeps every record safe on disk",
+      "sources": [
+       "platform/storage"
+      ],
+      "children": {
+       "groups": [
+        {
+         "id": "engine-g",
+         "label": "Storage engine",
+         "tone": 4
+        }
+       ],
+       "nodes": [
+        {
+         "id": "write-path",
+         "label": "Write path",
+         "folder": "platform/storage/write",
+         "icon": "pencil-line",
+         "group": "engine-g",
+         "purpose": "Accepts writes and appends them to the log",
+         "sources": [
+          "platform/storage/write"
+         ]
+        },
+        {
+         "id": "index",
+         "label": "Index",
+         "folder": "platform/storage/index",
+         "icon": "list-tree",
+         "group": "engine-g",
+         "purpose": "Finds records by key without reading everything",
+         "sources": [
+          "platform/storage/index"
+         ]
+        },
+        {
+         "id": "compaction",
+         "label": "Compaction",
+         "folder": "platform/storage/compact",
+         "icon": "layers",
+         "group": "engine-g",
+         "purpose": "Merges old log files to free space",
+         "sources": [
+          "platform/storage/compact"
+         ]
+        }
+       ],
+       "edges": [
+        {
+         "from": "write-path",
+         "to": "index",
+         "label": "updates",
+         "kind": "flow"
+        },
+        {
+         "from": "compaction",
+         "to": "index",
+         "label": "rewrites",
+         "kind": "flow"
+        }
+       ]
+      }
+     },
+     {
+      "id": "schemas",
+      "label": "Shared schemas",
+      "folder": "platform/schemas",
+      "icon": "braces",
+      "group": "shared",
+      "purpose": "Message formats every service agrees on",
+      "sources": [
+       "platform/schemas"
+      ]
+     }
+    ],
+    "edges": [
+     {
+      "from": "gateway",
+      "to": "billing",
+      "label": "forwards to",
+      "kind": "flow"
+     },
+     {
+      "from": "gateway",
+      "to": "storage",
+      "label": "forwards to",
+      "kind": "flow"
+     },
+     {
+      "from": "billing",
+      "to": "storage",
+      "label": "stores usage in",
+      "kind": "flow"
+     },
+     {
+      "from": "schemas",
+      "to": "gateway",
+      "label": "defines messages for",
+      "kind": "uses"
+     }
+    ]
+   }
+  },
+  {
+   "id": "handbook",
+   "label": "Engineering handbook",
+   "folder": "docs/handbook.md",
+   "icon": "book-open",
+   "group": "docs-g",
+   "purpose": "How the platform is built and run",
+   "sources": [
+    "docs/handbook.md"
+   ]
+  }
+ ],
+ "edges": [
+  {
+   "from": "admin-app",
+   "to": "platform",
+   "label": "calls",
+   "kind": "flow"
+  },
+  {
+   "from": "public-app",
+   "to": "platform",
+   "label": "calls",
+   "kind": "flow"
+  },
+  {
+   "from": "handbook",
+   "to": "platform",
+   "label": "documents",
+   "kind": "uses"
+  }
+ ],
+ "skipped": []
+}

@@ -316,10 +316,29 @@ def wrap_words(text: str, char_width: float, width: float) -> list[str]:
     return lines
 
 
+PATH_BREAK = re.compile(r"[^/_.-]*[/_.-]?")
+
+
 def wrap_path(path: str, char_width: float, width: float) -> list[str]:
-    """Break a path into lines of about `width` px anywhere, as the page does."""
+    """Break a path into lines of about `width` px as the page does: only after "/", "_", "."
+    or "-", and inside a piece only when the piece is longer than a line."""
     per_line = max(1, int(width // char_width))
-    return [path[start:start + per_line] for start in range(0, len(path), per_line)] or [""]
+    lines = [""]
+    for piece in (part for part in PATH_BREAK.findall(path) if part):
+        if len(lines[-1]) + len(piece) <= per_line:
+            lines[-1] += piece
+            continue
+        if len(piece) <= per_line:
+            lines.append(piece)
+            continue
+        if lines[-1]:
+            lines.append("")  # a piece longer than a line starts a line, then breaks inside
+        lines[-1] = piece[:per_line]
+        rest = piece[per_line:]
+        while rest:
+            lines.append(rest[:per_line])
+            rest = rest[per_line:]
+    return lines
 
 
 def _rounded_path(points: list[list[float]], radius: float = 8) -> str:
