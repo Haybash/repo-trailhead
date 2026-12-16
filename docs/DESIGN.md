@@ -128,8 +128,9 @@ A restrained slate palette with six low-chroma group tones, all in OKLCH.
 ### Tertiary
 - **The six group tones** (Sky 235, Lavender 292, Sand 78, Mint 165, Clay 28, Slate 255): each
   group's band, box border, icon tile and label ink take one hue at fixed lightness and chroma:
-  band `96.8% / 0.018`, band border `89% / 0.035`, box border `85% / 0.04`, icon tile
-  `94% / 0.03`, label ink `41% / 0.085`. Slate runs at half chroma as the "other" tone.
+  band `96.8% / 0.018`, band border `89% / 0.035`, box border `85% / 0.04`, strong box border
+  (hover, outside boxes) `67% / 0.07`, icon tile `94% / 0.03`, label ink `41% / 0.085`. Slate
+  runs at half chroma as the "other" tone.
 
 ### Neutral
 - **Paper** (`oklch(98.6% 0.004 250)`): the page ground and edge-label chips.
@@ -139,8 +140,9 @@ A restrained slate palette with six low-chroma group tones, all in OKLCH.
 - **Trail Line / Trail Line Soft** (`52%` / `64%`): solid "flow" arrows / "uses" and dashed
   "optional" arrows.
 
-Dark mode keeps every hue and swaps lightness: paper `17.5%`, cards `22%`, bands `21.5%`, label
-ink `84%`. Shadows are dropped; depth comes from surface lightness.
+Dark mode keeps every hue and swaps lightness: paper `17.5%`, cards `22%`, bands `21.5%`, box
+border `38%`, strong box border `56%`, label ink `84%`. Shadows are dropped; depth comes from
+surface lightness.
 
 ### Named Rules
 **The Tone-By-Group Rule.** A box takes its colour only from its group. No box, arrow or label
@@ -186,16 +188,16 @@ lighter surfaces instead.
 ### Map box
 - **Shape:** gently rounded (10px), 1px border in the group tone, white fill.
 - **Content:** a 32px tinted icon tile with an 18px Lucide line icon (1.75 stroke), the label,
-  and the folder in mono underneath. Details adds a two-line purpose and the whole italic quote,
+  and the folder in mono underneath. Details adds the whole purpose and the whole italic quote,
   never cut short (quotes are at most 160 characters); Sources adds up to three path links and "+N more".
 - **Sizes:** one width per level: compact (Overview), details, sources. Boxes side by side in
   a row share a height, set by the tallest of them; a box alone in its row takes its own
   height. Short boxes keep a little air, never a big gap; text never spills out of a box.
-- **States:** hover darkens the border; the open box gets a 2px ring in its group's label ink;
+- **States:** hover strengthens the border; the open box gets a 2px ring in its group's label ink;
   keyboard focus draws the focus-blue ring around the whole box. A box with a sub-map shows a
   small "layers" badge in its top-right corner.
 - **Outside box:** something outside the repo (a data source, a host, a platform). Same shape
-  and content, but a dashed border, no fill and no shadow, so it sits on the band's tint; in
+  and content, but a dashed strong border, no fill and no shadow, so it sits on the band's tint; in
   place of the folder it says "outside this repo" in italic. The footer key gains a dashed
   swatch, "outside this repo", when the map has one.
 
@@ -203,13 +205,18 @@ lighter surfaces instead.
 - A tinted field (14px radius) with a 1px border one step darker and an uppercase label at top
   left. The label sits on a chip of the band's own tint, above the arrows, so a line passing
   the corner runs behind it. Bands never nest.
+- **Spanning band:** a group marked `"spans": "all"` (rules, guides, tests: parts that apply to
+  most of the repo) sits on top, with "Applies to everything below" in regular 0.6875rem on a
+  second line under its label. The Overview leaves out its arrows; each box's card and the
+  deeper levels still show them.
 
 ### Arrows
 - Thin (1.5px) right-angled routes with 8px rounded bends and a small filled head. Flow arrows
   use Trail Line; "uses" arrows Trail Line Soft; optional arrows are dashed (5 4). Labels are
   0.75rem text on a paper chip, sitting on the line.
-- **Wide screens:** each group is one row of boxes, and rows sit in tiers top to bottom, each
-  below the rows its arrows come from; rows with no arrows between them share a tier. Boxes are
+- **Wide screens:** each group is one row of boxes, and rows sit in tiers top to bottom,
+  spanning bands first, each below the rows its arrows come from; rows with no arrows between
+  them share a tier. Boxes are
   ordered for the fewest crossings, each near the boxes it connects to, and slid sideways so
   most arrows run straight down. An arrow between neighbours in a row runs straight across at
   mid-height. Any other arrow leaves the bottom of its box and enters the top of the other,
@@ -220,10 +227,14 @@ lighter surfaces instead.
   fits 1280 x 800 without scrolling.
 - **Labels** sit centred on the longest straight piece of their own arrow, or slide along it,
   never closer to another line than to their own and clear of band edges where they can.
+- **Focus:** while a box is hovered, keyboard-focused or open in the card, its own arrows and
+  their labels stay at full strength and every other arrow fades to 18% opacity, over 160ms
+  (at once under reduced motion).
 - **Phones:** boxes stack in one column, group by group, tiers in the wide order. An arrow to the
   box just below runs straight down; any other arrow takes a lane to the right of the column,
   14px apart, shortest lanes nearest the boxes. Arrows whose boxes are apart share a lane, and
-  boxes and groups within a tier are reordered to cut crossings. A lane's label sits just left
+  boxes and groups within a tier are reordered to cut crossings, every box order tried at once
+  when there are few enough. A lane's label sits just left
   of its line, in a gap between boxes. It takes a gap of its own when one is free. When it has
   to share a row, it keeps 16 px from the other label, and a straight arrow's label there moves
   to sit just left of its own line. Up to three lanes fit beside 240px boxes on a 360px phone;
@@ -244,8 +255,11 @@ lighter surfaces instead.
 - **Phones:** a bottom sheet, max 78% of the screen tall, sliding up 24px. The page scrolls so
   the open box sits just above the sheet.
 - **Content:** icon tile, title and folder; the purpose line; the quote in a tinted box of the
-  group's tone with "From <doc link>"; an "Open its map" button for boxes with sub-maps; the
-  full list of source links. Non-modal: Escape or × closes it and focus returns to the box.
+  group's tone with "From <doc link>"; an "Open its map" button for boxes with sub-maps;
+  "Connections", every arrow to and from the box (arrows in, then out), each a muted "From" or
+  "To", the other box's name as a link that opens its card, and the arrow's label under it,
+  including arrows the Overview leaves out; the full list of source links. Non-modal: Escape or
+  × closes it and focus returns to the box.
 
 ### Breadcrumb and footer
 - The breadcrumb appears only inside a sub-map ("repo › Part"). The footer holds the reading key
@@ -268,4 +282,5 @@ lighter surfaces instead.
 - **Don't** add dashboard chrome: KPI tiles, hero metrics, sidebars full of navigation.
 - **Don't** use toy styling: hand-drawn wobble, comic fonts, heavy drop shadows.
 - **Don't** use a coloured side stripe (`border-left` over 1px) on boxes, quotes or cards.
-- **Don't** animate anything except the side card arriving.
+- **Don't** animate anything except the side card arriving. Hover and focus only change a
+  colour or fade arrows, over 160ms.

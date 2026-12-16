@@ -73,6 +73,12 @@ before writing the file. Points that are easy to miss:
 - Groups are coloured bands of related boxes. Use 2 to 4 groups per screen, each with its own
   `tone` from 1 to 6. A group needs at least one box, and at most 4 keeps it to one row on
   wide screens.
+- Add `"spans": "all"` to a group whose boxes apply to most of the repo rather than to one
+  step: rules, guides for agents or contributors, tests, CI, shared settings. The Overview
+  draws it as a band on top, marked "applies to everything below", without its arrows, so the
+  main path stays easy to follow. Still draw its edges: they show in each box's card and at
+  Details. Leave `spans` off the groups on the main path; at least one group on a screen must
+  have none.
 - Icons: any name from `node_modules/lucide-static/icons/` without `.svg`. To find one, search
   `node_modules/lucide-static/tags.json`, which lists keywords for each icon.
 - `sources` can name folders (`src/pipeline`) or files. Cite what the box really stands for.

@@ -10,18 +10,21 @@
           "width", "height",
           "groups": {<group id>: {x, y, width, height}},
           "nodes":  {<node id>: {x, y, width, height}},
-          "edges":  [{"index", "points": [[x, y], ...], "label": {x, y, width, height, align?}}]}}}}}
+          "edges":  [{"index", "points": [[x, y], ...], "label": {x, y, width, height, align?}}
+                     or {"index", "hidden": true}]}}}}}
    "compact" is the Overview level. Edge "index" is the edge's position in its screen's list.
    A label's text is centred in its box, or pushed to the right edge when align is "end".
+   An edge is "hidden" at the Overview when one of its boxes is in a spanning group
+   ("spans": "all", see "Spanning groups"); cards and the deeper levels still show it.
 
    Wide ("rows and channels", see that section): each group is one row of boxes, rows sit in
-   tiers top to bottom as the arrows run, and this script orders, places and routes them
-   itself. A screen with a row too wide for the page even with its arrows in lanes falls back
-   to one ELK graph, top to bottom, with groups as compound nodes. Narrow (328 px or less, to
-   fit a 360 px phone): the groups stacked top to bottom in the wide layout's tier order, one
-   column of boxes each, reordered within tiers to cut crossings; an arrow to anything but the
-   box just below takes a side lane, LANE_SPACING apart. ELK's own wrapping can't fold a
-   graph with groups, so it isn't used.
+   tiers top to bottom as the arrows run (spanning groups on top), and this script orders,
+   places and routes them itself. A screen with a row too wide for the page even with its
+   arrows in lanes falls back to one ELK graph, top to bottom, with groups as compound nodes.
+   Narrow (328 px or less, to fit a 360 px phone): the groups stacked top to bottom in the
+   wide layout's tier order, one column of boxes each, reordered within tiers to cut
+   crossings; an arrow to anything but the box just below takes a side lane, LANE_SPACING
+   apart. ELK's own wrapping can't fold a graph with groups, so it isn't used.
 
    Box heights follow rows: boxes side by side in one row share the tallest one's height, and
    a box alone in its row (every box on narrow) keeps its own. Heights come from estimated text
@@ -51,6 +54,9 @@ const SOURCES = { charWidth: 7.0, lineHeight: 15.6, gap: 3, max: 3 }; // 11.5 px
 const EDGE_LABEL = { charWidth: 6.8, padX: 16, height: 18 };
 const GROUP_PAD = { top: 34, side: 16, bottom: 16 };
 const BAND_LABEL_CHAR = 8.4; // 11 px bold capitals with 0.09em letter spacing
+/* A spanning group's note, "Applies to everything below" (map.js), on its own line under the
+   band label: 11 px regular; the width is a generous estimate. */
+const BAND_NOTE = { width: 176, height: 14 };
 
 /* Narrow stacking: 272 px bands plus up to three side lanes fit the 328 px a 360 px phone
    leaves after the page's 16 px side padding; with more lanes the boxes get narrower. */
@@ -58,6 +64,7 @@ const STACK = { nodeGap: 36, groupGap: 28 };
 const NARROW_ROOM = 328 - 4; // the layout adds 4 px to its width
 const LANE_LABEL_GAP = 3;
 const ROW_CLEAR = 16; // px between two labels in one row (over two characters), so they read as two
+const JOINT_LIMIT = 5000; // most box orders improveColumn tries at once (about 0.02 ms each)
 
 const ELK_OPTIONS = {
   "elk.algorithm": "layered",
@@ -76,9 +83,32 @@ const ELK_OPTIONS = {
   "elk.spacing.edgeLabel": "4",
   "elk.padding": "[top=4,left=4,bottom=4,right=4]",
 };
-const GROUP_OPTIONS = {
-  "elk.padding": `[top=${GROUP_PAD.top},left=${GROUP_PAD.side},bottom=${GROUP_PAD.bottom},right=${GROUP_PAD.side}]`,
-};
+/* A spanning group's band takes a first layer of its own, so it sits on top even when the
+   Overview leaves out all its arrows. */
+const groupOptions = (group) => ({
+  "elk.padding": `[top=${bandTop(group)},left=${GROUP_PAD.side},bottom=${GROUP_PAD.bottom},right=${GROUP_PAD.side}]`,
+  ...(spansAll(group) ? { "elk.layered.layering.layerConstraint": "FIRST_SEPARATE" } : {}),
+});
+
+/* --- Spanning groups -------------------------------------------------------
+   A group marked "spans": "all" applies to most of its screen (rules, guides, tests). Its band
+   sits on top with a note under its label, and the Overview leaves out its arrows, so the
+   main path stays easy to follow. */
+
+const spansAll = (group) => group.spans === "all";
+
+/** px from a band's top to its boxes: room for its label, and for a spanning band's note. */
+const bandTop = (group) => GROUP_PAD.top + (spansAll(group) ? BAND_NOTE.height : 0);
+
+/** Indexes of the arrows `screen` doesn't draw at `level`: at the Overview, every arrow to or
+    from a box in a spanning group. */
+function hiddenEdges(screen, level) {
+  if (level !== "compact") return new Set();
+  const spanning = new Set(screen.groups.filter(spansAll).map((group) => group.id));
+  const groupOf = Object.fromEntries(screen.nodes.map((node) => [node.id, node.group]));
+  return new Set(screen.edges.flatMap((edge, index) => (
+    spanning.has(groupOf[edge.from]) || spanning.has(groupOf[edge.to]) ? [index] : [])));
+}
 
 /* --- Text estimates ------------------------------------------------------- */
 
@@ -145,31 +175,32 @@ function edgeLabelWidth(text) {
 const groupKey = (id) => `group:${id}`;
 const nodeKey = (id) => `node:${id}`;
 
-function elkGraph(screen, sizes) {
+/** The ELK graph of `screen`, without the arrows in `hidden`. */
+function elkGraph(screen, sizes, hidden) {
   return {
     id: "root",
     layoutOptions: ELK_OPTIONS,
     children: screen.groups
       .map((group) => ({
         id: groupKey(group.id),
-        layoutOptions: GROUP_OPTIONS,
+        layoutOptions: groupOptions(group),
         children: screen.nodes
           .filter((node) => node.group === group.id)
           .map((node) => ({ id: nodeKey(node.id), width: sizes[node.id].width, height: sizes[node.id].height })),
       }))
       .filter((group) => group.children.length),
-    edges: screen.edges.map((edge, index) => ({
+    edges: screen.edges.flatMap((edge, index) => (hidden.has(index) ? [] : [{
       id: `edge:${index}`,
       sources: [nodeKey(edge.from)],
       targets: [nodeKey(edge.to)],
       labels: [{ text: edge.label, width: edgeLabelWidth(edge.label), height: EDGE_LABEL.height }],
-    })),
+    }])),
   };
 }
 
 const rect = (shape) => ({ x: shape.x, y: shape.y, width: shape.width, height: shape.height });
 
-function readElk(result, screen) {
+function readElk(result, screen, hidden) {
   const groups = {};
   const nodes = {};
   for (const group of result.children) {
@@ -197,6 +228,8 @@ function readElk(result, screen) {
     taken.push(label);
     return { index: Number(edge.id.slice("edge:".length)), points: routes[i], label };
   });
+  for (const index of hidden) edges.push({ index, hidden: true });
+  edges.sort((a, b) => a.index - b.index);
   return { width: result.width, height: result.height, groups, nodes, edges };
 }
 
@@ -262,12 +295,13 @@ async function layeredLayout(elk, screen, level) {
   const width = BOX_WIDTH.wide[level];
   const sizes = {};
   for (const node of screen.nodes) sizes[node.id] = { width, height: boxHeight(node, width, level) };
-  const first = readElk(await elk.layout(elkGraph(screen, sizes)), screen);
+  const hidden = hiddenEdges(screen, level);
+  const first = readElk(await elk.layout(elkGraph(screen, sizes, hidden)), screen, hidden);
   for (const row of rowsOf(first.nodes)) {
     const tallest = Math.max(...row.map((id) => sizes[id].height));
     for (const id of row) sizes[id].height = tallest;
   }
-  return readElk(await elk.layout(elkGraph(screen, sizes)), screen);
+  return readElk(await elk.layout(elkGraph(screen, sizes, hidden)), screen, hidden);
 }
 
 /* --- Wide: rows and channels ----------------------------------------------
@@ -302,10 +336,15 @@ const MARGIN = 4; // px around the layout
    a screen with a row still too wide uses the ELK fallback. */
 const MAX_ROW_WIDTH = Math.floor(1216 / 0.8);
 const PACK_PULL = { row: 0.3, tier: 0.15 }; // how hard neighbours pull together; an arrow pulls 1
+const HIDDEN_WEIGHT = 0.25; // what an arrow only the deeper levels draw counts in orderCost
 
 const bandLabelWidth = (group) => group.label.length * BAND_LABEL_CHAR + 8;
-/** The band's own label, top left: arrow labels keep clear of it. */
-const bandLabelRect = (group, band) => ({ x: band.x + 10, y: band.y + 9, width: bandLabelWidth(group), height: 16 });
+/** The widest line of a band's head: its label, or a spanning band's note. */
+const bandHeadWidth = (group) => Math.max(bandLabelWidth(group), spansAll(group) ? BAND_NOTE.width : 0);
+/** The band's own label, and a spanning band's note, top left: arrow labels keep clear of it. */
+const bandLabelRect = (group, band) => ({
+  x: band.x + 10, y: band.y + 9, width: bandHeadWidth(group), height: 16 + (spansAll(group) ? BAND_NOTE.height : 0),
+});
 
 /** The space between two neighbours in a row: room for the label of the arrow between them. */
 const rowGap = (edge) => (edge ? Math.max(BOX_GAP, edgeLabelWidth(edge.label) + 2 * LABEL_PAD) : BOX_GAP);
@@ -346,11 +385,11 @@ function refreshStraight(plan, b) {
 }
 
 /** Band `b`'s width with `boxWidth` px boxes: boxes, gaps and side padding, and at least
-    room for the band's own label. */
+    room for the band's own label (and note). */
 function rowWidth(plan, b, boxWidth) {
   const order = plan.orders[b];
   const gaps = order.slice(1).reduce((sum, _, k) => sum + rowGap(plan.straight[b].get(k)), 0);
-  return Math.max(order.length * boxWidth + gaps + 2 * GROUP_PAD.side, bandLabelWidth(plan.bands[b].group) + 20);
+  return Math.max(order.length * boxWidth + gaps + 2 * GROUP_PAD.side, bandHeadWidth(plan.bands[b].group) + 20);
 }
 
 /** Each band's layer: below every band its arrows come from (a loop of arrows is cut at
@@ -473,7 +512,9 @@ function packedCentres(plan) {
 /** How untidy an order is: 1 per crossing between tiers, 2 per arrow in a lane, a little
     for an arrow pointing left along a row (more in higher tiers, so the flow starts at the
     top left), and a little per px arrows run sideways (ten times as much into a corridor,
-    which should sit under the arrow's upper end). */
+    which should sit under the arrow's upper end). An arrow the Overview leaves out (a
+    spanning group's) counts HIDDEN_WEIGHT of that, in a crossing too: only the deeper
+    levels draw it. */
 function orderCost(plan) {
   const x = packedCentres(plan);
   const at = (point) => x[point.dummy || point.node];
@@ -481,19 +522,22 @@ function orderCost(plan) {
   const tiers = plan.tiers.length;
   let cost = 0;
   for (const edge of plan.edges) {
+    const weight = plan.overviewHidden.has(edge.index) ? HIDDEN_WEIGHT : 1;
     const kind = arrowKind(plan, edge);
-    if (kind === "row") cost += x[edge.to] < x[edge.from] ? 0.25 + 0.05 * (tiers - plan.tierOf[edge.from]) : 0;
-    else if (kind === "lane") cost += 2 + Math.abs(x[edge.to] - x[edge.from]) / 2000;
+    if (kind === "row") cost += x[edge.to] < x[edge.from] ? weight * (0.25 + 0.05 * (tiers - plan.tierOf[edge.from])) : 0;
+    else if (kind === "lane") cost += weight * (2 + Math.abs(x[edge.to] - x[edge.from]) / 2000);
     else {
       const chain = chainOf(plan, edge);
       const top = plan.tierOf[chain[0].node];
-      for (let k = 0; k + 1 < chain.length; k += 1) pieces[top + k].push([at(chain[k]), at(chain[k + 1]), Boolean(chain[k + 1].dummy)]);
+      for (let k = 0; k + 1 < chain.length; k += 1) {
+        pieces[top + k].push([at(chain[k]), at(chain[k + 1]), Boolean(chain[k + 1].dummy), weight]);
+      }
     }
   }
   for (const list of pieces) {
-    list.forEach(([a1, b1, corridor], i) => {
-      cost += Math.abs(a1 - b1) / (corridor ? 200 : 2000);
-      for (const [a2, b2] of list.slice(i + 1)) if ((a1 - a2) * (b1 - b2) < 0) cost += 1;
+    list.forEach(([a1, b1, corridor, w1], i) => {
+      cost += (w1 * Math.abs(a1 - b1)) / (corridor ? 200 : 2000);
+      for (const [a2, b2, , w2] of list.slice(i + 1)) if ((a1 - a2) * (b1 - b2) < 0) cost += Math.min(w1, w2);
     });
   }
   return cost;
@@ -568,8 +612,9 @@ function improveOrder(plan) {
 }
 
 /** How a screen's rows are arranged at every level: bands, tiers, orders and corridors.
-    Widths are judged at the Overview's box width, the level that must fit one screen; the
-    deeper levels' wider boxes may make the map wider. Null when a row can't fit
+    Spanning bands take the top tiers, and the other bands are layered below them by their
+    own arrows. Widths are judged at the Overview's box width, the level that must fit one
+    screen; the deeper levels' wider boxes may make the map wider. Null when a row can't fit
     MAX_ROW_WIDTH even with its arrows moved to lanes: the screen then uses the ELK
     fallback. */
 function planScreen(screen) {
@@ -585,7 +630,11 @@ function planScreen(screen) {
   bands.forEach((_, b) => refreshStraight(plan, b));
   const overview = BOX_WIDTH.wide.compact;
   const widths = bands.map((_, b) => rowWidth(plan, b, overview));
-  plan.tiers = tiersOf(bandLayers(edges, bandOf, bands.length, widths), widths).map((tier) => tier.map((b) => ({ band: b })));
+  const spanning = bands.map((band) => spansAll(band.group));
+  const flow = edges.filter((edge) => !spanning[bandOf[edge.from]] && !spanning[bandOf[edge.to]]);
+  const layers = bandLayers(flow, bandOf, bands.length, widths).map((layer, b) => (spanning[b] ? 0 : layer + 1));
+  plan.tiers = tiersOf(layers, widths).map((tier) => tier.map((b) => ({ band: b })));
+  plan.overviewHidden = hiddenEdges(screen, "compact");
   plan.tierOf = {};
   plan.tiers.forEach((items, t) => { for (const { band } of items) for (const id of bands[band].ids) plan.tierOf[id] = t; });
   plan.dummies = {};
@@ -595,7 +644,7 @@ function planScreen(screen) {
     for (let t = a + 1; t < b; t += 1) {
       const key = `corridor:${edge.index}:${t}`;
       plan.dummies[edge.index].push(key);
-      plan.tiers[t].push({ dummy: key });
+      plan.tiers[t].push({ dummy: key, edge: edge.index });
     }
   }
   orderTiers(plan);
@@ -611,27 +660,32 @@ function planScreen(screen) {
   return plan;
 }
 
-/** One tier as a list of slots, left to right: its boxes (`width` px) and corridors (0 px),
-    each with the least space after it before the next slot. `lead` is the space before the
-    first slot, inside its band. */
-function slotsOf(plan, items, width) {
+/** One tier as a list of slots, left to right: its boxes (`width` px) and the corridors of
+    the arrows in `shown` (0 px), each with the least space after it before the next slot.
+    `lead` is the space before the first slot, inside its band. */
+function slotsOf(plan, items, width, shown) {
+  const kept = items.filter((item) => !item.dummy || shown.has(item.edge));
+  const gapAfter = (b, k) => {
+    const edge = plan.straight[b].get(k);
+    return rowGap(edge && shown.has(edge.index) ? edge : null);
+  };
   const slots = [];
-  items.forEach((item, i) => {
-    const next = items[i + 1];
+  kept.forEach((item, i) => {
+    const next = kept[i + 1];
     const after = next ? itemGap(item, next) + (next.dummy ? 0 : GROUP_PAD.side) : 0;
     if (item.dummy) {
       slots.push({ key: item.dummy, dummy: true, width: 0, gap: after });
       return;
     }
     const order = plan.orders[item.band];
-    const content = order.length * width + order.slice(1).reduce((sum, _, k) => sum + rowGap(plan.straight[item.band].get(k)), 0);
-    const extra = Math.max(0, Math.ceil(bandLabelWidth(plan.bands[item.band].group) + 20 - content - 2 * GROUP_PAD.side));
+    const content = order.length * width + order.slice(1).reduce((sum, _, k) => sum + gapAfter(item.band, k), 0);
+    const extra = Math.max(0, Math.ceil(bandHeadWidth(plan.bands[item.band].group) + 20 - content - 2 * GROUP_PAD.side));
     order.forEach((id, k) => {
-      const gap = k < order.length - 1 ? rowGap(plan.straight[item.band].get(k)) : GROUP_PAD.side + extra + after;
+      const gap = k < order.length - 1 ? gapAfter(item.band, k) : GROUP_PAD.side + extra + after;
       slots.push({ key: id, node: id, band: item.band, width, gap });
     });
   });
-  slots.lead = items.length && !items[0].dummy ? GROUP_PAD.side : 0;
+  slots.lead = kept.length && !kept[0].dummy ? GROUP_PAD.side : 0;
   return slots;
 }
 
@@ -753,7 +807,8 @@ function settle(slots, pulls, x, frame) {
     every tier inside a frame as wide as the widest tier or MAX_ROW_WIDTH, whichever is
     wider, so lining arrows up never makes the map too wide for one screen. */
 function placeTiers(plan, width, visible) {
-  const tiers = plan.tiers.map((items) => slotsOf(plan, items, width));
+  const shown = new Set(visible.map((edge) => edge.index));
+  const tiers = plan.tiers.map((items) => slotsOf(plan, items, width, shown));
   const spans = tiers.map((slots) => slots.lead + slots.reduce((sum, slot) => sum + slot.width + slot.gap, 0));
   const widest = Math.max(...spans);
   const frame = Math.max(widest, MAX_ROW_WIDTH - 2 * MARGIN);
@@ -916,7 +971,8 @@ function centredLabel(points, width) {
 /** The wide layout of `screen` at `level`, from its plan (see the section comment). */
 function rowsLayout(plan, screen, level) {
   const width = BOX_WIDTH.wide[level];
-  const visible = plan.edges;
+  const hidden = hiddenEdges(screen, level);
+  const visible = plan.edges.filter((edge) => !hidden.has(edge.index));
   const x = placeTiers(plan, width, visible);
   const ports = portsOf(plan, x, width, visible);
   straightenEnds(plan, visible, x, ports, width);
@@ -963,8 +1019,9 @@ function drawRows(plan, { width, visible, x, portX, chains, runs, passes, tracks
   const last = plan.tiers.length - 1;
   const tiers = [];
   let y = MARGIN;
-  plan.tiers.forEach((_, t) => {
-    const tier = { top: y, boxTop: y + GROUP_PAD.top };
+  plan.tiers.forEach((items, t) => {
+    const head = Math.max(...items.filter((item) => !item.dummy).map((item) => bandTop(plan.bands[item.band].group)));
+    const tier = { top: y, boxTop: y + head };
     tier.boxBottom = tier.boxTop + heights[t];
     tier.bottom = tier.boxBottom + GROUP_PAD.bottom;
     y = tier.bottom;
@@ -986,7 +1043,7 @@ function drawRows(plan, { width, visible, x, portX, chains, runs, passes, tracks
       const order = plan.orders[item.band];
       for (const id of order) nodes[id] = { x: x[id], y: tiers[t].boxTop, width, height: heights[t] };
       const left = x[order[0]] - GROUP_PAD.side;
-      const right = Math.max(x[order[order.length - 1]] + width + GROUP_PAD.side, left + bandLabelWidth(band.group) + 20);
+      const right = Math.max(x[order[order.length - 1]] + width + GROUP_PAD.side, left + bandHeadWidth(band.group) + 20);
       groups[band.group.id] = { x: left, y: tiers[t].top, width: right - left, height: tiers[t].bottom - tiers[t].top };
     }
   });
@@ -1054,7 +1111,9 @@ function drawRows(plan, { width, visible, x, portX, chains, runs, passes, tracks
   for (const points of Object.values(routes)) for (const point of points) point[0] += dx;
   const right = Math.max(...shapes.map((shape) => shape.x + shape.width), ...Object.values(routes).flat().map((point) => point[0]));
   const bottom = Math.max(y, ...Object.values(labels).map((label) => label.y + label.height));
-  const edges = plan.edges.map((edge) => ({ index: edge.index, points: routes[edge.index], label: labels[edge.index] }));
+  const edges = plan.edges.map((edge) => (routes[edge.index]
+    ? { index: edge.index, points: routes[edge.index], label: labels[edge.index] }
+    : { index: edge.index, hidden: true }));
   return {
     view: { width: Math.ceil(right + MARGIN), height: Math.ceil(bottom + MARGIN), groups, nodes, edges },
     stuck,
@@ -1085,7 +1144,8 @@ function readingOrder(screen, wide) {
     or sits nearer another line than its own, 0.5 per side lane, and 0.25 per arrow that
     points up. */
 function narrowCost(view) {
-  const pieces = view.edges.map((edge) => edge.points.slice(1).map((point, i) => [edge.points[i], point]));
+  const drawn = view.edges.filter((edge) => !edge.hidden);
+  const pieces = drawn.map((edge) => edge.points.slice(1).map((point, i) => [edge.points[i], point]));
   const crosses = ([a, b], [c, d]) => {
     const [h, v] = a[1] === b[1] && c[0] === d[0] ? [[a, b], [c, d]] : c[1] === d[1] && a[0] === b[0] ? [[c, d], [a, b]] : [null, null];
     if (!h) return false;
@@ -1093,26 +1153,27 @@ function narrowCost(view) {
     const [y1, y2] = [Math.min(v[0][1], v[1][1]), Math.max(v[0][1], v[1][1])];
     return x1 < v[0][0] && v[0][0] < x2 && y1 < h[0][1] && h[0][1] < y2;
   };
-  let cost = view.edges.filter((edge) => edge.points.length > 2).length / 2
-    + view.edges.filter((edge) => edge.points[edge.points.length - 1][1] < edge.points[0][1]).length / 4;
+  let cost = drawn.filter((edge) => edge.points.length > 2).length / 2
+    + drawn.filter((edge) => edge.points[edge.points.length - 1][1] < edge.points[0][1]).length / 4;
   pieces.forEach((lines, i) => {
     for (const others of pieces.slice(i + 1)) for (const a of lines) for (const b of others) cost += Number(crosses(a, b));
-    const label = view.edges[i].label;
+    const label = drawn[i].label;
     const own = Math.min(...lines.map((line) => rectLineDistance(label, line)));
     const other = Math.min(Infinity, ...pieces.flatMap((list, j) => (j === i ? [] : list.map((line) => rectLineDistance(label, line)))));
-    if (other < own + LABEL_CLEAR || view.edges.some((edge, j) => j !== i && clashes(label, [edge.label]))) cost += 2;
+    if (other < own + LABEL_CLEAR || drawn.some((edge, j) => j !== i && clashes(label, [edge.label]))) cost += 2;
   });
   return cost;
 }
 
 /** How untidy a phone column is before it is laid out: 1 per pair of side lanes that cross
     (their spans overlap without one holding the other) and 0.5 per arrow that needs a lane
-    (any arrow but one to the box directly below). */
+    (any arrow the Overview draws but one to the box directly below). */
 function columnCost(screen, groups) {
   const position = {};
   groups.flatMap((group) => group.nodes).forEach((id, k) => { position[id] = k; });
+  const hidden = hiddenEdges(screen, "compact");
   const spans = screen.edges
-    .filter((edge) => position[edge.to] !== position[edge.from] + 1)
+    .filter((edge, index) => !hidden.has(index) && position[edge.to] !== position[edge.from] + 1)
     .map((edge) => [Math.min(position[edge.from], position[edge.to]), Math.max(position[edge.from], position[edge.to])]);
   let cost = spans.length / 2;
   spans.forEach(([a, b], i) => {
@@ -1121,10 +1182,24 @@ function columnCost(screen, groups) {
   return cost;
 }
 
+/** Every way to order the boxes of all `groups` at once, the current orders first; only the
+    groups in `moving` change. Null when there are more than JOINT_LIMIT. */
+function jointOrders(groups, moving) {
+  let combos = [[]];
+  for (const group of groups) {
+    const options = moving.has(group.id) ? reorders(group.nodes) : [group.nodes];
+    if (combos.length * options.length > JOINT_LIMIT) return null;
+    combos = combos.flatMap((combo) => options.map((nodes) => [...combo, nodes]));
+  }
+  return combos;
+}
+
 /** `groups` reordered, boxes within each group and groups within a tier (so the column
     still reads down the tiers, as the flow runs), while that lowers `score` (a function of
-    the column); returns the order and its score. */
-function improveColumn(groups, score) {
+    the column); returns the order and its score. Box orders are tried for all the groups
+    in `moving` (those with an arrow drawn) at once when there are few enough, else one
+    group at a time. */
+function improveColumn(groups, score, moving) {
   let current = groups.map((group) => ({ ...group, nodes: group.nodes.slice() }));
   let best = score(current);
   const pick = (options, apply) => {
@@ -1142,7 +1217,14 @@ function improveColumn(groups, score) {
   };
   for (let round = 0; round < 6; round += 1) {
     let changed = false;
-    for (const group of current) changed = pick(reorders(group.nodes), (nodes) => { group.nodes = nodes; }) || changed;
+    const joint = jointOrders(current, moving);
+    if (joint) {
+      changed = pick(joint, (orders) => orders.forEach((nodes, k) => { current[k].nodes = nodes; })) || changed;
+    } else {
+      for (const group of current) {
+        if (moving.has(group.id)) changed = pick(reorders(group.nodes), (nodes) => { group.nodes = nodes; }) || changed;
+      }
+    }
     const inTiers = reorders(current).filter((list) => list.every((group, k) => k === 0 || list[k - 1].tier <= group.tier));
     changed = pick(inTiers, (list) => { current = list; }) || changed;
     if (!changed) break;
@@ -1155,21 +1237,25 @@ function improveColumn(groups, score) {
     A tie keeps the reading order. */
 function columnOrder(screen, order) {
   const tidy = (groups) => narrowCost(narrowLayout(screen, groups, "compact"));
-  const fromReading = improveColumn(order, tidy);
-  const fromLanes = improveColumn(improveColumn(order, (groups) => columnCost(screen, groups)).groups, tidy);
+  const hidden = hiddenEdges(screen, "compact");
+  const groupOf = Object.fromEntries(screen.nodes.map((node) => [node.id, node.group]));
+  const moving = new Set(screen.edges.flatMap((edge, index) => (hidden.has(index) ? [] : [groupOf[edge.from], groupOf[edge.to]])));
+  const fromReading = improveColumn(order, tidy, moving);
+  const fromLanes = improveColumn(improveColumn(order, (groups) => columnCost(screen, groups), moving).groups, tidy, moving);
   return fromLanes.cost < fromReading.cost ? fromLanes.groups : fromReading.groups;
 }
 
 /** Boxes and bands stacked in one column, `width` px boxes. */
 function stackBoxes(screen, order, level, width) {
   const byId = Object.fromEntries(screen.nodes.map((node) => [node.id, node]));
+  const groupById = Object.fromEntries(screen.groups.map((group) => [group.id, group]));
   const groups = {};
   const nodes = {};
   const gaps = [];
   let y = 0;
   order.forEach((group, groupIndex) => {
     const top = y;
-    y += GROUP_PAD.top;
+    y += bandTop(groupById[group.id]);
     group.nodes.forEach((id, index) => {
       if (index > 0) {
         gaps.push({ top: y - STACK.nodeGap, bottom: y });
@@ -1224,10 +1310,11 @@ function narrowLanes(laneEdges, position) {
 function narrowLayout(screen, order, level) {
   const column = order.flatMap((group) => group.nodes);
   const position = Object.fromEntries(column.map((id, index) => [id, index]));
+  const hidden = hiddenEdges(screen, level);
   /* Edges to the box directly below go straight down; the rest take a lane to the right. */
   const laneEdges = screen.edges
     .map((edge, index) => ({ edge, index }))
-    .filter(({ edge }) => position[edge.to] !== position[edge.from] + 1);
+    .filter(({ edge, index }) => !hidden.has(index) && position[edge.to] !== position[edge.from] + 1);
   const { lanes: laneOf, count: laneCount } = narrowLanes(laneEdges, position);
   const boxWidth = narrowBoxWidth(level, laneCount);
   const stack = stackBoxes(screen, order, level, boxWidth);
@@ -1340,9 +1427,9 @@ function narrowLayout(screen, order, level) {
 
   /* Straight labels first, so each lane label knows which rows are already taken. */
   const routes = new Map();
-  screen.edges.forEach((edge, index) => { if (!lanes.has(index)) routes.set(index, straightRoute(edge, index)); });
+  screen.edges.forEach((edge, index) => { if (!hidden.has(index) && !lanes.has(index)) routes.set(index, straightRoute(edge, index)); });
   screen.edges.forEach((edge, index) => { if (lanes.has(index)) routes.set(index, laneRoute(edge, index)); });
-  const edges = screen.edges.map((edge, index) => routes.get(index));
+  const edges = screen.edges.map((edge, index) => routes.get(index) || { index, hidden: true });
   right = Math.max(right, maxLane);
   return { width: Math.ceil(right + 4), height: Math.ceil(stack.height + 4), groups: stack.groups, nodes, edges };
 }

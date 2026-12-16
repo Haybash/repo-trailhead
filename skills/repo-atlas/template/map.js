@@ -1,6 +1,6 @@
 /* repo-atlas page: draws the current screen from precomputed positions and handles the
-   depth switch, side card, breadcrumb and URL hash (#[screen/]level[/box]). No libraries.
-   All repo text is set with textContent, never parsed as HTML. */
+   depth switch, side card, breadcrumb, arrow focus and URL hash (#[screen/]level[/box]).
+   No libraries. All repo text is set with textContent, never parsed as HTML. */
 (function () {
   "use strict";
 
@@ -14,6 +14,8 @@
   var FIT_MARGIN = 16;
   var SHEET_GAP = 16;
   var GROUP_LABEL_INSET = 10;
+  var GROUP_NOTE_TOP = 25; // under the band label; layout.mjs leaves BAND_NOTE.height for it
+  var SPANS_NOTE = "Applies to everything below";
 
   var nodes = {};
   var screenOf = {};
@@ -37,6 +39,8 @@
     cardQuoteLink: document.getElementById("card-quote-link"),
     cardOpen: document.getElementById("card-open"),
     cardSources: document.getElementById("card-sources"),
+    cardConnections: document.getElementById("card-connections"),
+    cardConnectionsList: document.getElementById("card-connections-list"),
     cardClose: document.getElementById("card-close")
   };
 
@@ -152,7 +156,8 @@
     canvas.appendChild(drawEdges(screen, layout));
 
     /* Band labels go above the arrows, so a line passing a band's corner runs behind its
-       label instead of through it. */
+       label instead of through it. A spanning group's band notes that it applies to the
+       rest; the Overview leaves out its arrows. */
     screen.groups.forEach(function (group) {
       var box = layout.groups[group.id];
       if (!box) return;
@@ -161,6 +166,13 @@
       label.style.top = box.y + 9 + "px";
       label.style.maxWidth = box.width - 2 * GROUP_LABEL_INSET + "px";
       canvas.appendChild(label);
+      if (group.spans === "all") {
+        var note = make("span", "group-note tone-" + group.tone, SPANS_NOTE);
+        note.style.left = box.x + GROUP_LABEL_INSET + "px";
+        note.style.top = box.y + GROUP_NOTE_TOP + "px";
+        note.style.maxWidth = box.width - 2 * GROUP_LABEL_INSET + "px";
+        canvas.appendChild(note);
+      }
     });
 
     var ordered = screen.nodes.slice().sort(function (a, b) {
@@ -170,6 +182,20 @@
     ordered.forEach(function (node) {
       canvas.appendChild(drawNode(node, layout.nodes[node.id], groupTone(screen, node.group)));
     });
+    focusArrows(state.card);
+  }
+
+  /* Keeps the arrows to and from box `id` at full strength and fades the others, while the
+     box is hovered, focused or open in the card. No id, or a box with no arrow drawn here,
+     shows every arrow as usual. */
+  function focusArrows(id) {
+    var near = 0;
+    el.canvas.querySelectorAll(".edge, .edge-label").forEach(function (item) {
+      var mine = Boolean(id) && (item.getAttribute("data-from") === id || item.getAttribute("data-to") === id);
+      item.classList.toggle("is-near", mine);
+      if (mine) near += 1;
+    });
+    el.canvas.classList.toggle("is-focusing", near > 0);
   }
 
   function place(element, box) {
@@ -190,14 +216,19 @@
 
     layout.edges.forEach(function (route) {
       var edge = screen.edges[route.index];
-      if (!edge || route.points.length < 2) return;
+      /* A hidden arrow belongs to a spanning group: the card and Details still show it. */
+      if (!edge || route.hidden || !route.points || route.points.length < 2) return;
       var path = document.createElementNS(SVG_NS, "path");
       path.setAttribute("class", "edge edge-" + edge.kind);
       path.setAttribute("d", roundedPath(route.points, 8));
       path.setAttribute("marker-end", edge.kind === "flow" ? "url(#arrow)" : "url(#arrow-soft)");
+      path.setAttribute("data-from", edge.from);
+      path.setAttribute("data-to", edge.to);
       svg.appendChild(path);
       if (route.label && edge.label) {
         var label = make("div", "edge-label");
+        label.setAttribute("data-from", edge.from);
+        label.setAttribute("data-to", edge.to);
         place(label, route.label);
         if (route.label.align === "end") label.classList.add("edge-label-end");
         label.appendChild(make("span", null, edge.label));
@@ -274,6 +305,10 @@
       card.appendChild(sub);
     }
     hit.addEventListener("click", function () { openCard(node.id); });
+    hit.addEventListener("focus", function () { focusArrows(node.id); });
+    hit.addEventListener("blur", function () { focusArrows(state.card); });
+    card.addEventListener("mouseenter", function () { focusArrows(node.id); });
+    card.addEventListener("mouseleave", function () { focusArrows(state.card); });
     card.appendChild(hit);
 
     card.appendChild(make("p", "node-purpose", node.purpose));
@@ -342,12 +377,44 @@
       el.cardOpen.href = hashFor({ screen: node.id, level: state.level, card: null });
     }
 
+    fillConnections(node, screen);
+
     el.cardSources.textContent = "";
     node.sources.forEach(function (path) {
       var li = make("li");
       li.appendChild(sourceLink(path));
       el.cardSources.appendChild(li);
     });
+  }
+
+  /* Every arrow to and from `node`, the ones the Overview leaves out included: arrows in
+     first, then arrows out, each in map order. A name opens that box's card. */
+  function fillConnections(node, screen) {
+    var rows = [];
+    screen.edges.forEach(function (edge) {
+      if (edge.to === node.id && edge.from !== node.id) rows.push({ way: "From", other: edge.from, edge: edge });
+    });
+    screen.edges.forEach(function (edge) {
+      if (edge.from === node.id) rows.push({ way: "To", other: edge.to, edge: edge });
+    });
+    el.cardConnectionsList.textContent = "";
+    rows.forEach(function (row) {
+      var li = make("li");
+      li.appendChild(make("span", "card-arrow-way", row.way));
+      var text = make("span", "card-arrow-text");
+      var a = make("a", null, nodes[row.other].label);
+      a.href = hashFor({ screen: state.screen, level: state.level, card: row.other });
+      a.addEventListener("click", function (event) {
+        event.preventDefault();
+        openCard(row.other);
+      });
+      text.appendChild(a);
+      text.appendChild(make("span", "card-arrow-label",
+        row.edge.label + (row.edge.kind === "optional" ? " (only sometimes)" : "")));
+      li.appendChild(text);
+      el.cardConnectionsList.appendChild(li);
+    });
+    el.cardConnections.hidden = rows.length === 0;
   }
 
   function openCard(id) {

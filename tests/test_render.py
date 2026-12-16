@@ -82,6 +82,13 @@ def on_border(point: list[float], box: dict) -> bool:
     return within_x and within_y and (near_side or near_edge)
 
 
+def spans_arrow(screen: dict, edge: dict) -> bool:
+    """True when `edge` joins a box in a spanning group ("spans": "all")."""
+    spanning = {group["id"] for group in screen["groups"] if group.get("spans") == "all"}
+    group_of = {node["id"]: node["group"] for node in screen["nodes"]}
+    return group_of[edge["from"]] in spanning or group_of[edge["to"]] in spanning
+
+
 def setUpModule() -> None:
     """Render every fixture once; the tests read the results."""
     global TMP, RESULTS
@@ -201,6 +208,10 @@ class LayoutTest(unittest.TestCase):
                 self.assertEqual(sorted(edge["index"] for edge in view["edges"]), list(range(len(screen["edges"]))))
                 for edge in view["edges"]:
                     spec = screen["edges"][edge["index"]]
+                    if edge.get("hidden"):  # only a spanning group's arrow, and only on the Overview
+                        self.assertEqual(level, "compact", spec)
+                        self.assertTrue(spans_arrow(screen, spec), spec)
+                        continue
                     self.assertGreaterEqual(len(edge["points"]), 2)
                     self.assertTrue(on_border(edge["points"][0], view["nodes"][spec["from"]]), spec)
                     self.assertTrue(on_border(edge["points"][-1], view["nodes"][spec["to"]]), spec)
@@ -210,7 +221,7 @@ class LayoutTest(unittest.TestCase):
     def test_labels_never_overlap_each_other(self) -> None:
         for name, screen_id, screen, width, level, view in self.views():
             with self.subTest(fixture=name, screen=screen_id, width=width, level=level):
-                labels = [edge["label"] for edge in view["edges"]]
+                labels = [edge["label"] for edge in view["edges"] if not edge.get("hidden")]
                 for i, a in enumerate(labels):
                     for b in labels[i + 1:]:
                         self.assertFalse(overlaps(a, b), f"{a} overlaps {b}")
@@ -253,7 +264,7 @@ def lanes_map() -> dict:
              ("board", "kit", "feeds"), ("kit", "site", "freezes episode pages"),
              ("site", "guard", "checks with"), ("kit", "guard", "checks with")]
     return {
-        "schema_version": 2,
+        "schema_version": 3,
         "repo": {"name": "lanes", "purpose": "Test map", "commit": "a" * 40, "generated_on": "2026-12-15"},
         "layout_type": "layered",
         "groups": [{"id": g, "label": g.title(), "tone": i + 1} for i, g in enumerate(groups)],
@@ -358,7 +369,7 @@ def busy_map() -> dict:
                 box["folder"] = f"{n}/"
             nodes.append(box)
     return {
-        "schema_version": 2,
+        "schema_version": 3,
         "repo": {"name": "busy", "purpose": "Test map", "commit": "a" * 40, "generated_on": "2026-12-16"},
         "layout_type": "layered",
         "groups": [{"id": g, "label": g.title(), "tone": i + 1} for i, g in enumerate(groups)],
@@ -407,12 +418,108 @@ class BusyMapTest(unittest.TestCase):
                 self.assertLessEqual(view["width"], NARROW_LIMIT)
 
 
+def spans_map() -> dict:
+    """busy_map with its notes and checks groups marked as applying to the whole screen."""
+    data = busy_map()
+    for group in data["groups"]:
+        if group["id"] in ("notes", "checks"):
+            group["spans"] = "all"
+    return data
+
+
+NOTE_BOTTOM = 25 + 14  # map.js draws a spanning band's note 25 px below its top, 14 px tall
+
+
+@NEEDS_NODE
+class SpanningGroupTest(unittest.TestCase):
+    """A spanning group's band sits on top with room for its note, and only the Overview
+    leaves out its arrows."""
+
+    SPANNING = {"notes", "checks"}
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.map = spans_map()
+        cls.layout = layout_of(cls.map, "spans")["screens"]["_root"]
+
+    def views(self) -> list[tuple[str, str, dict]]:
+        return [(width, level, view) for width, levels in self.layout.items() for level, view in levels.items()]
+
+    def test_spanning_bands_sit_above_the_others(self) -> None:
+        for width, level, view in self.views():
+            with self.subTest(width=width, level=level):
+                bands = view["groups"]
+                lowest = max(bands[g]["y"] + bands[g]["height"] for g in self.SPANNING)
+                others = [g["id"] for g in self.map["groups"] if g["id"] not in self.SPANNING]
+                self.assertLessEqual(lowest, min(bands[g]["y"] for g in others))
+
+    def test_only_the_overview_leaves_out_their_arrows(self) -> None:
+        spans = {i for i, edge in enumerate(self.map["edges"]) if spans_arrow(self.map, edge)}
+        self.assertEqual(len(spans), 4)
+        for width, level, view in self.views():
+            with self.subTest(width=width, level=level):
+                hidden = {edge["index"] for edge in view["edges"] if edge.get("hidden")}
+                self.assertEqual(hidden, spans if level == "compact" else set())
+                for edge in view["edges"]:
+                    self.assertEqual("points" in edge, not edge.get("hidden"), edge)
+
+    def test_a_spanning_band_leaves_room_for_its_note(self) -> None:
+        for width, level, view in self.views():
+            for group in self.map["groups"]:
+                tops = [view["nodes"][n["id"]]["y"] for n in self.map["nodes"] if n["group"] == group["id"]]
+                room = min(tops) - view["groups"][group["id"]]["y"]
+                with self.subTest(width=width, level=level, group=group["id"]):
+                    if group["id"] in self.SPANNING:
+                        self.assertGreaterEqual(room, NOTE_BOTTOM + 8)
+                    else:
+                        self.assertLess(room, NOTE_BOTTOM)
+
+    def test_overview_fits_one_screen_at_the_shrink_floor(self) -> None:
+        view = self.layout["wide"]["compact"]
+        self.assertLessEqual(view["width"] * MIN_FIT, ONE_SCREEN[0])
+        self.assertLessEqual(view["height"] * MIN_FIT, ONE_SCREEN[1])
+
+    def test_the_elk_fallback_keeps_a_spanning_band_on_top(self) -> None:
+        """Six boxes in one group, joined by long-labelled arrows, are too wide for one row even
+        with the arrows in lanes, so ELK lays the screen out; the spanning band stays on top
+        though the Overview leaves out its only arrow."""
+        ids = ["a", "b", "c", "d", "e", "f"]
+        data = one_box_map()
+        data["groups"] = [{"id": "main", "label": "Main", "tone": 1},
+                          {"id": "rules", "label": "Rules", "tone": 2, "spans": "all"}]
+        data["nodes"] = [{"id": n, "label": f"Box {n}", "icon": "box", "group": "main", "purpose": "Does it",
+                          "sources": ["README.md"]} for n in ids]
+        data["nodes"].append({"id": "book", "label": "Rule book", "icon": "book", "group": "rules",
+                              "purpose": "Sets the rules", "sources": ["README.md"]})
+        data["edges"] = [{"from": a, "to": b, "label": "hands a long label to", "kind": "flow"}
+                         for a, b in zip(ids, ids[1:])]
+        data["edges"].append({"from": "book", "to": "c", "label": "governs", "kind": "uses"})
+        for level, view in layout_of(data, "spans-fallback")["screens"]["_root"]["wide"].items():
+            with self.subTest(level=level):
+                self.assertGreater(len({view["nodes"][n]["y"] for n in ids}), 1)  # ELK, not one row
+                rules, main = view["groups"]["rules"], view["groups"]["main"]
+                self.assertLessEqual(rules["y"] + rules["height"], main["y"])
+                hidden = [edge["index"] for edge in view["edges"] if edge.get("hidden")]
+                self.assertEqual(hidden, [5] if level == "compact" else [])
+
+    def test_phone_overview_runs_down_the_column(self) -> None:
+        """Every box order of the groups with arrows is tried at once, so here every arrow can
+        point down the column; one group at a time got stuck with two pointing up."""
+        view = self.layout["narrow"]["compact"]
+        for edge in view["edges"]:
+            if edge.get("hidden"):
+                continue
+            spec = self.map["edges"][edge["index"]]
+            with self.subTest(arrow=f"{spec['from']} {spec['label']} {spec['to']}"):
+                self.assertGreater(view["nodes"][spec["to"]]["y"], view["nodes"][spec["from"]]["y"])
+
+
 def one_box_map(**fields: str) -> dict:
     """A map of one box; `fields` replace its label, folder or purpose."""
     box = {"id": "only", "label": "Short", "icon": "box", "group": "g", "folder": "src/",
            "purpose": "Does one thing", "sources": ["README.md"], **fields}
     return {
-        "schema_version": 2,
+        "schema_version": 3,
         "repo": {"name": "one", "purpose": "Test map", "commit": "a" * 40, "generated_on": "2026-12-16"},
         "layout_type": "layered",
         "groups": [{"id": "g", "label": "Group", "tone": 1}],
@@ -573,6 +680,29 @@ class RenderUnitTest(unittest.TestCase):
         del broken["screens"]["_root"]["narrow"]["details"]["nodes"]["guide"]
         with self.assertRaisesRegex(render.RenderError, "misses guide"):
             render.check_layout(self.map, broken)
+
+    def test_layout_with_an_arrow_neither_routed_nor_hidden_is_refused(self) -> None:
+        broken = copy.deepcopy(self.layout)
+        broken["screens"]["_root"]["wide"]["compact"]["edges"][1] = {"index": 1, "points": []}
+        with self.assertRaisesRegex(render.RenderError, "no route for arrow 1"):
+            render.check_layout(self.map, broken)
+
+    @unittest.skipUnless(LUCIDE.is_dir(), "icons need `npm ci`")
+    def test_a_spanning_group_is_noted_and_the_overview_leaves_out_its_arrows(self) -> None:
+        group = self.map["groups"][2]  # "help": the contributing guide, joined by arrow 2
+        group["spans"] = "all"
+        layout = copy.deepcopy(self.layout)
+        for width in ("wide", "narrow"):
+            compact = copy.deepcopy(layout["screens"]["_root"][width]["compact"])
+            compact["edges"][2] = {"index": 2, "hidden": True}
+            layout["screens"]["_root"][width]["compact"] = compact
+        render.check_layout(self.map, layout)  # a hidden arrow needs no route
+        image = render.render_svg(self.map, layout, LUCIDE)
+        self.assertEqual(image.count('<path class="edge'), len(self.map["edges"]) - 1)
+        self.assertEqual(image.count(">Applies to everything below</text>"), 1)
+        links = render.link_targets(self.map, self.facts, Path("/repo"), Path("/repo/docs/repo-atlas"))
+        outline = render.render_page(self.map, layout, self.facts, links, LUCIDE).split("<noscript>")[1]
+        self.assertIn(f"<li>{group['label']} (applies to everything below)<ul>", outline)
 
     def test_missing_icon_says_to_install(self) -> None:
         with self.assertRaisesRegex(render.RenderError, "npm ci"):

@@ -1,8 +1,8 @@
 # repo-trailhead: rules for agents
 
 Shared by Claude Code (through `CLAUDE.md`) and GitHub Copilot. Owner: Aneez. The build plan and
-its settled decisions D1 to D14 are in [docs/PLAN.md](docs/PLAN.md); read it before feature work
-and don't reopen a decision without new information.
+its settled decisions, D1 onward, are in [docs/PLAN.md](docs/PLAN.md); read it before feature
+work and don't reopen a decision without new information.
 
 ## Orientation
 

@@ -13,7 +13,7 @@ details, even when the repo holds them.
 
 ```json
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "repo": {
     "name": "weather-digest",
     "purpose": "Turns daily station readings into a one-page summary",
@@ -21,7 +21,8 @@ details, even when the repo holds them.
     "generated_on": "2026-12-15"
   },
   "layout_type": "layered",
-  "groups": [{"id": "run", "label": "Run it", "tone": 1}],
+  "groups": [{"id": "run", "label": "Run it", "tone": 1},
+             {"id": "checks", "label": "Checks", "tone": 6, "spans": "all"}],
   "nodes": [{
     "id": "pipeline",
     "label": "Cleaning pipeline",
@@ -44,7 +45,7 @@ details, even when the repo holds them.
 
 | Field | Required | Meaning |
 |---|---|---|
-| `schema_version` | yes | Format version, currently `2` (version 2 added `outside`). |
+| `schema_version` | yes | Format version, currently `3` (version 2 added `outside`, version 3 added `spans`). |
 | `repo` | yes | `name`, `purpose` (one line, in the README's own words where possible), `commit` (the `facts.json` commit the map was made from) and `generated_on` (`YYYY-MM-DD`). |
 | `layout_type` | yes | `"layered"`, the only layout in this version. |
 | `groups`, `nodes`, `edges` | yes | The top-level screen (below). |
@@ -55,10 +56,15 @@ details, even when the repo holds them.
 The top level is one screen. A node's `children` is another screen with the same three lists
 and the same rules.
 
-**`groups[]`**: `{"id", "label", "tone"}`. A group is a coloured band that holds related boxes.
-Group ids follow the same pattern as node ids and are unique among all groups in the map; a
-group and a node may share an id.
+**`groups[]`**: `{"id", "label", "tone"}`, plus `"spans"` when it applies. A group is a
+coloured band that holds related boxes. Group ids follow the same pattern as node ids and are
+unique among all groups in the map; a group and a node may share an id.
 `tone` is a whole number from 1 to 6 that picks one of the template's six group colours.
+`spans` is optional and only ever `"all"`: it marks a group whose boxes apply to most of the
+repo rather than to one step, such as rules, guides for agents or contributors, tests or CI.
+The Overview draws such a group as a band on top, marked "applies to everything below", and
+leaves out the arrows to and from its boxes; those arrows still show in each box's card and at
+Details. At least one group on a screen has no `spans`.
 
 **`nodes[]`**: one box.
 
@@ -99,6 +105,7 @@ It reports every problem, one per line, and fails if there is any:
   source is a Markdown doc in `facts.json`'s `docs`, and its text appears word for word in that
   doc outside code blocks, once Markdown marks, line breaks and letter case are set aside;
 - every edge joins two nodes on its screen; every node's group exists on its screen;
+- a group's `spans`, when present, is `"all"`, and at least one group on each screen has none;
 - every icon is a Lucide icon name;
 - every top-level folder and top-level doc (a Markdown file at the repo root) is covered: the
   path, or a path inside the folder, appears in some node's `sources` or in `skipped`;

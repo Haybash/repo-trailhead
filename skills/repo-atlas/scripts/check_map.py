@@ -13,7 +13,7 @@ import re
 from pathlib import Path
 from typing import Callable
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 MAX_NODES_PER_SCREEN = 9  # boxes for parts of the repo; outside boxes are counted apart
 MAX_OUTSIDE_PER_SCREEN = 3
 MAX_LABEL_WORDS = 8
@@ -170,6 +170,12 @@ class _Checker:
             tone = group.get("tone")
             if not isinstance(tone, int) or isinstance(tone, bool) or tone not in TONES:
                 self.add(f"{group_where}.tone", f"must be a whole number from 1 to 6, found {tone!r}")
+            if "spans" in group and group["spans"] != "all":
+                self.add(f"{group_where}.spans", f"must be \"all\" when present, found {group['spans']!r}")
+        listed = [group for group in groups if isinstance(group, dict)]
+        if listed and all(group.get("spans") == "all" for group in listed):
+            self.add(where, "every group has \"spans\": \"all\"; a spanning group applies to the groups below it, "
+                            "so at least one group must not span")
 
         node_ids = set()
         for index, node in enumerate(nodes):

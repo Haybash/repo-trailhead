@@ -301,6 +301,21 @@ class CheckMapTests(unittest.TestCase):
         self.assertTrue(any("generated_on: '15/12/2026' is not a YYYY-MM-DD date" in p for p in problems), problems)
         self.assertTrue(any("'Readings Box' must be lower-case letters" in p for p in problems), problems)
 
+    def test_older_format_version_is_refused(self) -> None:
+        problems = self.problems(lambda m: m.update(schema_version=2))
+        self.assertOnly(problems, "schema_version: must be 3, found 2")
+
+    def test_spans_is_all_or_absent(self) -> None:
+        self.assertEqual(self.problems(lambda m: m["groups"][2].update(spans="all")), [])
+        problems = self.problems(lambda m: m["groups"][2].update(spans="most"))
+        self.assertOnly(problems, "map.groups[guides].spans: must be \"all\" when present, found 'most'")
+
+    def test_a_screen_where_every_group_spans_is_refused(self) -> None:
+        def mutate(m: dict) -> None:
+            for group in m["groups"]:
+                group["spans"] = "all"
+        self.assertOnly(self.problems(mutate), "map: every group has \"spans\": \"all\"")
+
     def test_not_an_object(self) -> None:
         self.assertEqual(check_map.check_map([], FACTS, ICONS, set()), ["map: the file must hold a JSON object"])
 

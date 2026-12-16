@@ -117,7 +117,8 @@ def outline_html(map_data: dict, links: dict[str, str]) -> str:
             if not members:
                 continue
             boxes = "".join(node_item(node) for node in members)
-            items.append(f"<li>{html.escape(group['label'])}<ul>{boxes}</ul></li>")
+            note = f" ({SPANS_NOTE.lower()})" if group.get("spans") == "all" else ""
+            items.append(f"<li>{html.escape(group['label'])}{note}<ul>{boxes}</ul></li>")
         return f"<ul>{''.join(items)}</ul>"
 
     def node_item(node: dict) -> str:
@@ -158,18 +159,28 @@ def data_json(map_data: dict, layout: dict, links: dict[str, str]) -> str:
 
 
 def check_layout(map_data: dict, layout: dict) -> None:
-    """Fail when layout.json doesn't cover every screen, width, level and node of the map."""
+    """Fail when layout.json doesn't cover every screen, width, level and node of the map, or
+    leaves an arrow with neither a route (two points or more) nor `"hidden": true`."""
     for screen_id, screen in screens(map_data).items():
         widths = layout.get("screens", {}).get(screen_id)
         if not widths:
             raise RenderError(f"layout.json has no screen {screen_id!r}; run the layout step again")
         for width in ("wide", "narrow"):
             for level in ("compact", "details", "sources"):
-                placed = widths.get(width, {}).get(level, {}).get("nodes", {})
+                view = widths.get(width, {}).get(level, {})
+                placed = view.get("nodes", {})
                 missing = [node["id"] for node in screen["nodes"] if node["id"] not in placed]
                 if missing:
                     raise RenderError(
                         f"layout.json misses {', '.join(missing)} on {screen_id!r} {width} {level}; "
+                        "run the layout step again"
+                    )
+                handled = {edge.get("index") for edge in view.get("edges", [])
+                           if edge.get("hidden") is True or len(edge.get("points") or []) >= 2}
+                unrouted = [str(index) for index in range(len(screen["edges"])) if index not in handled]
+                if unrouted:
+                    raise RenderError(
+                        f"layout.json has no route for arrow {', '.join(unrouted)} on {screen_id!r} {width} {level}; "
                         "run the layout step again"
                     )
 
@@ -210,6 +221,7 @@ SVG_FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Aria
 SVG_MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
 LABEL_CHAR, FOLDER_CHAR = 8.6, 6.8  # px per character, as in layout.mjs; generous on purpose
 BAND_LABEL_CHAR = 8.4  # 11 px bold capitals with 0.09em letter spacing
+SPANS_NOTE = "Applies to everything below"  # under a spanning group's label, as map.js draws it
 
 
 # Lightness and chroma per part, light then dark, from map.css. Tone 6 is the quiet grey,
@@ -239,7 +251,7 @@ def _tone_css(dark: bool) -> str:
         rules.append(
             f".t{tone} .band{{fill:{colour['band']};stroke:{colour['band_line']}}}"
             f".t{tone} .band-chip{{fill:{colour['band']}}}"
-            f".t{tone} .band-label{{fill:{colour['ink']}}}"
+            f".t{tone} .band-label,.t{tone} .band-note{{fill:{colour['ink']}}}"
             f".t{tone} .tile-icon{{color:{colour['ink']}}}"
             f".t{tone} .box{{stroke:{colour['box_line']}}}"
             f".t{tone} .tile{{fill:{colour['icon_bg']}}}"
@@ -257,6 +269,7 @@ def _svg_style() -> str:
         ".box.outside{fill:none;stroke-dasharray:5 4}"
         f".folder.where{{font-family:{SVG_FONT};font-style:italic}}"
         ".band-label{font-size:11px;font-weight:700;letter-spacing:0.09em}"
+        ".band-note{font-size:11px}"
         ".label{font-size:15px;font-weight:600;fill:oklch(25% 0.035 250)}"
         f".folder{{font-family:{SVG_MONO};font-size:11px;fill:oklch(50% 0.02 250)}}"
         ".edge{fill:none;stroke-width:1.5;stroke:oklch(52% 0.035 250)}"
@@ -323,7 +336,8 @@ def _rounded_path(points: list[list[float]], radius: float = 8) -> str:
 
 
 def render_svg(map_data: dict, layout: dict, lucide_dir: Path) -> str:
-    """Return map.svg: the top screen's wide Overview with bands, boxes, arrows and labels."""
+    """Return map.svg: the top screen's wide Overview with bands, boxes, arrows and labels.
+    Like the page, it leaves out the arrows of spanning groups and notes their bands."""
     check_layout(map_data, layout)
     view = layout["screens"]["_root"]["wide"]["compact"]
     esc = html.escape
@@ -355,12 +369,16 @@ def render_svg(map_data: dict, layout: dict, lucide_dir: Path) -> str:
         # Drawn after the arrows, on a chip of the band's colour, as the page does.
         text = group["label"].upper()
         chip_width = len(text) * BAND_LABEL_CHAR + 8
+        note = (f'<text class="band-note" x="{box["x"] + 14:.1f}" y="{box["y"] + 36:.1f}">{esc(SPANS_NOTE)}</text>'
+                if group.get("spans") == "all" else "")
         band_labels.append(
             f'<g class="t{group["tone"]}"><rect class="band-chip" x="{box["x"] + 10:.1f}" y="{box["y"] + 9:.1f}" '
             f'width="{chip_width:.1f}" height="16" rx="4"/>'
-            f'<text class="band-label" x="{box["x"] + 14:.1f}" y="{box["y"] + 21:.1f}">{esc(text)}</text></g>'
+            f'<text class="band-label" x="{box["x"] + 14:.1f}" y="{box["y"] + 21:.1f}">{esc(text)}</text>{note}</g>'
         )
     for edge in view["edges"]:
+        if edge.get("hidden"):
+            continue  # a spanning group's arrow: the Overview leaves it out
         spec = map_data["edges"][edge["index"]]
         soft = spec["kind"] in ("uses", "optional")
         classes = "edge" + (" soft" if soft else "") + (" dashed" if spec["kind"] == "optional" else "")
