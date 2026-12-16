@@ -164,6 +164,13 @@ class LimitTest(unittest.TestCase):
         problems = lm.view_problems("_root", "wide", "compact", plus(1))
         self.assertEqual([(p.measure, p.value, p.limit) for p in problems], [("crossings", 1, 0)])
         self.assertIn("top screen, wide, Overview: crossings 1, limit 0, 1 over", str(problems[0]))
+        self.assertEqual(problems[0].arrows, (0, 1))  # the two arrows that cross
+
+    def test_a_problem_names_only_the_arrows_it_counted(self) -> None:
+        bent = view(([[0, 0], [0, 30], [-50, 30], [-50, 120], [40, 120], [40, 150]], None),
+                    ([[300, 0], [300, 100]], None))
+        problems = lm.view_problems("kit", "narrow", "details", bent)
+        self.assertEqual([(p.measure, p.arrows) for p in problems], [("over_two_bends", (0,))])
 
     def test_crossings_elsewhere_may_grow_with_the_arrows(self) -> None:
         per = lm.LIMITS["crossings"].per_arrows

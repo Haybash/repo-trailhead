@@ -79,10 +79,17 @@ limits: crossings, arrows with more than 2 bends, short jogs, lines closer than 
 their arrow or nearer another arrow. When one fails, it prints a `lines:` line for each, naming
 the screen, width, level, measure and how far over the limit it is, and draws nothing (exit 1).
 
-1. Never edit positions, routes or `layout.json`. Fix only `map.json`'s content, with one of
-   these: regroup boxes so arrows run between neighbouring rows; move detail into a sub-map;
-   mark a group of rules, guides or tests `"spans": "all"`; or drop a weak arrow the facts
-   barely support. Then run `trailhead check REPO` and `trailhead render REPO` again. On a
+1. Never edit positions, routes or `layout.json`. Read each `lines:` line: it names the
+   screen, the level and the arrows involved. Fix only `map.json`'s content. What usually helps:
+   - Arrows that cross near one box that several main-path boxes use (a shared check, helper
+     or library): that box is not a step on the main path. Move it into the spanning group of
+     rules and checks, or into the sub-map of the part that uses it most; keep its arrows.
+   - A group of more than 4 boxes (outside boxes count: they share its row): split it, or move
+     detail into a sub-map.
+   - Rules, guides or tests on the main path: mark their group `"spans": "all"`.
+   - An arrow the facts barely support: drop it.
+
+   Then run `trailhead check REPO` and `trailhead render REPO` again. On a
    rerun, change only parts whose files changed; if no such fix helps, go to step 2.
 2. Make that one retry only. If it still fails, run `trailhead render REPO --fallback-layout`
    (ELK's layout, checked the same way).
@@ -116,8 +123,8 @@ before writing the file. Points that are easy to miss:
   sets it to the day it draws the page).
 - Ids are lower-case words joined by hyphens, unique across the whole map, sub-maps included.
 - Groups are coloured bands of related boxes. Use 2 to 4 groups per screen, each with its own
-  `tone` from 1 to 6. A group needs at least one box, and at most 4 keeps it to one row on
-  wide screens.
+  `tone` from 1 to 6. A group needs at least one box, and at most 4 (outside boxes included)
+  keeps it to one row on wide screens.
 - Add `"spans": "all"` to a group whose boxes apply to most of the repo rather than to one
   step: rules, guides for agents or contributors, tests, CI, shared settings. The Overview
   draws it as a band on top, marked "applies to everything below", without its arrows, so the
@@ -137,6 +144,9 @@ Before running the check, read your boxes as the newcomer would:
 - Would they recognise each box from its label alone, without knowing the folder names?
 - Does the first screen show the main path through the repo (what goes in, what happens, what
   comes out), with supporting parts (tests, docs, tooling) grouped apart from it?
+- Is a helper that several main-path parts call (a shared check, a library, a config loader)
+  drawn as a step on the main path? It isn't one: put it with the rules and checks in a spanning
+  group, or in the sub-map of the part that uses it most.
 - Is anything the repo's own docs call archived, old or superseded shown as a main part? Put it
   in `skipped`, or in one small "Archive" box if a newcomer needs to know it exists.
 - Is every edge backed by a fact you can point to?

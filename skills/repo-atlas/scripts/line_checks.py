@@ -23,7 +23,7 @@ with the two exceptions, are written out in docs/DESIGN.md, "Line rules".
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Iterator
 
 LANE_SPACING = 14  # px between lines that run side by side (layout.mjs's LANE_SPACING)
@@ -214,6 +214,13 @@ class Measures:
     spacing: int = 0
     labels_off_line: int = 0
     labels_near_other: int = 0
+    # For each measure, the indexes (into the screen's edges) of the arrows it counted; spacing
+    # problems are counted between pieces and name no arrows.
+    involved: dict[str, set[int]] = field(default_factory=dict)
+
+    def note(self, measure: str, *indexes: int) -> None:
+        """Record arrows that `measure` counted."""
+        self.involved.setdefault(measure, set()).update(indexes)
 
     def summary(self) -> str:
         return (f"{self.arrows} arrows, {self.crossings} crossings, bends at most {self.max_bends} "
@@ -235,14 +242,21 @@ def measure(view: dict[str, Any]) -> Measures:
     for edge in edges:
         corners = bends(edge["points"])
         found.max_bends = max(found.max_bends, corners)
-        found.over_two_bends += corners > MAX_BENDS
+        if corners > MAX_BENDS:
+            found.over_two_bends += 1
+            found.note("over_two_bends", edge["index"])
         own = pieces[edge["index"]]
-        if len(own) > 1:
-            found.short_jogs += sum(piece.length < MIN_JOG - EPS for piece in own)
+        jogs = sum(piece.length < MIN_JOG - EPS for piece in own) if len(own) > 1 else 0
+        if jogs:
+            found.short_jogs += jogs
+            found.note("short_jogs", edge["index"])
     indexes = list(pieces)
     for i, a in enumerate(indexes):
         for b in indexes[i + 1:]:
-            found.crossings += sum(crosses(s, t) for s in pieces[a] for t in pieces[b])
+            count = sum(crosses(s, t) for s in pieces[a] for t in pieces[b])
+            if count:
+                found.crossings += count
+                found.note("crossings", a, b)
     found.spacing = spacing_problems([piece for own in pieces.values() for piece in own])
     for edge in edges:
         label = edge.get("label")
@@ -251,8 +265,12 @@ def measure(view: dict[str, Any]) -> Measures:
         own = min(rect_distance(label, piece) for piece in pieces[edge["index"]])
         others = [rect_distance(label, piece) for index, mine in pieces.items()
                   if index != edge["index"] for piece in mine]
-        found.labels_off_line += own > LABEL_SLACK
-        found.labels_near_other += bool(others) and min(others) < max(own + LABEL_CLEAR, LABEL_GAP)
+        if own > LABEL_SLACK:
+            found.labels_off_line += 1
+            found.note("labels_off_line", edge["index"])
+        if others and min(others) < max(own + LABEL_CLEAR, LABEL_GAP):
+            found.labels_near_other += 1
+            found.note("labels_near_other", edge["index"])
     return found
 
 
@@ -266,6 +284,7 @@ class LineProblem:
     measure: str  # a key of LIMITS
     value: int
     limit: int
+    arrows: tuple[int, ...] = ()  # indexes into the screen's edges of the arrows involved
 
     def __str__(self) -> str:
         where = "top screen" if self.screen == ROOT else f"sub-map {self.screen}"
@@ -283,7 +302,8 @@ def view_problems(screen: str, width: str, level: str, view: dict[str, Any]) -> 
     for key, rule in LIMITS.items():
         limit = rule.value(found.arrows, top_overview)
         if getattr(found, key) > limit:
-            problems.append(LineProblem(screen, width, level, key, getattr(found, key), limit))
+            problems.append(LineProblem(screen, width, level, key, getattr(found, key), limit,
+                                        tuple(sorted(found.involved.get(key, ())))))
     return problems
 
 

@@ -690,7 +690,10 @@ class ShapeFixtureTest(unittest.TestCase):
     def test_a_map_failing_the_line_checks_is_not_drawn_and_says_why(self) -> None:
         result, _, out = render_shape("busy", Path(self.tmp.name) / "busy")
         self.assertEqual(result.returncode, 1)
-        self.assertEqual(result.stdout.strip().splitlines(), [f"{BUSY_PROBLEM} ({line_checks.LIMITS['crossings'].reason})"])
+        lines = result.stdout.strip().splitlines()
+        self.assertEqual(len(lines), 1)
+        self.assertTrue(lines[0].startswith(f"{BUSY_PROBLEM} ({line_checks.LIMITS['crossings'].reason}); arrows: "))
+        self.assertRegex(lines[0], r'arrows: [a-z-]+ → [a-z-]+ \("[^"]+"\), [a-z-]+ → [a-z-]+ \("[^"]+"\)$')
         self.assertIn("1 line check(s) failed (above); nothing was drawn", result.stderr)
         self.assertIn("move detail into a sub-map", result.stderr)
         self.assertIn("--fallback-layout", result.stderr)

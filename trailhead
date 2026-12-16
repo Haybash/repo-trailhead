@@ -174,21 +174,43 @@ def run_layout(map_path: Path, layout_path: Path, fallback: bool = False) -> dic
 
 
 LINE_FIXES = (
-    "change map.json's content, never positions: regroup boxes, move detail into a sub-map, "
+    "change map.json's content, never positions: regroup boxes (a helper several boxes use goes "
+    "with the rules and checks, or into a sub-map), move detail into a sub-map, "
     "mark a group of rules, guides or tests \"spans\": \"all\", or drop a weak arrow; then run "
     "`trailhead check` and `trailhead render` again. If it still fails, add --fallback-layout; "
     "if that fails too, add --draw-anyway"
 )
 
 
-def line_problems(layout: dict, draw_anyway: bool) -> bool:
-    """Print the layout's line problems; return True when the page should still be drawn."""
+def map_screens(map_data: dict) -> dict[str, dict]:
+    """Every screen of a map by its layout id: "_root", then each sub-map by its box's id."""
+    screens, stack = {}, [("_root", map_data)]
+    while stack:
+        screen_id, screen = stack.pop()
+        screens[screen_id] = screen
+        stack += [(node["id"], node["children"]) for node in screen.get("nodes", [])
+                  if isinstance(node.get("children"), dict) and node["children"].get("nodes")]
+    return screens
+
+
+def arrow_names(problem: line_checks.LineProblem, screens: dict[str, dict]) -> str:
+    """The arrows a line problem involves, by their ends and labels, or ""."""
+    edges = screens.get(problem.screen, {}).get("edges", [])
+    names = [f'{edges[i]["from"]} → {edges[i]["to"]} ("{edges[i].get("label", "")}")'
+             for i in problem.arrows if i < len(edges)]
+    return f"; arrows: {', '.join(names)}" if names else ""
+
+
+def line_problems(layout: dict, map_data: dict, draw_anyway: bool) -> bool:
+    """Print the layout's line problems, naming the arrows involved; return True when the page
+    should still be drawn."""
     try:
         problems = line_checks.layout_problems(layout)
     except line_checks.LineCheckError as err:
         raise CommandError(str(err)) from err
+    screens = map_screens(map_data)
     for problem in problems:
-        print(f"lines: {problem}")
+        print(f"lines: {problem}{arrow_names(problem, screens)}")
     if not problems:
         return True
     if draw_anyway:
@@ -226,7 +248,7 @@ def cmd_render(args: argparse.Namespace) -> int:
         print("trailhead render: fix these first; nothing was drawn", file=sys.stderr)
         return 1
     layout = run_layout(map_path, _work_dir(args) / "layout.json", args.fallback_layout)
-    if not line_problems(layout, args.draw_anyway):
+    if not line_problems(layout, map_data, args.draw_anyway):
         return 1
     stamp_today(map_path, map_data)
     try:
