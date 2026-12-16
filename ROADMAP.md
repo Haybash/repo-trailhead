@@ -13,7 +13,7 @@ Future tools and features, listed only. None of these are built in the MVP, whic
 | Doc-gap finder | Parts of the map no doc covers. | `map.json` coverage |
 | More layout types | Pipeline and hub-and-spoke, added when a real repo doesn't fit "layered". | layout step |
 | Exports | Confluence and PDF. | renderer |
-| Browser end-to-end check | Playwright smoke test of a rendered page (toolkit rule R20). | renderer |
+| Browser end-to-end check | A Playwright test suite for rendered pages (toolkit rule R20), growing `tools/screenshots.py` into repeatable tests. It stays a developer tool: generated maps never run Playwright. | renderer, `tools/screenshots.py` |
 
 ## Known issues
 

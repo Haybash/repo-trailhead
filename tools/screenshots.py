@@ -1,0 +1,225 @@
+#!/usr/bin/env python3
+"""Screenshot a rendered trailhead map page, for people building the tool.
+
+Takes eight screenshots: 1280 px and 390 px wide, light and dark, each once with a
+card open and once with a sub-map open. While it does that, it collects problems:
+console errors and warnings, page errors, requests for anything but the page
+itself, box text that overflows its box, a selected box that the open card hides or
+that sits partly off screen, and (at 1280 px) an open card that covers the level switch.
+
+Playwright is not a dependency of this repo. Install it for your user, outside the
+repo: `python3 -m pip install --user playwright` and `python3 -m playwright install
+chromium`. Without it the script prints "skipped" and exits 0.
+
+Usage: tools/screenshots.py PAGE [--out DIR] [--card NODE] [--submap NODE]
+
+Exit codes: 0 done with no problems (or skipped), 1 problems found, 2 can't run.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any, Callable
+
+VIEWPORTS = {"1280": (1280, 860), "390": (390, 844)}
+SCHEMES = ("light", "dark")
+DATA_PATTERN = re.compile(
+    r'<script type="application/json" id="trailhead-data">(.*?)</script>', re.S
+)
+SKIP_MESSAGE = (
+    "skipped: Playwright is not installed, so no screenshots were taken. Install it "
+    "outside the repo: python3 -m pip install --user playwright && "
+    "python3 -m playwright install chromium"
+)
+
+# Runs in the page: names of boxes whose content is taller or wider than the box.
+OVERFLOW_JS = """() => Array.from(document.querySelectorAll('.node'))
+  .filter(n => n.scrollHeight > n.clientHeight + 1 || n.scrollWidth > n.clientWidth + 1)
+  .map(n => n.dataset.id)"""
+
+# Runs in the page: what the open card hides. The level switch counts only on wide
+# screens (on phones the sheet may cover it); the selected box counts at every width,
+# whether the card covers it or it sits partly off screen.
+HIDDEN_JS = """([id, wide]) => {
+  const card = document.getElementById('card').getBoundingClientRect();
+  const overlaps = (r) =>
+    r.left < card.right && r.right > card.left && r.top < card.bottom && r.bottom > card.top;
+  const offScreen = (r) =>
+    r.top < 0 || r.left < 0 || r.bottom > window.innerHeight || r.right > window.innerWidth;
+  const hidden = [];
+  const control = document.getElementById('depth-switch');
+  if (wide && overlaps(control.getBoundingClientRect())) hidden.push('the open card covers the level switch');
+  const box = document.querySelector('.node[data-id="' + id + '"]').getBoundingClientRect();
+  if (overlaps(box)) hidden.push('the open card covers the selected box');
+  else if (offScreen(box)) hidden.push('the selected box is not fully on screen');
+  return hidden;
+}"""
+
+
+class ScreenshotError(Exception):
+    """The page can't be read or doesn't hold the data a map page should."""
+
+
+def page_data(page: Path) -> dict[str, Any]:
+    """Return the data a rendered map page embeds (map and layout).
+
+    Raises ScreenshotError when the file can't be read or holds no valid data block.
+    """
+    try:
+        html = page.read_text(encoding="utf-8")
+    except OSError as err:
+        raise ScreenshotError(f"can't read {page}: {err}") from err
+    match = DATA_PATTERN.search(html)
+    if not match:
+        raise ScreenshotError(f"{page} has no trailhead-data block; is it a map page?")
+    try:
+        return json.loads(match.group(1).replace("<\\/", "</"))
+    except json.JSONDecodeError as err:
+        raise ScreenshotError(f"{page} has a broken trailhead-data block: {err}") from err
+
+
+def pick_targets(data: dict[str, Any], card: str | None, submap: str | None) -> tuple[str, str | None]:
+    """Choose the top-level box to open as a card and the one whose sub-map to open.
+
+    Given ids win when they name a top-level box (with a sub-map, for `submap`).
+    Otherwise the card is the first top-level box and the sub-map is the first
+    top-level box that has one, or None when no box has one.
+    Raises ScreenshotError for an id that doesn't fit, or a map with no boxes.
+    """
+    nodes = {node["id"]: node for node in data["map"]["nodes"]}
+    if not nodes:
+        raise ScreenshotError("the map has no boxes on its top screen")
+    if card is not None and card not in nodes:
+        raise ScreenshotError(f"--card {card!r} is not a box on the top screen")
+    with_submap = [node_id for node_id, node in nodes.items() if node.get("children")]
+    if submap is not None and submap not in with_submap:
+        raise ScreenshotError(f"--submap {submap!r} is not a top-level box with a sub-map")
+    return card or next(iter(nodes)), submap or (with_submap[0] if with_submap else None)
+
+
+def load_playwright() -> Callable[[], Any] | None:
+    """Return Playwright's sync_playwright, or None when it isn't installed."""
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        return None
+    return sync_playwright
+
+
+def watch(page: Any, tag: str, url: str, problems: list[str]) -> None:
+    """Record console errors and warnings, page errors and outside requests."""
+    def on_console(message: Any) -> None:
+        if message.type in ("error", "warning"):
+            problems.append(f"{tag}: console {message.type}: {message.text}")
+
+    def on_request(request: Any) -> None:
+        if request.url != url and not request.url.startswith(("data:", url + "#")):
+            problems.append(f"{tag}: request for {request.url}")
+
+    page.on("console", on_console)
+    page.on("pageerror", lambda error: problems.append(f"{tag}: page error: {error}"))
+    page.on("request", on_request)
+
+
+def check_boxes(page: Any, tag: str, problems: list[str]) -> None:
+    """Record every box whose text doesn't fit inside it."""
+    for node_id in page.evaluate(OVERFLOW_JS):
+        problems.append(f"{tag}: text overflows box {node_id!r}")
+
+
+def shoot_card(page: Any, tag: str, card: str, wide: bool, out: Path, problems: list[str]) -> Path:
+    """Switch to Details, open `card`, check what the card hides, and screenshot."""
+    page.click('label[for="depth-details"]')
+    check_boxes(page, f"{tag} details", problems)
+    page.click(f'[data-id="{card}"] .node-hit')
+    page.wait_for_selector("#card:not([hidden])")
+    page.wait_for_timeout(400)
+    for problem in page.evaluate(HIDDEN_JS, [card, wide]):
+        problems.append(f"{tag}: {problem}")
+    path = out / f"{tag}-card.png"
+    page.screenshot(path=str(path))
+    return path
+
+
+def shoot_submap(page: Any, tag: str, submap: str, out: Path, problems: list[str]) -> Path:
+    """Open `submap`'s own map from its card and take a full-page screenshot."""
+    page.keyboard.press("Escape")
+    page.click(f'[data-id="{submap}"] .node-hit')
+    page.click("#card-open")
+    page.wait_for_selector("#crumbs [aria-current]")
+    page.wait_for_timeout(300)
+    check_boxes(page, f"{tag} sub-map", problems)
+    path = out / f"{tag}-submap.png"
+    page.screenshot(path=str(path), full_page=True)
+    return path
+
+
+def take_screenshots(sync_playwright: Callable[[], Any], page_path: Path, out: Path,
+                     card: str, submap: str | None) -> tuple[list[Path], list[str]]:
+    """Take every screenshot; return the files written and the problems seen."""
+    url = page_path.resolve().as_uri()
+    shots: list[Path] = []
+    problems: list[str] = []
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(headless=True)
+        for width, (vw, vh) in VIEWPORTS.items():
+            narrow = vw < 640
+            for scheme in SCHEMES:
+                tag = f"{width}-{scheme}"
+                context = browser.new_context(
+                    viewport={"width": vw, "height": vh}, color_scheme=scheme,
+                    device_scale_factor=2 if narrow else 1, is_mobile=narrow, has_touch=narrow,
+                )
+                page = context.new_page()
+                watch(page, tag, url, problems)
+                page.goto(url)
+                page.wait_for_load_state("networkidle")
+                check_boxes(page, f"{tag} overview", problems)
+                shots.append(shoot_card(page, tag, card, not narrow, out, problems))
+                if submap:
+                    shots.append(shoot_submap(page, tag, submap, out, problems))
+                context.close()
+        browser.close()
+    return shots, problems
+
+
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    """Read the command line."""
+    parser = argparse.ArgumentParser(description="Screenshot a rendered trailhead map page.")
+    parser.add_argument("page", type=Path, help="the map.html file to screenshot")
+    parser.add_argument("--out", type=Path, help="folder for the screenshots (default: a new temp folder)")
+    parser.add_argument("--card", help="id of the top-level box to open as a card")
+    parser.add_argument("--submap", help="id of the top-level box whose sub-map to open")
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str]) -> int:
+    """Run the command; return its exit code."""
+    args = parse_args(argv)
+    try:
+        card, submap = pick_targets(page_data(args.page), args.card, args.submap)
+    except ScreenshotError as err:
+        print(f"screenshots: {err}", file=sys.stderr)
+        return 2
+    sync_playwright = load_playwright()
+    if sync_playwright is None:
+        print(SKIP_MESSAGE, file=sys.stderr)
+        return 0
+    out = args.out or Path(tempfile.mkdtemp(prefix="trailhead-shots-"))
+    out.mkdir(parents=True, exist_ok=True)
+    print(f"card: {card}; sub-map: {submap or 'none on this map'}", file=sys.stderr)
+    shots, problems = take_screenshots(sync_playwright, args.page, out, card, submap)
+    for shot in shots:
+        print(shot)
+    for problem in problems:
+        print(f"problem: {problem}", file=sys.stderr)
+    print(f"{len(shots)} screenshots, {len(problems)} problems", file=sys.stderr)
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

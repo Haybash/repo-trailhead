@@ -35,6 +35,14 @@ Run the tests from the repo root:
 python3 -m unittest discover -s tests
 ```
 
+After a change to the page template, layout or renderer, take browser screenshots of a rendered
+map and look at them. This needs Playwright, installed for your user (not a repo dependency):
+
+```sh
+python3 -m pip install --user playwright && python3 -m playwright install chromium
+python3 tools/screenshots.py path/to/map.html --out /tmp/trailhead-shots
+```
+
 Rules for agents (and people) working here are in [AGENTS.md](AGENTS.md).
 
 ### Agent guidance
@@ -81,8 +89,12 @@ is copied here.
 **Pending**
 
 - **R20 (browser end-to-end checks):** the output is a browser page, so this applies eventually.
-  For the MVP, Python tests check the generated HTML's structure. A Playwright smoke test is on
-  the roadmap.
+  For the MVP, Python tests check the generated HTML's structure, and the developer script
+  `tools/screenshots.py` takes browser screenshots after any change to the template, layout or
+  renderer (rule in `AGENTS.md`). Playwright for it (Python package 1.66.0 and its Chromium) is
+  installed for the user, outside this repo, with Aneez's approval on 2026-12-15; it is not a
+  repo dependency, and the script prints "skipped" without it. A Playwright test suite is on the
+  roadmap.
 
 **Limits**
 

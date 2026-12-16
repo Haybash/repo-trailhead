@@ -1,0 +1,244 @@
+---
+name: trailhead-map
+description: One calm, self-contained map page per repository, the same look for every repo.
+colors:
+  slate-ink: "oklch(25% 0.035 250)"
+  slate-ink-soft: "oklch(40% 0.025 250)"
+  slate-ink-muted: "oklch(50% 0.02 250)"
+  paper: "oklch(98.6% 0.004 250)"
+  card-white: "oklch(99.6% 0.002 250)"
+  hairline: "oklch(89% 0.012 250)"
+  trail-line: "oklch(52% 0.035 250)"
+  trail-line-soft: "oklch(64% 0.025 250)"
+  link-blue: "oklch(43% 0.11 248)"
+  focus-blue: "oklch(55% 0.16 248)"
+  tone-sky: "oklch(96.8% 0.018 235)"
+  tone-lavender: "oklch(96.8% 0.018 292)"
+  tone-sand: "oklch(96.8% 0.018 78)"
+  tone-mint: "oklch(96.8% 0.018 165)"
+  tone-clay: "oklch(96.8% 0.018 28)"
+  tone-slate: "oklch(96.8% 0.008 255)"
+typography:
+  headline:
+    fontFamily: "system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"
+    fontSize: "1.75rem"
+    fontWeight: 700
+    lineHeight: 1.15
+    letterSpacing: "-0.015em"
+  title:
+    fontFamily: "system-ui, sans-serif"
+    fontSize: "0.9375rem"
+    fontWeight: 600
+    lineHeight: 1.25
+  body:
+    fontFamily: "system-ui, sans-serif"
+    fontSize: "1rem"
+    fontWeight: 400
+    lineHeight: 1.5
+  label:
+    fontFamily: "system-ui, sans-serif"
+    fontSize: "0.6875rem"
+    fontWeight: 700
+    letterSpacing: "0.09em"
+  path:
+    fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+    fontSize: "0.6875rem"
+    fontWeight: 400
+    lineHeight: 1.3
+rounded:
+  sm: "6px"
+  md: "10px"
+  lg: "14px"
+  pill: "999px"
+spacing:
+  2xs: "4px"
+  xs: "8px"
+  sm: "12px"
+  md: "16px"
+  lg: "24px"
+  xl: "32px"
+  2xl: "48px"
+components:
+  map-box:
+    backgroundColor: "{colors.card-white}"
+    textColor: "{colors.slate-ink}"
+    rounded: "{rounded.md}"
+    padding: "10px 12px"
+  group-band:
+    backgroundColor: "{colors.tone-sky}"
+    rounded: "{rounded.lg}"
+  depth-switch-selected:
+    backgroundColor: "{colors.slate-ink}"
+    textColor: "{colors.paper}"
+    rounded: "{rounded.pill}"
+    padding: "6px 14px"
+  open-map-button:
+    backgroundColor: "{colors.slate-ink}"
+    textColor: "{colors.paper}"
+    rounded: "{rounded.md}"
+    padding: "10px 14px"
+  side-card:
+    backgroundColor: "{colors.card-white}"
+    rounded: "{rounded.lg}"
+    padding: "24px"
+---
+
+# Design System: trailhead-map
+
+The template lives in `skills/trailhead-map/template/` (`map.html`, `map.css`, `map.js`). The
+tokens above are the light-mode values in `map.css`; dark mode redefines the same roles there.
+Product context is in [PRODUCT.md](PRODUCT.md).
+
+## 1. Overview
+
+**Creative North Star: "The Trailhead Board"**
+
+The sign at the start of a hiking trail: one board that shows every route, coloured by area,
+with a few clear arrows and the names you'll meet on the way. You read it in seconds and then
+walk. The page works the same way. A newcomer sees the repo's parts and how they connect, then
+clicks into the part they care about and follows a link into the real files.
+
+Calm comes from restraint: a pale paper ground, slate ink, six soft group tones and one link
+blue. Boxes are quiet white cards with a small tinted icon tile; group bands are tinted fields
+with a small uppercase label. Arrows are thin slate lines with short verb labels. Nothing glows,
+pulses or moves except the side card sliding in.
+
+The system rejects walls of text, dense enterprise diagrams, neon "AI" styling, dashboard chrome
+and toy styling (PRODUCT.md, anti-references).
+
+**Key Characteristics:**
+- One screen, at most 9 boxes, grouped in soft tinted bands.
+- Three depth levels by one switch; every box opens a side card.
+- System fonts, monospace only for paths.
+- Light and dark from the system setting; offline, no external requests.
+- Positions are computed per repo by ELK; the look never changes.
+
+## 2. Colors
+
+A restrained slate palette with six low-chroma group tones, all in OKLCH.
+
+### Primary
+- **Slate Ink** (`oklch(25% 0.035 250)`): headings, box labels, the selected depth option and
+  the "Open its map" button. The same ink the owner's reference map uses for its titles.
+
+### Secondary
+- **Link Blue** (`oklch(43% 0.11 248)`): every link to a file or doc, always underlined.
+  **Focus Blue** (`oklch(55% 0.16 248)`) draws focus rings only.
+
+### Tertiary
+- **The six group tones** (Sky 235, Lavender 292, Sand 78, Mint 165, Clay 28, Slate 255): each
+  group's band, box border, icon tile and label ink take one hue at fixed lightness and chroma:
+  band `96.8% / 0.018`, band border `89% / 0.035`, box border `85% / 0.04`, icon tile
+  `94% / 0.03`, label ink `41% / 0.085`. Slate runs at half chroma as the "other" tone.
+
+### Neutral
+- **Paper** (`oklch(98.6% 0.004 250)`): the page ground and edge-label chips.
+- **Card White** (`oklch(99.6% 0.002 250)`): boxes and the side card.
+- **Ink Soft / Ink Muted** (`40%` / `50%`): purposes and quotes / folders, captions, the key.
+- **Hairline** (`oklch(89% 0.012 250)`): dividers and the depth switch outline.
+- **Trail Line / Trail Line Soft** (`52%` / `64%`): solid "flow" arrows / "uses" and dashed
+  "optional" arrows.
+
+Dark mode keeps every hue and swaps lightness: paper `17.5%`, cards `22%`, bands `21.5%`, label
+ink `84%`. Shadows are dropped; depth comes from surface lightness.
+
+### Named Rules
+**The Tone-By-Group Rule.** A box takes its colour only from its group. No box, arrow or label
+gets a colour of its own.
+
+**The One Blue Rule.** Blue means "you can open this". Never use it for decoration.
+
+## 3. Typography
+
+**Body Font:** the system UI stack (`system-ui, -apple-system, Segoe UI, Roboto, …`)
+**Label/Mono Font:** `ui-monospace, SFMono-Regular, Menlo, Consolas`, for paths only
+
+**Character:** native and quiet; it loads instantly and looks at home on every platform. Mono
+marks anything that is a real path, so readers learn that monospace means "this exists in the
+repo".
+
+### Hierarchy
+- **Headline** (700, 1.75rem, 1.15): the repo name. 1.5rem on phones.
+- **Title** (600, 0.9375rem, 1.25): box labels, at most two lines. Card titles use 1.25rem.
+- **Body** (400, 1rem, 1.5): the card's purpose line and the page subtitle (0.9375rem).
+- **Small** (400, 0.8125rem, 1.4): purposes and quotes inside boxes, two lines each, clamped.
+- **Label** (700, 0.6875rem, 0.09em, uppercase): group names, "Repo map", "Sources".
+- **Path** (mono, 0.6875rem): the folder under a box label and every source link.
+
+### Named Rules
+**The Mono-Means-Real Rule.** Monospace appears only on text that names a real file or folder.
+
+## 4. Elevation
+
+Mostly flat. Boxes carry a barely visible two-layer shadow
+(`0 1px 2px oklch(25% 0.03 250 / 0.06), 0 2px 8px oklch(25% 0.03 250 / 0.05)`) so they read as
+cards on the tinted bands. Only the side card is lifted
+(`0 4px 12px … / 0.08, 0 16px 40px … / 0.10`). Dark mode uses no shadows: a hairline ring and
+lighter surfaces instead.
+
+### Named Rules
+**The One Lift Rule.** Only the side card floats. If a second thing looks lifted, it is wrong.
+
+## 5. Components
+
+### Map box
+- **Shape:** gently rounded (10px), 1px border in the group tone, white fill.
+- **Content:** a 32px tinted icon tile with an 18px Lucide line icon (1.75 stroke), the label,
+  and the folder in mono underneath. Details adds a two-line purpose and a two-line italic
+  quote; Sources adds up to three path links and "+N more".
+- **Sizes:** one width per level: compact (Overview), details, sources. Boxes side by side in
+  a row share a height, set by the tallest of them; a box alone in its row takes its own
+  height. Short boxes keep a little air, never a big gap; text never spills out of a box.
+- **States:** hover darkens the border; the open box gets a 2px ring in its group's label ink;
+  keyboard focus draws the focus-blue ring around the whole box. A box with a sub-map shows a
+  small "layers" badge in its top-right corner.
+
+### Group band
+- A tinted field (14px radius) with a 1px border one step darker and an uppercase label at top
+  left. Bands never nest.
+
+### Arrows
+- Thin (1.5px) right-angled routes with 8px rounded bends and a small filled head. Flow arrows
+  use Trail Line; "uses" arrows Trail Line Soft; optional arrows are dashed (5 4). Labels are
+  0.75rem text on a paper chip, sitting on the line.
+
+### Depth switch
+- A pill segmented control (Overview / Details / Sources) built from real radio inputs, so arrow
+  keys work. The selected option is Slate Ink with paper text. Full width and 44px tall on
+  phones.
+
+### Side card
+- **Wide screens:** a column 320 to 380px wide beside the map, below the header, so the depth
+  switch stays in view. The map moves aside into the remaining width: it shrinks to fit (never
+  below 80%) and scrolls so the open box and the boxes it connects to are visible. The card
+  stays in view while the page scrolls, with a 14px radius and the One Lift shadow. It slides
+  in from 16px right over 220ms (`cubic-bezier(0.25, 1, 0.5, 1)`), no motion under reduced
+  motion.
+- **Phones:** a bottom sheet, max 78% of the screen tall, sliding up 24px. The page scrolls so
+  the open box sits just above the sheet.
+- **Content:** icon tile, title and folder; the purpose line; the quote in a tinted box of the
+  group's tone with "From <doc link>"; an "Open its map" button for boxes with sub-maps; the
+  full list of source links. Non-modal: Escape or × closes it and focus returns to the box.
+
+### Breadcrumb and footer
+- The breadcrumb appears only inside a sub-map ("repo › Part"). The footer holds the reading key
+  (solid arrow, dashed arrow, underlined link) and the snapshot line (commit and date).
+
+## 6. Do's and Don'ts
+
+### Do:
+- **Do** keep every screen to at most 9 boxes, and let sub-maps carry the rest.
+- **Do** take every colour from the tokens; a box's colour comes from its group's tone (1 to 6).
+- **Do** underline every link and keep link blue for links only.
+- **Do** keep text on the map short: labels of at most 8 words, arrow labels of at most 4.
+- **Do** keep the page under 100 KB before map data, with system fonts and inline SVG icons.
+
+### Don't:
+- **Don't** add walls of text: a paragraph belongs in the side card or the repo's own docs.
+- **Don't** drift toward dense enterprise diagrams: UML, architecture posters with forty boxes and
+  crossing lines, tiny type, legends longer than the diagram.
+- **Don't** use neon "AI" styling: dark gradients, glow, purple-to-blue, glassmorphism, sparkles.
+- **Don't** add dashboard chrome: KPI tiles, hero metrics, sidebars full of navigation.
+- **Don't** use toy styling: hand-drawn wobble, comic fonts, heavy drop shadows.
+- **Don't** use a coloured side stripe (`border-left` over 1px) on boxes, quotes or cards.
+- **Don't** animate anything except the side card arriving.

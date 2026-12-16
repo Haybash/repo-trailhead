@@ -125,6 +125,8 @@ repo-trailhead/
 │   ├── reference/             ai-workflow-map.pdf, the visual direction for M3 (git-ignored, local only)
 │   ├── PRODUCT.md             impeccable context: audience, tone, anti-references
 │   └── DESIGN.md              impeccable context: colours, type, components (written in M3)
+├── tools/
+│   └── screenshots.py         developer script: browser screenshots of a map page (Playwright, installed outside the repo)
 └── tests/
     ├── fixtures/              2–3 tiny sample repos: code-only, docs-only, mixed
     └── test_*.py              stdlib unittest
@@ -154,7 +156,7 @@ Rule dispositions for the bootstrap:
 | R03, R04, R08, R09, R13, R14 | One-line reminders, core | `AGENTS.md` |
 | R05, R06, R07, R19 | Adapt as a compact Python section | `AGENTS.md` |
 | R15, R16 | Adapt as a short note on docs and agent files | `AGENTS.md` |
-| R20 (browser end-to-end) | Needs decision, deferred | The output is a browser page, so this applies eventually. For the MVP, Python tests check the generated HTML's structure. |
+| R20 (browser end-to-end) | Needs decision, deferred | The output is a browser page, so this applies eventually. For the MVP, Python tests check the generated HTML's structure, and M3 and M4 add browser screenshots with the developer script `tools/screenshots.py`. A Playwright test suite stays on the roadmap. |
 
 Repo-specific rule to add to the core: generated maps show structure, never values (D10), and the scanner reads only git-tracked files.
 
@@ -250,7 +252,7 @@ Requirements for the template:
 - Motion is limited to the card sliding in, and turned off under `prefers-reduced-motion`.
 - Page weight under 100 KB before map data.
 
-**Done when:** the mock opens offline in a browser, passes impeccable's `audit` with no high-severity issues, and the owner approves the look.
+**Done when:** the mock opens offline in a browser, passes impeccable's `audit` with no high-severity issues, and the owner approves the look. Before asking for approval, take browser screenshots of the mock with `tools/screenshots.py` (Python Playwright with its Chromium, installed for the user, outside this repo): 1280 px and 390 px wide, light and dark mode, each with a card open and with a sub-map open. The same run records console errors, page errors, any network request, box text that doesn't fit its box, and an open card that covers the level switch or the selected box. Save the screenshots to a scratch folder, never to the repo, and give the owner their paths to review with the mock.
 
 ### M4: Layout and renderer
 
@@ -259,11 +261,16 @@ Requirements for the template:
 - wide: direction `DOWN`, so the flow runs top to bottom like the reference image and fits a screen about 1200 px wide
 - narrow: about 360 px wide. Direction `DOWN` won't do here, because boxes in the same layer sit side by side. The first thing to try is direction `RIGHT`, which stacks each layer's boxes in a column. Then turn on graph wrapping (`org.eclipse.elk.layered.wrapping.strategy`, which is `OFF` by default, set to `MULTI_EDGE`) and use a tall aspect ratio, so the left-to-right chain folds downward. Confirm this on the fixtures. If it looks poor, fall back to stacking the groups top to bottom, one column per group.
 
-Groups become ELK compound nodes, so each group's boxes sit together inside a band. The script writes box positions, sizes, group bands and edge routes to `layout.json`.
+Groups become ELK compound nodes, so each group's boxes sit together inside a band. Box heights follow rows: boxes side by side in one row share a height, set by the tallest of them once its text is estimated, and a box alone in its row (as on phones, where boxes stack) takes its own height. Short boxes then never leave big gaps. The M3 mock used a simpler rule (the tallest box on the screen), which left gaps on phones. The script writes box positions, sizes, group bands and edge routes to `layout.json`.
 
 **`render.py`** puts `map.json`, `layout.json` and the needed Lucide SVGs into the template and writes one `map.html`. It also writes `map.svg`, the wide level-1 view as a static image for READMEs. Links point to GitHub blob URLs at the recorded commit when the repo is on GitHub, and to relative paths otherwise. Add `trailhead render <repo>`, which runs `layout.mjs` and then `render.py`.
 
-**Done when:** rendering each fixture gives a page that opens offline. All three levels, the breadcrumb and the hash links work. The page has no `elk` code in it, and the size limit from M3 holds. Tests check the HTML structure: every node rendered, every link target present.
+**Done when:** rendering each fixture gives a page that opens offline. All three levels, the breadcrumb and the hash links work. The page has no `elk` code in it, and the size limit from M3 holds. Tests check the HTML structure: every node rendered, every link target present. Browser screenshots, taken with `tools/screenshots.py` as in M3 (scratch folder, not committed, no problems reported), cover:
+
+- a rendered fixture page at 1280 px and 390 px, light and dark, each with a card open and with a sub-map open;
+- every fixture's rendered map at both widths.
+
+Judge the narrow layout from the 390 px screenshots, not from the layout numbers alone: no clipped edge labels, no boxes or arrows running off the screen, and an order that reads top to bottom. If it looks poor, apply the fallback above (groups stacked top to bottom). The screenshots are a developer check, never part of the skill or of a generated page. A full Playwright test suite (toolkit rule R20) stays on the [roadmap](#roadmap).
 
 ### M5: Install for Claude Code and Copilot
 
@@ -296,7 +303,7 @@ Listed only. None of these are built in the MVP.
 | Doc-gap finder | Parts of the map no doc covers. | `map.json` coverage |
 | More layout types | Pipeline and hub-and-spoke, added when a real repo doesn't fit "layered". | layout step |
 | Exports | Confluence and PDF. | renderer |
-| Browser end-to-end check | Playwright smoke test of a rendered page (toolkit rule R20). | renderer |
+| Browser end-to-end check | A Playwright test suite for rendered pages (toolkit rule R20), growing `tools/screenshots.py` into repeatable tests. It stays a developer tool: generated maps never run Playwright. | renderer, `tools/screenshots.py` |
 
 ## Risks
 

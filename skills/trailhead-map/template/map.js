@@ -1,0 +1,433 @@
+/* trailhead-map page: draws the current screen from precomputed positions and handles the
+   depth switch, side card, breadcrumb and URL hash (#[screen/]level[/box]). No libraries.
+   All repo text is set with textContent, never parsed as HTML. */
+(function () {
+  "use strict";
+
+  var DATA = JSON.parse(document.getElementById("trailhead-data").textContent);
+  var LEVELS = ["overview", "details", "sources"];
+  var ROOT = "_root";
+  var NARROW = window.matchMedia("(max-width: 640px)");
+  var SVG_NS = "http://www.w3.org/2000/svg";
+  var MAX_BOX_SOURCES = 3;
+  var MIN_FIT = 0.8;
+  var SHEET_GAP = 16;
+
+  var nodes = {};
+  var screenOf = {};
+  var state = { screen: ROOT, level: "overview", card: null };
+
+  var el = {
+    stage: document.getElementById("stage"),
+    scroller: document.querySelector(".map-scroll"),
+    canvas: document.getElementById("map-canvas"),
+    crumbs: document.getElementById("crumbs"),
+    title: document.getElementById("screen-title"),
+    depth: document.getElementById("depth-switch"),
+    card: document.getElementById("card"),
+    cardIcon: document.getElementById("card-icon"),
+    cardTitle: document.getElementById("card-title"),
+    cardFolder: document.getElementById("card-folder"),
+    cardPurpose: document.getElementById("card-purpose"),
+    cardQuote: document.getElementById("card-quote"),
+    cardQuoteText: document.getElementById("card-quote-text"),
+    cardQuoteLink: document.getElementById("card-quote-link"),
+    cardOpen: document.getElementById("card-open"),
+    cardSources: document.getElementById("card-sources"),
+    cardClose: document.getElementById("card-close")
+  };
+
+  function indexScreen(screen, screenId) {
+    screen.nodes.forEach(function (node) {
+      nodes[node.id] = node;
+      screenOf[node.id] = screenId;
+      if (node.children && node.children.nodes && node.children.nodes.length) {
+        indexScreen(node.children, node.id);
+      }
+    });
+  }
+  indexScreen(DATA.map, ROOT);
+
+  function screenData(id) {
+    return id === ROOT ? DATA.map : nodes[id].children;
+  }
+
+  function hasSubmap(node) {
+    return Boolean(node.children && node.children.nodes && node.children.nodes.length);
+  }
+
+  function groupTone(screen, groupId) {
+    for (var i = 0; i < screen.groups.length; i++) {
+      if (screen.groups[i].id === groupId) return screen.groups[i].tone;
+    }
+    return 6;
+  }
+
+  function make(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text) node.textContent = text;
+    return node;
+  }
+
+  function icon(name) {
+    var svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("class", "icon");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    var use = document.createElementNS(SVG_NS, "use");
+    use.setAttribute("href", "#i-" + name);
+    svg.appendChild(use);
+    return svg;
+  }
+
+  function sourceLink(path) {
+    var a = make("a", null, path);
+    a.href = (DATA.links && DATA.links[path]) || path;
+    return a;
+  }
+
+  /* --- URL hash --------------------------------------------------------- */
+
+  function parseHash() {
+    var parts = decodeURIComponent(location.hash.replace(/^#/, "")).split("/").filter(Boolean);
+    var next = { screen: ROOT, level: "overview", card: null };
+    if (parts.length && LEVELS.indexOf(parts[0]) === -1 && nodes[parts[0]] && hasSubmap(nodes[parts[0]])) {
+      next.screen = parts.shift();
+    }
+    if (parts.length && LEVELS.indexOf(parts[0]) !== -1) next.level = parts.shift();
+    if (parts.length && nodes[parts[0]] && screenOf[parts[0]] === next.screen) next.card = parts[0];
+    return next;
+  }
+
+  function hashFor(s) {
+    var parts = [];
+    if (s.screen !== ROOT) parts.push(s.screen);
+    parts.push(s.level);
+    if (s.card) parts.push(s.card);
+    return "#" + parts.join("/");
+  }
+
+  function go(next, push) {
+    var hash = hashFor(next);
+    if (push) {
+      location.hash = hash;
+    } else {
+      history.replaceState(null, "", hash);
+      apply(next);
+    }
+  }
+
+  /* --- Drawing ------------------------------------------------------------- */
+
+  function currentLayout() {
+    var screens = DATA.layout.screens[state.screen];
+    var width = NARROW.matches ? "narrow" : "wide";
+    var size = state.level === "overview" ? "compact" : state.level;
+    return screens[width][size];
+  }
+
+  function drawMap() {
+    var screen = screenData(state.screen);
+    var layout = currentLayout();
+    var canvas = el.canvas;
+    canvas.textContent = "";
+    canvas.style.width = layout.width + "px";
+    canvas.style.height = layout.height + "px";
+    canvas.dataset.level = state.level;
+
+    screen.groups.forEach(function (group) {
+      var box = layout.groups[group.id];
+      if (!box) return;
+      var band = make("div", "group tone-" + group.tone);
+      place(band, box);
+      band.appendChild(make("span", "group-label", group.label));
+      canvas.appendChild(band);
+    });
+
+    canvas.appendChild(drawEdges(screen, layout));
+
+    var ordered = screen.nodes.slice().sort(function (a, b) {
+      var pa = layout.nodes[a.id], pb = layout.nodes[b.id];
+      return (pa.y - pb.y) || (pa.x - pb.x);
+    });
+    ordered.forEach(function (node) {
+      canvas.appendChild(drawNode(node, layout.nodes[node.id], groupTone(screen, node.group)));
+    });
+  }
+
+  function place(element, box) {
+    element.style.left = box.x + "px";
+    element.style.top = box.y + "px";
+    element.style.width = box.width + "px";
+    element.style.height = box.height + "px";
+  }
+
+  function drawEdges(screen, layout) {
+    var svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("class", "edges");
+    svg.setAttribute("width", layout.width);
+    svg.setAttribute("height", layout.height);
+    svg.setAttribute("aria-hidden", "true");
+    svg.appendChild(arrowDefs());
+    var labels = document.createDocumentFragment();
+
+    layout.edges.forEach(function (route) {
+      var edge = screen.edges[route.index];
+      if (!edge || route.points.length < 2) return;
+      var path = document.createElementNS(SVG_NS, "path");
+      path.setAttribute("class", "edge edge-" + edge.kind);
+      path.setAttribute("d", roundedPath(route.points, 8));
+      path.setAttribute("marker-end", edge.kind === "flow" ? "url(#arrow)" : "url(#arrow-soft)");
+      svg.appendChild(path);
+      if (route.label && edge.label) {
+        var label = make("div", "edge-label");
+        place(label, route.label);
+        label.appendChild(make("span", null, edge.label));
+        labels.appendChild(label);
+      }
+    });
+    var wrap = document.createDocumentFragment();
+    wrap.appendChild(svg);
+    wrap.appendChild(labels);
+    return wrap;
+  }
+
+  function arrowDefs() {
+    var defs = document.createElementNS(SVG_NS, "defs");
+    [["arrow", "arrow-head"], ["arrow-soft", "arrow-head-soft"]].forEach(function (pair) {
+      var marker = document.createElementNS(SVG_NS, "marker");
+      marker.setAttribute("id", pair[0]);
+      marker.setAttribute("viewBox", "0 0 10 10");
+      marker.setAttribute("refX", "9");
+      marker.setAttribute("refY", "5");
+      marker.setAttribute("markerWidth", "7");
+      marker.setAttribute("markerHeight", "7");
+      marker.setAttribute("markerUnits", "userSpaceOnUse");
+      marker.setAttribute("orient", "auto");
+      var head = document.createElementNS(SVG_NS, "path");
+      head.setAttribute("d", "M0 0 L10 5 L0 10 z");
+      head.setAttribute("class", pair[1]);
+      marker.appendChild(head);
+      defs.appendChild(marker);
+    });
+    return defs;
+  }
+
+  function roundedPath(points, radius) {
+    var d = "M" + points[0][0] + " " + points[0][1];
+    for (var i = 1; i < points.length - 1; i++) {
+      var prev = points[i - 1], cur = points[i], next = points[i + 1];
+      var inLen = Math.hypot(cur[0] - prev[0], cur[1] - prev[1]);
+      var outLen = Math.hypot(next[0] - cur[0], next[1] - cur[1]);
+      var r = Math.min(radius, inLen / 2, outLen / 2);
+      var ax = cur[0] - (cur[0] - prev[0]) / inLen * r;
+      var ay = cur[1] - (cur[1] - prev[1]) / inLen * r;
+      var bx = cur[0] + (next[0] - cur[0]) / outLen * r;
+      var by = cur[1] + (next[1] - cur[1]) / outLen * r;
+      d += " L" + ax + " " + ay + " Q" + cur[0] + " " + cur[1] + " " + bx + " " + by;
+    }
+    var last = points[points.length - 1];
+    return d + " L" + last[0] + " " + last[1];
+  }
+
+  function drawNode(node, box, tone) {
+    var card = make("div", "node tone-" + tone);
+    card.dataset.id = node.id;
+    if (state.card === node.id) card.classList.add("is-open");
+    place(card, box);
+
+    var hit = make("button", "node-hit");
+    hit.type = "button";
+    hit.setAttribute("aria-controls", "card");
+    hit.setAttribute("aria-expanded", String(state.card === node.id));
+    var badge = make("span", "node-icon");
+    badge.appendChild(icon(node.icon));
+    hit.appendChild(badge);
+    var text = make("span", "node-text");
+    text.appendChild(make("span", "node-label", node.label));
+    if (node.folder) text.appendChild(make("span", "node-folder", node.folder));
+    hit.appendChild(text);
+    if (hasSubmap(node)) {
+      var sub = make("span", "node-sub");
+      sub.title = "Has its own map";
+      sub.appendChild(icon("layers"));
+      hit.appendChild(make("span", "visually-hidden", ", has its own map"));
+      card.appendChild(sub);
+    }
+    hit.addEventListener("click", function () { openCard(node.id); });
+    card.appendChild(hit);
+
+    card.appendChild(make("p", "node-purpose", node.purpose));
+    if (node.quote) card.appendChild(make("p", "node-quote", node.quote.text));
+
+    var list = make("ul", "node-sources");
+    node.sources.slice(0, MAX_BOX_SOURCES).forEach(function (path) {
+      var li = make("li");
+      li.appendChild(sourceLink(path));
+      list.appendChild(li);
+    });
+    if (node.sources.length > MAX_BOX_SOURCES) {
+      list.appendChild(make("li", "more", "+" + (node.sources.length - MAX_BOX_SOURCES) + " more"));
+    }
+    card.appendChild(list);
+    return card;
+  }
+
+  function drawCrumbs() {
+    var trail = [];
+    for (var id = state.screen; id !== ROOT; id = screenOf[id]) trail.unshift(id);
+    trail.unshift(ROOT);
+    el.crumbs.textContent = "";
+    el.crumbs.parentElement.hidden = trail.length === 1;
+    trail.forEach(function (id, index) {
+      var li = make("li");
+      var name = id === ROOT ? DATA.map.repo.name : nodes[id].label;
+      if (index === trail.length - 1) {
+        var here = make("span", null, name);
+        here.setAttribute("aria-current", "location");
+        li.appendChild(here);
+      } else {
+        var a = make("a", null, name);
+        a.href = hashFor({ screen: id, level: state.level, card: null });
+        li.appendChild(a);
+      }
+      el.crumbs.appendChild(li);
+    });
+    el.title.textContent = state.screen === ROOT
+      ? "Map of " + DATA.map.repo.name
+      : "Map of " + nodes[state.screen].label;
+  }
+
+  /* --- Side card ----------------------------------------------------------- */
+
+  function fillCard(node) {
+    var screen = screenData(screenOf[node.id]);
+    el.card.className = "card tone-" + groupTone(screen, node.group);
+    el.cardIcon.textContent = "";
+    el.cardIcon.appendChild(icon(node.icon));
+    el.cardTitle.textContent = node.label;
+    el.cardFolder.textContent = node.folder || "";
+    el.cardFolder.hidden = !node.folder;
+    el.cardPurpose.textContent = node.purpose;
+
+    el.cardQuote.hidden = !node.quote;
+    if (node.quote) {
+      el.cardQuoteText.textContent = node.quote.text;
+      el.cardQuoteLink.textContent = node.quote.source.split("#")[0];
+      el.cardQuoteLink.href = (DATA.links && DATA.links[node.quote.source]) || node.quote.source;
+    }
+
+    el.cardOpen.hidden = !hasSubmap(node);
+    if (hasSubmap(node)) {
+      el.cardOpen.href = hashFor({ screen: node.id, level: state.level, card: null });
+    }
+
+    el.cardSources.textContent = "";
+    node.sources.forEach(function (path) {
+      var li = make("li");
+      li.appendChild(sourceLink(path));
+      el.cardSources.appendChild(li);
+    });
+  }
+
+  function openCard(id) {
+    go({ screen: state.screen, level: state.level, card: id }, false);
+    el.cardTitle.focus({ preventScroll: true });
+  }
+
+  function closeCard() {
+    if (!state.card) return;
+    var id = state.card;
+    go({ screen: state.screen, level: state.level, card: null }, false);
+    var target = el.canvas.querySelector('[data-id="' + id + '"] .node-hit');
+    if (target) target.focus();
+  }
+
+  /* On wide screens an open card takes a column beside the map. Shrink the map a
+     little (never below MIN_FIT) so more of it fits, then scroll so the selected box
+     and the boxes it connects to are in view, or at least the selected box. */
+  function fitMap() {
+    el.canvas.style.zoom = "";
+    if (NARROW.matches || !state.card) return;
+    var scale = el.scroller.clientWidth / currentLayout().width;
+    if (scale < 1) el.canvas.style.zoom = String(Math.max(MIN_FIT, scale));
+  }
+
+  /* On phones the card is a bottom sheet: scroll the page so the selected box sits just
+     above it, or with its top in view when the box is taller than the space left. The
+     sheet's offsetHeight ignores its slide-in transform, so it is right mid-animation. */
+  function revealBoxAboveSheet(id) {
+    var box = el.canvas.querySelector('[data-id="' + id + '"]').getBoundingClientRect();
+    var sheetTop = window.innerHeight - el.card.offsetHeight;
+    var shift = box.bottom - (sheetTop - SHEET_GAP);
+    if (box.top - shift < SHEET_GAP) shift = box.top - SHEET_GAP;
+    window.scrollBy(0, shift);
+  }
+
+  function revealBox(id) {
+    if (NARROW.matches) {
+      revealBoxAboveSheet(id);
+      return;
+    }
+    var screen = screenData(state.screen);
+    var ids = [id];
+    screen.edges.forEach(function (edge) {
+      if (edge.from === id) ids.push(edge.to);
+      if (edge.to === id) ids.push(edge.from);
+    });
+    var viewRect = el.scroller.getBoundingClientRect();
+    var offset = el.scroller.scrollLeft - viewRect.left;
+    var spans = ids.map(function (each) {
+      var rect = el.canvas.querySelector('[data-id="' + each + '"]').getBoundingClientRect();
+      return [rect.left + offset, rect.right + offset];
+    });
+    var left = Math.min.apply(null, spans.map(function (s) { return s[0]; }));
+    var right = Math.max.apply(null, spans.map(function (s) { return s[1]; }));
+    if (right - left > el.scroller.clientWidth) {
+      left = spans[0][0];
+      right = spans[0][1];
+    }
+    el.scroller.scrollLeft = Math.max(0, (left + right) / 2 - el.scroller.clientWidth / 2);
+  }
+
+  /* --- State ------------------------------------------------------------- */
+
+  function apply(next) {
+    var screenChanged = next.screen !== state.screen;
+    state = next;
+    el.depth.querySelector('input[value="' + state.level + '"]').checked = true;
+    drawCrumbs();
+    drawMap();
+    el.stage.classList.toggle("has-card", Boolean(state.card));
+    fitMap();
+    if (state.card) {
+      fillCard(nodes[state.card]);
+      el.card.hidden = false;
+      revealBox(state.card);
+    } else {
+      el.card.hidden = true;
+    }
+    if (screenChanged) el.canvas.focus({ preventScroll: true });
+  }
+
+  el.depth.addEventListener("change", function (event) {
+    go({ screen: state.screen, level: event.target.value, card: state.card }, false);
+  });
+  el.cardClose.addEventListener("click", closeCard);
+  el.cardOpen.addEventListener("click", function (event) {
+    event.preventDefault();
+    go({ screen: state.card, level: state.level, card: null }, true);
+  });
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape" && state.card) {
+      event.preventDefault();
+      closeCard();
+    }
+  });
+  window.addEventListener("hashchange", function () { apply(parseHash()); });
+  NARROW.addEventListener("change", function () { drawMap(); fitMap(); });
+  window.addEventListener("resize", fitMap);
+
+  apply(parseHash());
+})();

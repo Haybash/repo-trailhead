@@ -14,6 +14,8 @@ and don't reopen a decision without new information.
 - `tests/`: stdlib `unittest`, with sample repos in `tests/fixtures/`. Run all tests with
   `python3 -m unittest discover -s tests` from the repo root.
 - Node is used only to run ELK (`layout.mjs`). `npm ci` installs the pinned packages.
+- `tools/screenshots.py`: developer script that screenshots a rendered map page. It needs
+  Playwright, installed for your user outside the repo; without it, it prints "skipped".
 
 ## Working rules
 
@@ -81,3 +83,8 @@ Adapted from AI Guidance Toolkit 2.8.0 (core layer). Ledger: README, "Agent guid
   so ignored secrets and data are never read.
 - **No ELK in the page.** ELK runs at generation time only; generated pages hold computed
   positions, never ELK code (D5).
+- **Screenshots after look changes.** Any change to the template, layout or renderer ends with
+  `python3 tools/screenshots.py <map.html> --out <scratch folder>`: 1280 and 390 px, light and
+  dark, a card open and a sub-map open. Review every screenshot, fix the problems it reports,
+  and keep the files out of the repo. If it prints "skipped", say so in the handoff. This is a
+  developer check only: Playwright stays out of `package.json` and the skill.
