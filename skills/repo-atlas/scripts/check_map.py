@@ -14,6 +14,10 @@ from pathlib import Path
 from typing import Callable
 
 SCHEMA_VERSION = 3
+# Older versions an upgrade brings up to SCHEMA_VERSION by setting the number alone: each
+# later version only added optional fields (2: `outside`, 3: `spans`).
+UPGRADABLE = (1, 2)
+VERSION_FIELD = re.compile(r'("schema_version"\s*:\s*)(\d+)')
 MAX_NODES_PER_SCREEN = 9  # boxes for parts of the repo; outside boxes are counted apart
 MAX_OUTSIDE_PER_SCREEN = 3
 MAX_LABEL_WORDS = 8
@@ -85,7 +89,9 @@ class _Checker:
 
     def check_top(self, data: dict) -> None:
         if data.get("schema_version") != SCHEMA_VERSION:
-            self.add("schema_version", f"must be {SCHEMA_VERSION}, found {data.get('schema_version')!r}")
+            found = data.get("schema_version")
+            hint = "; run `trailhead upgrade <repo>`" if found in UPGRADABLE else ""
+            self.add("schema_version", f"must be {SCHEMA_VERSION}, found {found!r}{hint}")
         if data.get("layout_type") != "layered":
             self.add("layout_type", f"must be \"layered\", found {data.get('layout_type')!r}")
         self.check_repo(data.get("repo"))
@@ -438,3 +444,24 @@ def read_allow_list(path: Path) -> set[str]:
     with path.open(encoding="utf-8") as handle:
         lines = [line.strip() for line in handle]
     return {line for line in lines if line and not line.startswith("#")}
+
+
+class UpgradeError(Exception):
+    """map.json can't be upgraded; the message says why."""
+
+
+def upgrade_map_file(path: Path) -> int:
+    """Bring the map.json at `path` up to SCHEMA_VERSION in place, keeping the file's layout;
+    return the version it had."""
+    text = path.read_text(encoding="utf-8")
+    found = VERSION_FIELD.findall(text)
+    if len(found) != 1:
+        raise UpgradeError(f"{path}: expected one schema_version field, found {len(found)}")
+    old = int(found[0][1])
+    if old == SCHEMA_VERSION:
+        return old
+    if old not in UPGRADABLE:
+        raise UpgradeError(f"{path}: version {old} can't be upgraded; this tool knows versions "
+                           f"{', '.join(map(str, UPGRADABLE))} and {SCHEMA_VERSION}")
+    path.write_text(VERSION_FIELD.sub(lambda m: f"{m.group(1)}{SCHEMA_VERSION}", text), encoding="utf-8")
+    return old

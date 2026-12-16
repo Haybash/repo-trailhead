@@ -303,7 +303,7 @@ class CheckMapTests(unittest.TestCase):
 
     def test_older_format_version_is_refused(self) -> None:
         problems = self.problems(lambda m: m.update(schema_version=2))
-        self.assertOnly(problems, "schema_version: must be 3, found 2")
+        self.assertOnly(problems, "schema_version: must be 3, found 2; run `trailhead upgrade <repo>`")
 
     def test_spans_is_all_or_absent(self) -> None:
         self.assertEqual(self.problems(lambda m: m["groups"][2].update(spans="all")), [])
@@ -353,7 +353,7 @@ class CheckCommandTests(unittest.TestCase):
     def run_trailhead(self, *args: str) -> subprocess.CompletedProcess:
         return subprocess.run(
             [sys.executable, str(ROOT / "trailhead"), *args, str(self.repo),
-             "--work", str(self.work)] + (["--out", str(self.out)] if args[0] == "check" else []),
+             "--work", str(self.work)] + (["--out", str(self.out)] if args[0] in ("check", "upgrade") else []),
             capture_output=True, text=True,
         )
 
@@ -399,6 +399,33 @@ class CheckCommandTests(unittest.TestCase):
         result = self.run_trailhead("check")
         self.assertEqual(result.returncode, 2)
         self.assertIn("is not valid JSON", result.stderr)
+
+    def test_a_trailing_comma_is_named(self) -> None:
+        self.assertEqual(self.run_trailhead("scan").returncode, 0)
+        (self.out / "map.json").write_text('{\n "a": 1,\n "b": [1, 2,]\n}\n', encoding="utf-8")
+        result = self.run_trailhead("check")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("remove the trailing comma on line 3, before ']'", result.stderr)
+
+    def test_upgrade_sets_the_version_and_keeps_the_rest(self) -> None:
+        old = json.dumps({**GOOD_MAP, "schema_version": 2}, indent=2)
+        (self.out / "map.json").write_text(old, encoding="utf-8")
+        result = self.run_trailhead("upgrade")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("upgraded from version 2 to 3", result.stderr)
+        new = (self.out / "map.json").read_text(encoding="utf-8")
+        self.assertEqual(new, old.replace('"schema_version": 2', '"schema_version": 3'))
+        self.assertIn("already version 3", self.run_trailhead("upgrade").stderr)
+
+    def test_upgrade_refuses_an_unknown_version(self) -> None:
+        (self.out / "map.json").write_text(json.dumps({**GOOD_MAP, "schema_version": 9}), encoding="utf-8")
+        result = self.run_trailhead("upgrade")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("version 9 can't be upgraded", result.stderr)
+
+    def test_out_help_says_map_json_is_read_from_it(self) -> None:
+        result = subprocess.run([sys.executable, str(ROOT / "trailhead"), "render", "--help"], capture_output=True, text=True)
+        self.assertIn("map.json is read from it", " ".join(result.stdout.split()))
 
 
 if __name__ == "__main__":

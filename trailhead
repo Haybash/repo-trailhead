@@ -6,12 +6,13 @@
     trailhead render <repo>   check, lay out           → <work>/layout.json,
                               run the line checks on every screen,
                               then draw the page       → <out>/map.html and <out>/map.svg
+    trailhead upgrade <repo>  bring an older <out>/map.json up to the current format version
 
 By default the work folder is <repo>/.trailhead (keep it git-ignored in that repo) and the
 output folder is <repo>/docs/repo-atlas. Pass --work and --out to use other folders, for
-example a scratch folder.
+example a scratch folder; map.json is read from (and written back to) the output folder.
 
-When the layout fails the line checks
+render sets map.json's repo.generated_on to today. When the layout fails the line checks
 (line_checks.py), render prints each failed check and draws nothing; --fallback-layout lays
 the wide views out with ELK instead, and --draw-anyway draws the page despite the problems,
 with a warning.
@@ -23,9 +24,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import shutil
 import subprocess
 import sys
+from datetime import date
 from pathlib import Path
 
 HOME = Path(__file__).resolve().parent
@@ -54,14 +57,23 @@ def _out_dir(args: argparse.Namespace) -> Path:
     return args.out if args.out is not None else args.repo / "docs" / "repo-atlas"
 
 
+def json_hint(text: str, err: json.JSONDecodeError) -> str:
+    """A plain-words hint for a JSON error, or "": names a trailing comma, which JSON forbids."""
+    before = text[:err.pos].rstrip()
+    if err.pos < len(text) and text[err.pos] in "}]" and before.endswith(","):
+        line = text.count("\n", 0, len(before)) + 1
+        return f"; remove the trailing comma on line {line}, before '{text[err.pos]}'"
+    return ""
+
+
 def _read_json(path: Path, hint: str) -> object:
     if not path.is_file():
         raise CommandError(f"{path} not found; {hint}")
     try:
-        with path.open(encoding="utf-8") as handle:
-            return json.load(handle)
+        text = path.read_text(encoding="utf-8")
+        return json.loads(text)
     except json.JSONDecodeError as err:
-        raise CommandError(f"{path} is not valid JSON: {err}") from err
+        raise CommandError(f"{path} is not valid JSON: {err}{json_hint(text, err)}") from err
 
 
 def cmd_scan(args: argparse.Namespace) -> int:
@@ -158,6 +170,22 @@ def line_problems(layout: dict, draw_anyway: bool) -> bool:
     return False
 
 
+DATE_FIELD = re.compile(r'("generated_on"\s*:\s*)"[^"]*"')
+
+
+def stamp_today(map_path: Path, map_data: dict) -> None:
+    """Set repo.generated_on to today in map.json and in `map_data`, keeping the file's layout."""
+    today = date.today().isoformat()
+    if map_data["repo"].get("generated_on") == today:
+        return
+    text = map_path.read_text(encoding="utf-8")
+    new, count = DATE_FIELD.subn(lambda match: f'{match.group(1)}"{today}"', text)
+    if count != 1:
+        raise CommandError(f"{map_path}: can't find the one generated_on field to set today's date")
+    map_path.write_text(new, encoding="utf-8")
+    map_data["repo"]["generated_on"] = today
+
+
 def cmd_render(args: argparse.Namespace) -> int:
     """Check the map, lay it out, run the line checks and write map.html and map.svg; return 1
     if the map has problems or (without --draw-anyway) its layout fails the line checks."""
@@ -170,11 +198,28 @@ def cmd_render(args: argparse.Namespace) -> int:
     layout = run_layout(map_path, _work_dir(args) / "layout.json", args.fallback_layout)
     if not line_problems(layout, args.draw_anyway):
         return 1
+    stamp_today(map_path, map_data)
     try:
         page, image = render.write_outputs(map_data, layout, facts, args.repo.resolve(), out.resolve(), LUCIDE_DIR)
     except render.RenderError as err:
         raise CommandError(str(err)) from err
     print(f"trailhead render: {page} and {image}", file=sys.stderr)
+    return 0
+
+
+def cmd_upgrade(args: argparse.Namespace) -> int:
+    """Bring map.json up to the current format version, in place."""
+    map_path = _out_dir(args) / "map.json"
+    _read_json(map_path, "there is no map to upgrade")
+    try:
+        old = check_map.upgrade_map_file(map_path)
+    except check_map.UpgradeError as err:
+        raise CommandError(str(err)) from err
+    if old == check_map.SCHEMA_VERSION:
+        print(f"trailhead upgrade: {map_path} is already version {old}", file=sys.stderr)
+    else:
+        print(f"trailhead upgrade: {map_path} upgraded from version {old} to {check_map.SCHEMA_VERSION}; "
+              "run `trailhead check` next", file=sys.stderr)
     return 0
 
 
@@ -190,7 +235,8 @@ def build_parser() -> argparse.ArgumentParser:
         command.add_argument("repo", type=Path, help="root of the git repo")
         command.add_argument("--work", type=Path, help="work folder (default: <repo>/.trailhead)")
         if with_out:
-            command.add_argument("--out", type=Path, help="output folder (default: <repo>/docs/repo-atlas)")
+            command.add_argument("--out", type=Path, help="output folder: map.json is read from it, and "
+                                 "the page is written to it (default: <repo>/docs/repo-atlas)")
         command.set_defaults(func=func, command_name=name)
         return command
 
@@ -202,6 +248,7 @@ def build_parser() -> argparse.ArgumentParser:
                                 help="lay the wide views out with ELK, for a map whose layout fails the line checks")
     render_command.add_argument("--draw-anyway", action="store_true",
                                 help="draw the page even when the line checks fail, with a warning")
+    add("upgrade", "bring an older map.json up to the current format version", cmd_upgrade, with_out=True)
     return parser
 
 

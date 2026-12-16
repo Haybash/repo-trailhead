@@ -7,6 +7,7 @@ The layout step needs Node.js and `npm ci`; without them those tests are skipped
 from __future__ import annotations
 
 import copy
+import datetime
 import json
 import re
 import shutil
@@ -175,7 +176,12 @@ class RenderedPageTest(unittest.TestCase):
             with self.subTest(fixture=name):
                 page = (entry["out"] / "map.html").read_text("utf-8")
                 self.assertIn(entry["facts"]["repo"]["commit"][:7], page)
-                self.assertIn("made 15 Dec 2026", page)
+                # render sets generated_on to the day it ran: today, or yesterday past midnight
+                stored = json.loads((entry["out"] / "map.json").read_text("utf-8"))
+                made = datetime.date.fromisoformat(stored["repo"]["generated_on"])
+                today = datetime.date.today()
+                self.assertIn(made, (today, today - datetime.timedelta(days=1)))
+                self.assertIn(f"made {made.day} {made:%b %Y}", page)
 
 
 @NEEDS_NODE
