@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Screenshot a rendered repo-atlas map page, for people building the tool.
 
-Takes screenshots at 1280 x 800 and 390 x 844, light and dark: the Overview, Details with a
-card open, the first sub-map opened from its card, and then every sub-map at every depth (sub-maps
+Takes screenshots at 1280 x 800 and 390 x 844, light and dark: the Overview, Details with no
+card open, Details with a card open, the first sub-map opened from its card, and then every sub-map at every depth (sub-maps
 inside sub-maps too), each at Overview and Details, opened by its URL hash. While it does that,
 it collects problems: console errors and warnings, page errors, requests for anything but the
 page itself, box text that overflows its box, a map wider than a phone screen, a top-level
@@ -180,10 +180,19 @@ def rest_pointer(page: Any) -> None:
     page.wait_for_timeout(250)
 
 
-def shoot_card(page: Any, tag: str, card: str, wide: bool, out: Path, problems: list[str]) -> Path:
-    """Switch to Details, open `card`, check what the card hides, and screenshot."""
+def shoot_details(page: Any, tag: str, narrow: bool, out: Path, problems: list[str]) -> Path:
+    """Switch to Details, check its boxes and take a full-page screenshot with no card open."""
     page.click('label[for="depth-details"]')
-    check_boxes(page, f"{tag} details", problems, not wide)
+    page.wait_for_timeout(300)
+    check_boxes(page, f"{tag} details", problems, narrow)
+    path = out / f"{tag}-details.png"
+    rest_pointer(page)
+    page.screenshot(path=str(path), full_page=True)
+    return path
+
+
+def shoot_card(page: Any, tag: str, card: str, wide: bool, out: Path, problems: list[str]) -> Path:
+    """At Details (see shoot_details), open `card`, check what the card hides, and screenshot."""
     page.click(f'[data-id="{card}"] .node-hit')
     page.wait_for_selector("#card:not([hidden])")
     page.wait_for_timeout(400)
@@ -254,6 +263,7 @@ def take_screenshots(sync_playwright: Callable[[], Any], page_path: Path, out: P
                 shots.append(out / f"{tag}-overview.png")
                 rest_pointer(page)
                 page.screenshot(path=str(shots[-1]), full_page=True)
+                shots.append(shoot_details(page, tag, narrow, out, problems))
                 shots.append(shoot_card(page, tag, card, not narrow, out, problems))
                 if submap:
                     shots.append(shoot_submap(page, tag, submap, narrow, out, problems))

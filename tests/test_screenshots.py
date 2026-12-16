@@ -127,6 +127,34 @@ class MainTest(unittest.TestCase):
         self.assertIn("no trailhead-data block", err)
 
 
+class ShotListTest(unittest.TestCase):
+    """The screenshots taken, with a stand-in for Playwright that records what the page is
+    asked to do (every check it runs finds nothing)."""
+
+    def test_details_is_shot_with_no_card_open_at_both_widths(self) -> None:
+        pages = []
+
+        def new_page() -> mock.MagicMock:
+            page = mock.MagicMock()
+            page.evaluate.return_value = []
+            pages.append(page)
+            return page
+
+        playwright = mock.MagicMock()
+        browser = playwright.__enter__.return_value.chromium.launch.return_value
+        browser.new_context.return_value.new_page.side_effect = new_page
+        out = Path("/nowhere")
+        shots, problems = screenshots.take_screenshots(lambda: playwright, Path("map.html"), out, "runner", None)
+        self.assertEqual(problems, [])
+        for tag in ("1280-light", "1280-dark", "390-light", "390-dark"):
+            self.assertIn(out / f"{tag}-details.png", shots)
+        for page in pages:
+            steps = [(c[0], c[1][0] if c[1] else c[2]["path"]) for c in page.method_calls if c[0] in ("click", "screenshot")]
+            shot = next(k for k, (name, arg) in enumerate(steps) if name == "screenshot" and arg.endswith("-details.png"))
+            self.assertEqual(steps[shot - 1], ("click", 'label[for="depth-details"]'))
+            self.assertEqual(steps[shot + 1], ("click", '[data-id="runner"] .node-hit'))
+
+
 class LineReportTest(unittest.TestCase):
     """The line checks of every view, from the page's own layout."""
 
