@@ -1,0 +1,313 @@
+# repo-trailhead: MVP build plan
+
+**Purpose:** build the first repo-trailhead tool, a skill that reads a repository and produces a one-screen visual map of how its parts fit together, with deeper levels a reader opens on demand.
+
+**TL;DR:** Scripts collect plain facts about the repo. The agent running the skill groups those facts into a small map file, where every box cites the files behind it. Checks then verify the map file. A layout step places the boxes with ELK.js, and a renderer pours everything into a pre-designed HTML template. The result is one self-contained page with no ELK code inside it. The first real test is the IBKR repo.
+
+| Field | Value |
+|---|---|
+| Status | Approved for build, 2026-12-15 |
+| Owner | Aneez Bashorun |
+| Builders | Claude Code or GitHub Copilot agent mode |
+| Hub task | TASK-15 in project `repo-trailhead` (reference it in commits) |
+| First test repo | `~/Documents/repos/IBKR` |
+
+How to use this plan: work through the milestones in order. Each one lists what to build, where it goes and how to tell it is done. Don't start a milestone until the previous one's "Done when" checks pass. Anything this plan leaves open is listed under [Open questions](#open-questions). Ask about those rather than guessing.
+
+## Problem
+
+AI tools now produce documentation in bulk. A newcomer to a repo then faces many markdown files that link to each other with no overview. They have to read several of them before they understand how the parts connect. The goal is to replace that first hour of reading with one calm visual map. The map should still lead into the real docs for anyone who wants depth.
+
+## Who it is for
+
+The reader is someone new to the repo who wants its shape before its details. They may or may not know how to program. Reviewers aren't a target audience for the MVP. This choice drives naming: boxes are named by purpose, like "Weekly dashboard", not by folder, like `scripts/`. The folder appears as small text under the label.
+
+## Goals and non-goals
+
+Goals for the MVP:
+
+- One skill, `trailhead-map`, that any agent able to run shell commands can use. That includes Claude Code and GitHub Copilot.
+- A single self-contained HTML page per repo that works offline and has three depth levels.
+- A map grounded in facts, where every box points to real files and a check rejects any box that doesn't.
+- The same polished look on every run, whatever the repo.
+- A repo structure ready for more tools, starting with the quiz.
+
+Not in the MVP:
+
+- Keeping the map in sync with the code. The MVP produces a snapshot that records the commit it was made from. A staleness check is on the roadmap.
+- Confluence and PDF exports.
+- Layout types other than "layered".
+- Readers dragging boxes and the map re-arranging itself live.
+- Any tool other than the map. Those go on the roadmap only.
+
+## Decisions already made
+
+These were settled in the design discussion on 2026-12-15. Don't reopen them without new information.
+
+| # | Decision | Why |
+|---|---|---|
+| D1 | The project lives in its own repo, `repo-trailhead`, not in the lenses repo. | Lenses change how the agent answers. This produces files. |
+| D2 | Work happens in three stages: scripts collect facts, the agent groups them into a map file, then scripts draw it. | The hard part is choosing the boxes. A pretty map built on weak grouping is just more noise. |
+| D3 | Each screen has at most 9 boxes. Small repos use fewer, and the map is never padded. Large repos nest: a box can open its own sub-map with its own limit of 9. | Complexity goes into depth, not width, so the first screen stays calm. |
+| D4 | The template fixes the look: colours, type, icon style, card shape, side panel and depth switch. The layout is computed per repo. | Think of a slide theme: every deck looks alike, but every slide differs. |
+| D5 | ELK.js does the layout. It runs at generation time, and only the computed positions go into the page. | ELK's browser bundle is 1.6 MB, while the target for the page itself is well under 0.1 MB. This also keeps ELK's EPL-2.0 code out of every generated page. |
+| D6 | The generator saves two layouts, wide and narrow, and the page picks one by screen width. | A single fixed layout would be cramped on phones. |
+| D7 | The look comes from the impeccable skill, used once to design the template, plus Lucide icons. | The look stays consistent, and the skill works without impeccable installed. Impeccable doesn't place boxes, which is why D5 exists. |
+| D8 | Side-card text is quoted from the repo's existing docs, with a link. A one-line written summary is used only when no doc covers the box. | Writing fresh text brings back the overload the tool exists to remove. |
+| D9 | Sub-maps live in the same HTML page, not in separate pages. | Links between levels can't break. |
+| D10 | The map shows structure, never values. There are no account numbers, balances, tokens or personal details, even when the repo holds them. | The page may be shared more widely than the repo. |
+| D11 | The real logic lives in plain scripts, and the SKILL.md only tells the agent which scripts to run and how to judge the grouping. | Copilot and Claude can then use the same skill. |
+| D12 | The repo adopts only the core of AI Guidance Toolkit 2.8.0 for now. | Essentials first. More rules can come later. |
+| D13 | Building starts directly from this plan, with no PRD. Bugs are fixed as they turn up during real use. | Speed to a working MVP. |
+| D14 | The skill is the single entry point. Saying "map this repo" makes the agent run the whole process, from scan to finished page. A small `trailhead` command runs the scripted steps (`scan`, `check`, `render`) without AI, and the skill calls that same command for those steps. Grouping is the only step that needs AI. | A person can edit `map.json` by hand and rebuild the page without an AI session. Later automated checks, such as the staleness check, can use it. There is one code path, not two. |
+
+## How it works
+
+```
+target repo ──► 1. scan.py ──► facts.json          (scripts: certain, no judgment)
+                                  │
+                                  ▼
+                 2. agent follows SKILL.md ──► map.json   (judgment: grouping, labels, edges)
+                                  │
+                                  ▼
+                 3. check_map.py ──► pass / list of problems  (loop back to step 2 until it passes)
+                                  │
+                                  ▼
+                 4. layout.mjs (ELK) ──► layout.json  (wide + narrow positions, every level)
+                                  │
+                                  ▼
+                 5. render.py + template ──► map.html (+ map.svg of level 1)
+```
+
+The output goes into the target repo under `docs/trailhead/`. That folder holds `map.html` and `map.json`, which the quiz will reuse later, plus an optional `map.svg` that a README can embed. The files `facts.json` and `layout.json` are intermediate and go in `.trailhead/`, which should be git-ignored in the target repo.
+
+### The three depth levels
+
+| Level | Name on the switch | What the reader sees |
+|---|---|---|
+| 1 | Overview | The map: boxes with icon and label, group bands and labelled arrows. This view is always visible. |
+| 2 | Details | Clicking a box opens a side card with a one-line purpose, a short quote from the owning doc and a link to the doc. A box with a sub-map shows "Open map". |
+| 3 | Sources | The card lists the real files and docs behind the box as links. |
+
+A switch at the top (Overview / Details / Sources) sets how much every box shows at once. Clicking a single box always opens its card. A breadcrumb shows where the reader is in the sub-maps, for example "Repo › Video kit". The URL hash keeps the state, so a link like `map.html#video-kit/details` opens that view directly.
+
+## Repo structure
+
+```
+repo-trailhead/
+├── AGENTS.md                  development rules for agents (core of AI Guidance Toolkit), shared by Claude and Copilot
+├── CLAUDE.md                  one line: @AGENTS.md
+├── README.md                  what this is, install, use, roadmap link
+├── ROADMAP.md                 future tools, listed only
+├── ai-guidance.lock.json      toolkit adoption record
+├── install.sh                 links skills into ~/.claude/skills and ~/.copilot/skills (pattern: lenses/copilot.sh)
+├── trailhead                  command for the scripted steps: trailhead scan | check | render <repo> (Python, stdlib only)
+├── package.json               Node dependencies: elkjs, lucide-static, pinned with package-lock.json
+├── .claude-plugin/            plugin.json + marketplace.json (pattern: lenses)
+├── shared/                    used by every tool, present and future
+│   ├── scan/scan.py           facts collector → facts.json
+│   └── schema/
+│       ├── facts.schema.md    the facts.json format
+│       └── map.schema.md      the map.json format (the quiz reads this too)
+├── skills/
+│   └── trailhead-map/
+│       ├── SKILL.md           agent instructions: run, group, check, render
+│       ├── scripts/
+│       │   ├── check_map.py   validates map.json against facts.json
+│       │   ├── layout.mjs     ELK layout → layout.json
+│       │   └── render.py      map.json + layout.json + template → map.html, map.svg
+│       └── template/
+│           ├── map.html       page shell with placeholders
+│           ├── map.css        the designed look
+│           └── map.js         depth switch, cards, breadcrumb, hash routing (no libraries)
+├── docs/
+│   ├── PLAN.md                this file
+│   ├── reference/             ai-workflow-map.pdf, the visual direction for M3 (git-ignored, local only)
+│   ├── PRODUCT.md             impeccable context: audience, tone, anti-references
+│   └── DESIGN.md              impeccable context: colours, type, components (written in M3)
+└── tests/
+    ├── fixtures/              2–3 tiny sample repos: code-only, docs-only, mixed
+    └── test_*.py              stdlib unittest
+```
+
+The quiz will later sit in `skills/trailhead-quiz/` and reuse `shared/scan/` and `map.json`. Nothing for it gets built now.
+
+Language split: Python 3 with only the standard library for the scanner, checks, renderer and tests, matching IBKR. A small Node script runs ELK only, because ELK is a JavaScript library. The skill needs Python 3.10+ and Node 18+ on the machine running it. `[TODO: confirm the minimum versions during M4; the dev machine has Python 3.11 and Node 26]`
+
+## Milestones
+
+### M0: Repo setup and AI Guidance Toolkit core
+
+Do this first, before any feature code.
+
+1. Run the AI Guidance Toolkit bootstrap from the release tag `v2.8.0` of `~/Documents/repos/AI Guidance Toolkit` (never from a branch), in apply mode. Limit its scope to the dispositions below.
+2. Deliver the rules through one root `AGENTS.md` holding the core layer, plus a `CLAUDE.md` adapter containing only `@AGENTS.md`. Copilot reads `AGENTS.md` directly. The repo is small and mostly Python, so put compact Python and test essentials in `AGENTS.md` instead of separate file-scoped rule files. The bootstrap allows this for small Python projects.
+3. Record tracked adoption: `ai-guidance.lock.json` at the root and a short ledger section, following the toolkit's `versioning.md`. IBKR is a working example.
+4. Add an orientation block to `AGENTS.md` of a few lines naming `shared/`, `skills/`, `tests/` and the test command.
+5. Extend the existing `.gitignore`, which already ignores `docs/reference/`, with `node_modules/`, `.trailhead/` and `__pycache__/`. Add a short `README.md` covering what it is, how to install it and how to use it, and a `ROADMAP.md` copied from [Roadmap](#roadmap) below.
+
+Rule dispositions for the bootstrap:
+
+| Rules | Disposition | Where |
+|---|---|---|
+| R01, R02, R10, R11, R12, R17, R18 | Retain, core | `AGENTS.md` |
+| R03, R04, R08, R09, R13, R14 | One-line reminders, core | `AGENTS.md` |
+| R05, R06, R07, R19 | Adapt as a compact Python section | `AGENTS.md` |
+| R15, R16 | Adapt as a short note on docs and agent files | `AGENTS.md` |
+| R20 (browser end-to-end) | Needs decision, deferred | The output is a browser page, so this applies eventually. For the MVP, Python tests check the generated HTML's structure. |
+
+Repo-specific rule to add to the core: generated maps show structure, never values (D10), and the scanner reads only git-tracked files.
+
+Dependencies: elkjs and lucide-static were approved in the design discussion. Under R08 and R13, record them in `package.json` with exact pinned versions and commit `package-lock.json`. The versions checked on 2026-12-15 were elkjs 0.12.2 (EPL-2.0 OR GPL-3.0-or-later) and lucide-static 1.92.0 (ISC).
+
+**Done when:** `AGENTS.md`, `CLAUDE.md`, lock file, `.gitignore`, `README.md` and `ROADMAP.md` exist. A fresh Claude Code session in the repo can quote a rule from `AGENTS.md`. `npm ci` installs the two pinned packages.
+
+### M1: Fact scanner
+
+Build `shared/scan/scan.py`. It takes a repo path and writes `facts.json`. It never calls the model and never guesses. Also create the `trailhead` command with its first subcommand, `trailhead scan <repo>`. Later milestones add `check` and `render` to it (D14).
+
+What it collects:
+
+- **Files:** from `git ls-files` only, so ignored files such as secrets and data never get read. Record path, size, extension and a language guessed from the extension.
+- **Folders:** top-level and second-level folders with file counts, and whether each has a README.
+- **Docs:** for each markdown file, its title, headings to level 3, the first sentence under the title, and every link to another file in the repo. The link graph matters most for docs-heavy repos.
+- **Code links:** Python imports parsed with `ast`, plus JS/TS `import` and `require` lines matched with a regex. Keep only links between files inside the repo.
+- **Entry points:** Python files with `if __name__ == "__main__"`, `package.json` `bin` and `scripts`, Makefile targets, and files under `.github/workflows/`.
+- **Repo info:** name, current commit, the remote URL when it's on GitHub (for building links), and the top README's first paragraph.
+
+Limits: skip files over 1 MB and binary files. Read at most the first 200 lines of a code file. Collect no values from config or data files, only their paths.
+
+Write `shared/schema/facts.schema.md` to describe the format.
+
+**Done when:** running the scanner on each fixture produces the expected `facts.json`, which the tests compare against stored files. Running it on IBKR finishes in under 10 seconds and lists `wheel_config.json` nowhere, because that file is git-ignored there.
+
+### M2: Map file format, grouping rules and checks
+
+This is the heart of the tool. Spend the most care here.
+
+**`shared/schema/map.schema.md`** defines `map.json`:
+
+```json
+{
+  "schema_version": 1,
+  "repo": {"name": "", "purpose": "one line", "commit": "", "generated_on": "YYYY-MM-DD"},
+  "layout_type": "layered",
+  "groups": [{"id": "", "label": "", "tone": 1}],
+  "nodes": [{
+    "id": "", "label": "max 8 words", "folder": "small text, optional",
+    "icon": "lucide icon name", "group": "group id",
+    "purpose": "one line",
+    "quote": {"text": "max 2 sentences from a repo doc", "source": "path#heading"},
+    "sources": ["repo-relative paths"],
+    "children": {"groups": [], "nodes": [], "edges": []}
+  }],
+  "edges": [{"from": "", "to": "", "label": "max 4 words", "kind": "flow | uses | optional"}],
+  "skipped": [{"path": "", "reason": ""}]
+}
+```
+
+`quote` and `children` are optional. A `children` sub-map has the same shape and the same limits. `tone` is a whole number from 1 to 6 and picks one of the template's six group colours.
+
+**`skills/trailhead-map/SKILL.md`** tells the agent how to run the steps and how to group:
+
+1. Run `trailhead scan`, then read `facts.json` and the top README before anything else.
+2. Find the repo's purpose in one line, using the README's own words where possible.
+3. Choose top-level boxes by what each part is for, from the reader's side. Merge folders that serve one purpose. Split a folder only when it does two unrelated jobs.
+4. Use at most 9 boxes per screen. When more parts matter, nest them under a parent box. Never add a box just to fill space.
+5. Name boxes in plain words, with the folder as small text. Pick a Lucide icon that fits the purpose.
+6. Draw an edge only when the facts show a link: an import, a doc link, a script that reads or writes another part's files, or the README saying so. Label it with a verb phrase like "builds", "feeds" or "documents".
+7. Quote side-card text from the doc that owns the part (D8). Never write values (D10).
+8. Put every top-level folder and top-level doc in some box's `sources` or in `skipped`, with a reason.
+9. Run `trailhead check` and fix everything it reports. Repeat until it passes.
+10. Run `trailhead render`, which runs layout and then render, then report the output paths.
+
+The SKILL.md frontmatter must work for both Claude Code and Copilot. Use the shared Agent Skills format: `name` and `description`, with the description naming the task. For example: "Use when asked to map, visualise or give an overview of a repository's structure."
+
+**`check_map.py`** fails, with a clear message for each problem, when:
+
+- a path in `sources` or `quote.source` isn't a tracked file or folder in `facts.json`
+- a node has no `sources`
+- any screen has more than 9 nodes, or a label is over 8 words
+- an edge points to a missing node, or a node is in a missing group
+- an icon name isn't in lucide-static
+- a top-level folder or doc is in neither `sources` nor `skipped`
+- any text field written for readers (labels, purposes, quotes, edge labels) matches a value pattern: email address, currency amount, a run of 6 or more digits, or something shaped like a token. `repo.commit` and paths are not scanned. A per-repo allow list in `.trailhead/allow.txt` handles false positives.
+
+**Done when:** check tests pass, with one fixture map that passes and one broken map per failure type. Running the skill end to end through step 9 on the mixed fixture gives a map that passes.
+
+### M3: The look, designed once
+
+1. Write `docs/PRODUCT.md` for impeccable. Cover the audience (newcomer who wants the shape first), tone (calm, professional, friendly) and anti-references (walls of text, dense enterprise diagrams, neon "AI" styling). The reference [docs/reference/ai-workflow-map.pdf](reference/ai-workflow-map.pdf) sets the direction: soft group colours, small line icons, labelled arrows, underlined links and generous white space. It's a direction, not a spec to copy. The file is git-ignored, so it exists only on the owner's machine. Keep the `docs/reference/` line when M0 extends `.gitignore`.
+2. Run impeccable (`shape`, then `craft`) on a static mock page that uses a hand-written fixture map with fixed positions. Impeccable reads `docs/PRODUCT.md` and `docs/DESIGN.md` when the repo root has none.
+3. Save the result as `template/map.html`, `map.css` and `map.js`, then run impeccable's `document` step to write `docs/DESIGN.md`.
+
+Requirements for the template:
+
+- Six soft group tones that work in light and dark mode, following `prefers-color-scheme`.
+- Readable at 1280 px and at 390 px wide.
+- Keyboard use: tab moves through boxes, Enter opens a card, Escape closes it. Visible focus rings.
+- No external requests: fonts are system fonts or inlined, and icons are inline SVG.
+- Motion is limited to the card sliding in, and turned off under `prefers-reduced-motion`.
+- Page weight under 100 KB before map data.
+
+**Done when:** the mock opens offline in a browser, passes impeccable's `audit` with no high-severity issues, and the owner approves the look.
+
+### M4: Layout and renderer
+
+**`layout.mjs`** reads `map.json` and runs ELK's layered algorithm once per screen, including every sub-map, twice each:
+
+- wide: direction `DOWN`, so the flow runs top to bottom like the reference image and fits a screen about 1200 px wide
+- narrow: about 360 px wide. Direction `DOWN` won't do here, because boxes in the same layer sit side by side. The first thing to try is direction `RIGHT`, which stacks each layer's boxes in a column. Then turn on graph wrapping (`org.eclipse.elk.layered.wrapping.strategy`, which is `OFF` by default, set to `MULTI_EDGE`) and use a tall aspect ratio, so the left-to-right chain folds downward. Confirm this on the fixtures. If it looks poor, fall back to stacking the groups top to bottom, one column per group.
+
+Groups become ELK compound nodes, so each group's boxes sit together inside a band. The script writes box positions, sizes, group bands and edge routes to `layout.json`.
+
+**`render.py`** puts `map.json`, `layout.json` and the needed Lucide SVGs into the template and writes one `map.html`. It also writes `map.svg`, the wide level-1 view as a static image for READMEs. Links point to GitHub blob URLs at the recorded commit when the repo is on GitHub, and to relative paths otherwise. Add `trailhead render <repo>`, which runs `layout.mjs` and then `render.py`.
+
+**Done when:** rendering each fixture gives a page that opens offline. All three levels, the breadcrumb and the hash links work. The page has no `elk` code in it, and the size limit from M3 holds. Tests check the HTML structure: every node rendered, every link target present.
+
+### M5: Install for Claude Code and Copilot
+
+1. `install.sh` links `skills/trailhead-map` into `~/.claude/skills/` and `~/.copilot/skills/`, runs `npm ci` once, and has a `--check` mode. Copy the approach of `~/.claude/lenses/copilot.sh`.
+2. Add `.claude-plugin/plugin.json` and `marketplace.json`, following the lenses repo.
+3. README sections: install; run ("map this repo" in Claude Code or Copilot, the main way); where the output goes; how to embed `map.svg` and link `map.html` from a README; and "Edit and rebuild without AI" (change `map.json` by hand, then run `trailhead check` and `trailhead render`).
+
+**Done when:** in a fresh Claude Code session and in a fresh VS Code Copilot agent session, asking "map this repo" in a fixture repo runs the skill to a finished page. The Copilot session is a required real test, not an assumption. Confirm that VS Code's Copilot agent loads skills from `~/.copilot/skills`, which the lenses installer relies on. If it doesn't, fall back to installing into the target repo's `.github/skills/`.
+
+### M6: First real run on IBKR
+
+1. Run the skill on `~/Documents/repos/IBKR`. Write output to a scratch folder first, not into IBKR. The owner decides when it goes into IBKR. Ask, then make it a separate change in that repo.
+2. Compare the map with IBKR's hand-written `PROJECT_MAP.md`. Does every major part appear? Are the groupings ones a newcomer would recognise? Is anything there that the hand-written map calls archived or superseded?
+3. Confirm no values leaked. Search the page for account IDs, amounts and names, and look at what `privacy.py` in IBKR treats as personal.
+4. Write down each problem found, fix it in the tool, and rerun until the owner is happy.
+
+**Done when:** the owner signs off the IBKR map, and each problem found has either been fixed or logged as a known issue in `ROADMAP.md`.
+
+## Roadmap
+
+Listed only. None of these are built in the MVP.
+
+| Tool or feature | Idea | Reuses |
+|---|---|---|
+| trailhead-quiz | Asks the reader questions about the repo's structure, gives multiple-choice options and marks the answers. Every correct answer must be checkable against `facts.json`, so the quiz can't invent wrong "right" answers. | scanner, `map.json` |
+| Independent reviewer | Runs after `check_map.py` passes and before rendering. A script sends `facts.json` and `map.json` to a different model family through the Codex command line, and gets back a list of problems. It checks for missing parts, edges the facts don't support, and names a newcomer wouldn't recognise. One variant reads only the map, answers questions about the repo, then checks those answers against the facts. If Codex isn't available, a fresh Claude subagent does the review instead, and the result is labelled as weaker. The agent makes one round of fixes, and anything still disputed goes to the owner. Before building it, the owner must approve sending file paths and doc headings to OpenAI. Decide after M6 whether the IBKR map's grouping needs it. | `facts.json`, `map.json`, quiz machinery |
+| Staleness check | Warns when a map points to files that moved or were deleted since its commit. | scanner, `map.json` |
+| Reading path | A suggested order for reading the repo's docs, starting from the map. | `map.json`, doc link graph |
+| Glossary | Repo-specific terms with where each is defined. | scanner |
+| Doc-gap finder | Parts of the map no doc covers. | `map.json` coverage |
+| More layout types | Pipeline and hub-and-spoke, added when a real repo doesn't fit "layered". | layout step |
+| Exports | Confluence and PDF. | renderer |
+| Browser end-to-end check | Playwright smoke test of a rendered page (toolkit rule R20). | renderer |
+
+## Risks
+
+| Risk | What to watch | Mitigation |
+|---|---|---|
+| Poor grouping | Boxes that mirror folders, or groupings a newcomer wouldn't recognise | The grouping rules in SKILL.md, the comparison with IBKR's hand-written map, and owner review |
+| Values leaking into the page | Account numbers or amounts in quotes or labels | Scanner reads tracked files only, value patterns in `check_map.py`, and the manual check in M6 |
+| Layout looks cramped | Long labels or many edges | 8-word label limit, 9-box limit, and the narrow layout |
+| Copilot loads skills differently | Skill not found, or scripts run from the wrong folder | The SKILL.md resolves script paths relative to itself, and M5 tests a real Copilot session |
+| ELK licence | EPL-2.0 conditions | ELK stays a build-time tool and never ships inside generated pages |
+
+## Open questions
+
+- When IBKR's generated map goes into IBKR's `docs/trailhead/`. The owner approves the timing during M6.
