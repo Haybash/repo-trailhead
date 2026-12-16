@@ -86,7 +86,7 @@ Adapted from AI Guidance Toolkit 2.8.0 (core layer). Ledger: README, "Agent guid
 - **No ELK in the page.** ELK runs at generation time only; generated pages hold computed
   positions, never ELK code (D5).
 - **Screenshots after look changes.** Any change to the template, layout or renderer ends with
-  `python3 tools/screenshots.py <map.html> --out <scratch folder>`: 1280 and 390 px, light and
+  `python3 tools/screenshots.py <map.html> --out <scratch folder>`: 1280 x 800 and 390 px, light and
   dark, a card open and a sub-map open. Review every screenshot, fix the problems it reports,
   and keep the files out of the repo. If it prints "skipped", say so in the handoff. This is a
   developer check only: Playwright stays out of `package.json` and the skill.

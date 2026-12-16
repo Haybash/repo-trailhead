@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Screenshot a rendered repo-atlas map page, for people building the tool.
 
-Takes up to twelve screenshots: 1280 px and 390 px wide, light and dark, each of the
-Overview, with a card open, and with a sub-map open (when the map has one). While it does that, it collects problems:
-console errors and warnings, page errors, requests for anything but the page
-itself, box text that overflows its box, a map wider than a phone screen, a selected box that the open card hides or
-that sits partly off screen, and (at 1280 px) an open card that covers the level switch.
+Takes up to twelve screenshots: 1280 x 800 and 390 x 844, light and dark, each of the
+Overview, with a card open, and with a sub-map open (when the map has one). While it does that,
+it collects problems: console errors and warnings, page errors, requests for anything but the
+page itself, box text that overflows its box, a map wider than a phone screen, a top-level
+Overview that doesn't fit the 1280 x 800 screen without scrolling, a selected box that the open
+card hides or that sits partly off screen, and (at 1280 px) an open card that covers the level
+switch.
 
 Playwright is not a dependency of this repo. Install it for your user, outside the
 repo: `python3 -m pip install --user playwright` and `python3 -m playwright install
@@ -25,7 +27,7 @@ import tempfile
 from pathlib import Path
 from typing import Any, Callable
 
-VIEWPORTS = {"1280": (1280, 860), "390": (390, 844)}
+VIEWPORTS = {"1280": (1280, 800), "390": (390, 844)}
 SCHEMES = ("light", "dark")
 DATA_PATTERN = re.compile(
     r'<script type="application/json" id="trailhead-data">(.*?)</script>', re.S
@@ -44,6 +46,17 @@ OVERFLOW_JS = """() => Array.from(document.querySelectorAll('.node'))
 # Runs in the page: true when the page or the map is wider than the screen.
 SIDEWAYS_JS = """() => document.documentElement.scrollWidth > window.innerWidth + 1
   || document.querySelector('.map-scroll').scrollWidth > document.querySelector('.map-scroll').clientWidth + 1"""
+
+# Runs in the page: where the map runs past the screen, if it does. The whole top-level
+# Overview must be visible on a 1280 x 800 screen without scrolling.
+FIT_JS = """() => {
+  const r = document.getElementById('map-canvas').getBoundingClientRect();
+  const past = [];
+  if (r.bottom > window.innerHeight + 1) past.push('bottom by ' + Math.ceil(r.bottom - window.innerHeight) + ' px');
+  if (r.right > window.innerWidth + 1) past.push('right edge by ' + Math.ceil(r.right - window.innerWidth) + ' px');
+  if (r.left < -1) past.push('left edge by ' + Math.ceil(-r.left) + ' px');
+  return past;
+}"""
 
 # Runs in the page: what the open card hides. The level switch counts only on wide
 # screens (on phones the sheet may cover it); the selected box counts at every width,
@@ -138,6 +151,13 @@ def check_boxes(page: Any, tag: str, problems: list[str], narrow: bool) -> None:
         problems.append(f"{tag}: the map is wider than the screen")
 
 
+def check_fit(page: Any, tag: str, problems: list[str]) -> None:
+    """Record a top-level Overview that runs past the screen, so it needs scrolling."""
+    past = page.evaluate(FIT_JS)
+    if past:
+        problems.append(f"{tag} overview: the map doesn't fit the screen; it runs past the {', '.join(past)}")
+
+
 def shoot_card(page: Any, tag: str, card: str, wide: bool, out: Path, problems: list[str]) -> Path:
     """Switch to Details, open `card`, check what the card hides, and screenshot."""
     page.click('label[for="depth-details"]')
@@ -186,6 +206,8 @@ def take_screenshots(sync_playwright: Callable[[], Any], page_path: Path, out: P
                 page.goto(url)
                 page.wait_for_load_state("networkidle")
                 check_boxes(page, f"{tag} overview", problems, narrow)
+                if not narrow:
+                    check_fit(page, tag, problems)
                 shots.append(out / f"{tag}-overview.png")
                 page.screenshot(path=str(shots[-1]), full_page=True)
                 shots.append(shoot_card(page, tag, card, not narrow, out, problems))

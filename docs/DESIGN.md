@@ -202,6 +202,11 @@ lighter surfaces instead.
 - Thin (1.5px) right-angled routes with 8px rounded bends and a small filled head. Flow arrows
   use Trail Line; "uses" arrows Trail Line Soft; optional arrows are dashed (5 4). Labels are
   0.75rem text on a paper chip, sitting on the line.
+- **Wide screens:** each group is one row of boxes, ordered so its own arrows run left to right,
+  and the groups stack top to bottom. An arrow between neighbours in a group runs straight
+  across; any other arrow inside a group runs in a lane under the row. Arrows between groups
+  leave from under a box and enter from above. The map shrinks to fit the screen (never below
+  80%), so the top screen's Overview fits 1280 x 800 without scrolling.
 - **Phones:** boxes stack in one column, group by group. An arrow to the box just below runs
   straight down; any other arrow takes its own lane to the right of the column, shortest lanes
   nearest the boxes. A lane's label sits just left of its line, in a gap between boxes. It takes
@@ -216,7 +221,7 @@ lighter surfaces instead.
 ### Side card
 - **Wide screens:** a column 320 to 380px wide beside the map, below the header, so the depth
   switch stays in view. The map moves aside into the remaining width: it shrinks to fit (never
-  below 80%) and scrolls so the open box and the boxes it connects to are visible. The card
+  below 80%, as everywhere on wide screens) and scrolls so the open box and the boxes it connects to are visible. The card
   stays in view while the page scrolls, with a 14px radius and the One Lift shadow. It slides
   in from 16px right over 220ms (`cubic-bezier(0.25, 1, 0.5, 1)`), no motion under reduced
   motion.

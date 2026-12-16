@@ -11,6 +11,7 @@
   var SVG_NS = "http://www.w3.org/2000/svg";
   var MAX_BOX_SOURCES = 3;
   var MIN_FIT = 0.8;
+  var FIT_MARGIN = 16;
   var SHEET_GAP = 16;
   var GROUP_LABEL_INSET = 10;
 
@@ -357,13 +358,19 @@
     if (target) target.focus();
   }
 
-  /* On wide screens an open card takes a column beside the map. Shrink the map a
-     little (never below MIN_FIT) so more of it fits, then scroll so the selected box
-     and the boxes it connects to are in view, or at least the selected box. */
+  /* On wide screens, shrink the map a little (never below MIN_FIT) so more of it fits
+     the width left for it (less when a card takes a column beside it). When that would
+     also fit the whole map above the bottom of the window, shrink to that, so the screen
+     needs no scrolling. revealBox then scrolls the selected box into view. */
   function fitMap() {
     el.canvas.style.zoom = "";
-    if (NARROW.matches || !state.card) return;
-    var scale = el.scroller.clientWidth / currentLayout().width;
+    if (NARROW.matches) return;
+    var layout = currentLayout();
+    var byWidth = el.scroller.clientWidth / layout.width;
+    var top = el.scroller.getBoundingClientRect().top + window.scrollY;
+    var byHeight = (window.innerHeight - top - FIT_MARGIN) / layout.height;
+    var scale = Math.min(1, byWidth);
+    if (Math.min(byWidth, byHeight) >= MIN_FIT) scale = Math.min(scale, byHeight);
     if (scale < 1) el.canvas.style.zoom = String(Math.max(MIN_FIT, scale));
   }
 

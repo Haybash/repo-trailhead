@@ -332,6 +332,36 @@ class NarrowLabelTest(unittest.TestCase):
                                         "a gap along the lane holds no label")
 
 
+ONE_SCREEN = (1216, 620)  # the map area of a 1280 x 800 screen, below the page header
+
+
+@NEEDS_NODE
+class WideBandsTest(unittest.TestCase):
+    """On wide screens each group is one row of boxes, and groups stack top to bottom, so a
+    long chain of arrows still fits one screen."""
+
+    def test_each_group_is_one_row(self) -> None:
+        for name, entry in RESULTS.items():
+            layout = json.loads((entry["work"] / "layout.json").read_text("utf-8"))
+            for screen_id, screen in render.screens(entry["map"]).items():
+                for level, view in layout["screens"][screen_id]["wide"].items():
+                    for group in screen["groups"]:
+                        tops = {view["nodes"][n["id"]]["y"] for n in screen["nodes"] if n["group"] == group["id"]}
+                        with self.subTest(fixture=name, screen=screen_id, level=level, group=group["id"]):
+                            self.assertLessEqual(len(tops), 1)
+
+    def test_a_six_step_chain_fits_one_screen(self) -> None:
+        folder = Path(TMP.name) / "bands"
+        folder.mkdir()
+        (folder / "map.json").write_text(json.dumps(lanes_map()), "utf-8")
+        result = subprocess.run(["node", str(LAYOUT), str(folder / "map.json"), str(folder / "layout.json")],
+                                capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        view = json.loads((folder / "layout.json").read_text("utf-8"))["screens"]["_root"]["wide"]["compact"]
+        self.assertLessEqual(view["width"], ONE_SCREEN[0])
+        self.assertLessEqual(view["height"], ONE_SCREEN[1])
+
+
 @NEEDS_NODE
 class RenderFailureTest(unittest.TestCase):
     def setUp(self) -> None:

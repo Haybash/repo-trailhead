@@ -37,7 +37,7 @@ alike, while each repo's layout differs (computed by ELK at generation time).
 - Clicking a box opens a side card with its details and links. A box with its own sub-map shows
   "Open map"; a breadcrumb shows where the reader is ("Repo › Video kit").
 - Work offline, with no external requests, from one HTML file.
-- Read well at 1280 px and at 390 px wide; work with a keyboard; respect reduced motion and the
+- Show the whole top-level Overview on a 1280 x 800 screen without scrolling; read well at 390 px wide; work with a keyboard; respect reduced motion and the
   system's light or dark mode.
 
 ## Brand and tone

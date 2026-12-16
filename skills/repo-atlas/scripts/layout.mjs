@@ -14,9 +14,12 @@
    "compact" is the Overview level. Edge "index" is the edge's position in its screen's list.
    A label's text is centred in its box, or pushed to the right edge when align is "end".
 
-   Wide: ELK's layered algorithm, top to bottom, groups as compound nodes. Narrow (328 px or
-   less with up to five side lanes, to fit a 360 px phone): the groups stacked top to bottom, one column of boxes each, in the wide layout's
-   reading order. ELK's own wrapping can't fold a graph with groups, so it isn't used.
+   Wide ("bands"): each group is one row of boxes; ELK stacks the groups top to bottom and
+   routes the arrows between them (see bandsLayout). A screen with a group too wide for one
+   row falls back to one ELK graph, top to bottom, with groups as compound nodes. Narrow
+   (328 px or less with up to five side lanes, to fit a 360 px phone): the groups stacked top
+   to bottom, one column of boxes each, in the wide layout's reading order. ELK's own wrapping
+   can't fold a graph with groups, so it isn't used.
 
    Box heights follow rows: boxes side by side in one row share the tallest one's height, and
    a box alone in its row (every box on narrow) keeps its own. Heights come from estimated text
@@ -238,7 +241,8 @@ export function rowsOf(nodes) {
   return rows;
 }
 
-async function wideLayout(elk, screen, level) {
+/** The fallback wide layout: one ELK graph, top to bottom, groups as compound nodes. */
+async function layeredLayout(elk, screen, level) {
   const width = BOX_WIDTH.wide[level];
   const sizes = {};
   for (const node of screen.nodes) sizes[node.id] = { width, height: boxHeight(node, width, level) };
@@ -248,6 +252,264 @@ async function wideLayout(elk, screen, level) {
     for (const id of row) sizes[id].height = tallest;
   }
   return readElk(await elk.layout(elkGraph(screen, sizes)), screen);
+}
+
+/* --- Wide: bands ------------------------------------------------------------
+   Each group is one row of boxes, left to right in the order its own arrows run. ELK then
+   stacks the groups top to bottom as fixed blocks and routes the arrows between groups, from
+   a port under the source box to a port over the target box. An arrow inside a group joins
+   neighbours straight across; any other runs in a lane under the row. This keeps a long chain
+   of arrows from making the map either very tall or very wide. */
+
+const BAND = { boxGap: 40, labelPad: 16, lanePad: 18, laneStep: 24 };
+const MAX_BAND_WIDTH = 1200; // wider than this and the fallback layout is used for the screen
+const OUTER_OPTIONS = {
+  "elk.algorithm": "layered",
+  "elk.direction": "DOWN",
+  "elk.edgeRouting": "ORTHOGONAL",
+  "elk.json.edgeCoords": "ROOT",
+  "elk.edgeLabels.placement": "CENTER",
+  "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
+  "elk.layered.spacing.nodeNodeBetweenLayers": "40",
+  "elk.layered.spacing.edgeNodeBetweenLayers": "16",
+  "elk.spacing.nodeNode": "32",
+  "elk.spacing.edgeNode": "16",
+  "elk.spacing.edgeEdge": "12",
+  "elk.spacing.edgeLabel": "4",
+  "elk.padding": "[top=4,left=4,bottom=4,right=4]",
+};
+
+/** `ids` (in map order) sorted so that arrows inside the group run left to right where they
+    can; ties keep map order. */
+function rowOrder(ids, inside) {
+  const incoming = Object.fromEntries(ids.map((id) => [id, 0]));
+  for (const { edge } of inside) if (edge.from !== edge.to) incoming[edge.to] += 1;
+  const order = [];
+  const left = new Set(ids);
+  while (left.size) {
+    const ready = ids.filter((id) => left.has(id) && incoming[id] === 0);
+    const next = ready.length ? ready[0] : ids.find((id) => left.has(id));
+    order.push(next);
+    left.delete(next);
+    for (const { edge } of inside) if (edge.from === next && left.has(edge.to)) incoming[edge.to] -= 1;
+  }
+  return order;
+}
+
+/** One group laid out as a row, in its own coordinates. Ports are where arrows leave and
+    enter boxes, keyed "<edge index>:from" or "<edge index>:to". */
+function bandOf(screen, group, sizes) {
+  const ids = screen.nodes.filter((node) => node.group === group.id).map((node) => node.id);
+  const members = new Set(ids);
+  const indexed = screen.edges.map((edge, index) => ({ edge, index }));
+  const inside = indexed.filter(({ edge }) => members.has(edge.from) && members.has(edge.to));
+  const order = rowOrder(ids, inside);
+  const place = Object.fromEntries(order.map((id, k) => [id, k]));
+  const straight = new Map();
+  const laned = [];
+  for (const item of inside) {
+    const from = place[item.edge.from];
+    if (place[item.edge.to] === from + 1 && !straight.has(from)) straight.set(from, item);
+    else laned.push(item);
+  }
+
+  const height = Math.max(...ids.map((id) => sizes[id].height));
+  const nodes = {};
+  let x = GROUP_PAD.side;
+  order.forEach((id, k) => {
+    if (k > 0) {
+      const link = straight.get(k - 1);
+      x += link ? Math.max(BAND.boxGap, edgeLabelWidth(link.edge.label) + 2 * BAND.labelPad) : BAND.boxGap;
+    }
+    nodes[id] = { x, y: GROUP_PAD.top, width: sizes[id].width, height };
+    x += sizes[id].width;
+  });
+  const rowBottom = GROUP_PAD.top + height;
+
+  /* Ports: under a box for arrows leaving it and lanes; over it for arrows from other groups.
+     Spread evenly; lane ends lean toward the box at the lane's other end. */
+  const under = {};
+  const over = {};
+  const add = (table, id, key, lean) => (table[id] = table[id] || []).push({ key, lean });
+  for (const { edge, index } of laned) {
+    add(under, edge.from, `${index}:from`, place[edge.to] - place[edge.from]);
+    add(under, edge.to, `${index}:to`, place[edge.from] - place[edge.to]);
+  }
+  for (const { edge, index } of indexed) {
+    if (members.has(edge.from) && !members.has(edge.to)) add(under, edge.from, `${index}:from`, 0);
+    if (members.has(edge.to) && !members.has(edge.from)) add(over, edge.to, `${index}:to`, 0);
+  }
+  const ports = {};
+  for (const [table, y, side] of [[under, rowBottom, "SOUTH"], [over, GROUP_PAD.top, "NORTH"]]) {
+    for (const [id, list] of Object.entries(table)) {
+      list.sort((a, b) => a.lean - b.lean);
+      list.forEach(({ key }, k) => {
+        ports[key] = { x: nodes[id].x + (nodes[id].width * (k + 1)) / (list.length + 1), y, side };
+      });
+    }
+  }
+
+  /* Lanes under the row, the shortest nearest it. */
+  const span = ({ edge }) => Math.abs(place[edge.to] - place[edge.from]);
+  laned.sort((a, b) => (span(a) - span(b)) || (a.index - b.index));
+  const routes = {};
+  laned.forEach(({ index }, k) => {
+    const y = rowBottom + BAND.lanePad + k * BAND.laneStep;
+    const [a, b] = [ports[`${index}:from`], ports[`${index}:to`]];
+    routes[index] = [[a.x, rowBottom], [a.x, y], [b.x, y], [b.x, rowBottom]];
+  });
+  for (const [k, { index, edge }] of straight) {
+    const [a, b] = [nodes[order[k]], nodes[order[k + 1]]];
+    const y = a.y + height / 2;
+    routes[index] = [[a.x + a.width, y], [b.x, y]];
+  }
+  const lanesBottom = laned.length ? rowBottom + BAND.lanePad + (laned.length - 1) * BAND.laneStep + EDGE_LABEL.height / 2 : rowBottom;
+  return { group, nodes, ports, routes, straight: [...straight.values()], laned,
+    width: x + GROUP_PAD.side, height: lanesBottom + GROUP_PAD.bottom };
+}
+
+const shift = (box, dx, dy) => ({ ...box, x: box.x + dx, y: box.y + dy });
+const portKey = (key) => `port:${key}`;
+
+/** Points of an orthogonal route with repeated and straight-through points removed. */
+function tidy(points) {
+  const out = [];
+  for (const point of points) {
+    const last = out[out.length - 1];
+    if (last && last[0] === point[0] && last[1] === point[1]) continue;
+    const before = out[out.length - 2];
+    if (before && last && ((before[0] === last[0] && last[0] === point[0]) || (before[1] === last[1] && last[1] === point[1]))) out.pop();
+    out.push(point);
+  }
+  return out;
+}
+
+async function bandsLayout(elk, screen, sizes) {
+  const bands = screen.groups
+    .filter((group) => screen.nodes.some((node) => node.group === group.id))
+    .map((group) => bandOf(screen, group, sizes));
+  const bandOfNode = {};
+  for (const band of bands) for (const id of Object.keys(band.nodes)) bandOfNode[id] = band;
+  const crossing = screen.edges
+    .map((edge, index) => ({ edge, index }))
+    .filter(({ edge }) => bandOfNode[edge.from] !== bandOfNode[edge.to]);
+
+  const graph = {
+    id: "root",
+    layoutOptions: OUTER_OPTIONS,
+    children: bands.map((band) => ({
+      id: groupKey(band.group.id),
+      width: band.width,
+      height: band.height,
+      layoutOptions: { "elk.portConstraints": "FIXED_POS" },
+      ports: Object.entries(band.ports)
+        .filter(([key]) => crossing.some(({ index }) => key.startsWith(`${index}:`)))
+        .map(([key, port]) => ({ id: portKey(key), x: port.x, y: port.y, width: 0, height: 0,
+          layoutOptions: { "elk.port.side": port.side } })),
+    })),
+    edges: crossing.map(({ edge, index }) => ({
+      id: `edge:${index}`,
+      sources: [portKey(`${index}:from`)],
+      targets: [portKey(`${index}:to`)],
+      labels: [{ text: edge.label, width: edgeLabelWidth(edge.label), height: EDGE_LABEL.height }],
+    })),
+  };
+  const result = await elk.layout(graph);
+
+  const groups = {};
+  const nodes = {};
+  const offsets = {};
+  for (const child of result.children) {
+    const band = bands.find((b) => groupKey(b.group.id) === child.id);
+    offsets[band.group.id] = [child.x, child.y];
+    groups[band.group.id] = { x: child.x, y: child.y, width: band.width, height: band.height };
+    for (const [id, box] of Object.entries(band.nodes)) nodes[id] = shift(box, child.x, child.y);
+  }
+  const routes = {};
+  for (const band of bands) {
+    const [dx, dy] = offsets[band.group.id];
+    for (const [index, points] of Object.entries(band.routes)) routes[index] = points.map(([x, y]) => [x + dx, y + dy]);
+  }
+  for (const edge of result.edges) {
+    const index = Number(edge.id.slice("edge:".length));
+    const spec = screen.edges[index];
+    const points = [];
+    for (const section of edge.sections || []) {
+      for (const point of [section.startPoint, ...(section.bendPoints || []), section.endPoint]) points.push([point.x, point.y]);
+    }
+    const from = nodes[spec.from];
+    const to = nodes[spec.to];
+    routes[index] = tidy([[points[0][0], from.y + from.height], ...points, [points[points.length - 1][0], to.y]]);
+  }
+
+  /* Labels: inside a group first (their spots are set by the row), then ELK's, moved onto
+     their lines clear of boxes, band labels, other labels and other lines. */
+  const taken = Object.values(nodes).concat(screen.groups
+    .filter((group) => groups[group.id])
+    .map((group) => ({ x: groups[group.id].x + 10, y: groups[group.id].y + 9,
+      width: group.label.length * BAND_LABEL_CHAR + 8, height: 16 })));
+  const labels = {};
+  const allLines = (index) => Object.entries(routes).filter(([i]) => Number(i) !== index).flatMap(([, points]) => lineBoxes(points));
+  for (const band of bands) {
+    for (const { edge, index } of band.straight) {
+      const [[x1, y], [x2]] = routes[index];
+      const width = edgeLabelWidth(edge.label);
+      labels[index] = { x: (x1 + x2) / 2 - width / 2, y: y - EDGE_LABEL.height / 2, width, height: EDGE_LABEL.height };
+      taken.push(labels[index]);
+    }
+  }
+  for (const band of bands) {
+    for (const { edge, index } of band.laned) {
+      const points = routes[index];
+      const width = edgeLabelWidth(edge.label);
+      const start = { x: (points[1][0] + points[2][0]) / 2 - width / 2, y: points[1][1] - EDGE_LABEL.height / 2, width, height: EDGE_LABEL.height };
+      labels[index] = placeLabel(start, points, taken, allLines(index));
+      taken.push(labels[index]);
+    }
+  }
+  for (const edge of result.edges) {
+    const index = Number(edge.id.slice("edge:".length));
+    labels[index] = placeLabel(rect(edge.labels[0]), routes[index], taken, allLines(index));
+    taken.push(labels[index]);
+  }
+
+  const edges = screen.edges.map((_, index) => ({ index, points: routes[index], label: labels[index] }));
+  return { width: result.width, height: result.height, groups, nodes, edges };
+}
+
+/** Whether every group of `screen` fits one row at `level`'s box width. */
+function bandsFit(screen, level) {
+  const width = BOX_WIDTH.wide[level];
+  const sizes = Object.fromEntries(screen.nodes.map((node) => [node.id, { width, height: 1 }]));
+  return screen.groups
+    .filter((group) => screen.nodes.some((node) => node.group === group.id))
+    .every((group) => bandOf(screen, group, sizes).width <= MAX_BAND_WIDTH);
+}
+
+/** The wide layout of `screen` at `level`: bands, or the fallback when `bands` is false.
+    Boxes side by side share the tallest one's height; that can move boxes, so it repeats
+    until no row changes (at most three times). */
+async function wideLayout(elk, screen, level, bands) {
+  if (!bands) return layeredLayout(elk, screen, level);
+  const width = BOX_WIDTH.wide[level];
+  const sizes = {};
+  for (const node of screen.nodes) sizes[node.id] = { width, height: boxHeight(node, width, level) };
+  let layout = await bandsLayout(elk, screen, sizes);
+  for (let round = 0; round < 3; round += 1) {
+    let changed = false;
+    for (const row of rowsOf(layout.nodes)) {
+      const tallest = Math.max(...row.map((id) => layout.nodes[id].height));
+      for (const id of row) {
+        if (sizes[id].height !== tallest) {
+          sizes[id].height = tallest;
+          changed = true;
+        }
+      }
+    }
+    if (!changed) break;
+    layout = await bandsLayout(elk, screen, sizes);
+  }
+  return layout;
 }
 
 /* --- Narrow: stacked groups ---------------------------------------------- */
@@ -449,7 +711,8 @@ export async function layoutMap(map) {
   const screens = {};
   for (const [id, screen] of Object.entries(screensOf(map))) {
     const wide = {};
-    for (const level of LEVELS) wide[level] = await wideLayout(elk, screen, level);
+    const bands = LEVELS.every((level) => bandsFit(screen, level));
+    for (const level of LEVELS) wide[level] = await wideLayout(elk, screen, level, bands);
     const order = readingOrder(screen, wide.compact);
     const narrow = {};
     for (const level of LEVELS) narrow[level] = narrowLayout(screen, order, level);
