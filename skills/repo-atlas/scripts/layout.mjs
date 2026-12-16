@@ -1476,6 +1476,18 @@ function columnOrder(screen, order) {
   return tidy(improved) < tidy(order) - 1e-9 ? improved : order;
 }
 
+/** `order` with the boxes of each band that draws no arrow at `level` put in the wide view's
+    order at that level: with no arrow to straighten, a band reads the same on a phone as on a
+    wide screen (a spanning band at the Overview, for one). */
+function quietBandsInWideOrder(screen, order, wide, level) {
+  const hidden = hiddenEdges(screen, level);
+  const groupOf = Object.fromEntries(screen.nodes.map((node) => [node.id, node.group]));
+  const busy = new Set(screen.edges.flatMap((edge, index) => (
+    hidden.has(index) ? [] : [groupOf[edge.from], groupOf[edge.to]])));
+  const wideOrder = Object.fromEntries(readingOrder(screen, wide).map((group) => [group.id, group.nodes]));
+  return order.map((group) => (busy.has(group.id) || !wideOrder[group.id] ? group : { ...group, nodes: wideOrder[group.id] }));
+}
+
 /** Boxes and bands stacked in one column: `width` px boxes, `left` px from the canvas's left
     edge, each at least `minHeights[id]` tall. `rows` maps a place in the column (that of the
     upper box of a gap) to the rows of labels its gap holds: two boxes in one band are
@@ -1798,7 +1810,7 @@ export async function layoutMap(map, { fallback = false } = {}) {
     for (const level of LEVELS) wide[level] = plan ? rowsLayout(plan, screen, level) : await layeredLayout(elk, screen, level);
     const order = columnOrder(screen, readingOrder(screen, wide.compact));
     const narrow = {};
-    for (const level of LEVELS) narrow[level] = narrowLayout(screen, order, level);
+    for (const level of LEVELS) narrow[level] = narrowLayout(screen, quietBandsInWideOrder(screen, order, wide[level], level), level);
     screens[id] = { wide, narrow };
   }
   return { screens };

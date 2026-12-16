@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Screenshot a rendered repo-atlas map page, for people building the tool.
 
-Takes up to twelve screenshots: 1280 x 800 and 390 x 844, light and dark, each of the
-Overview, with a card open, and with a sub-map open (when the map has one). While it does that,
+Takes screenshots at 1280 x 800 and 390 x 844, light and dark: the Overview, Details with a
+card open, the first sub-map opened from its card, and then every sub-map at every depth (sub-maps
+inside sub-maps too), each at Overview and Details, opened by its URL hash. While it does that,
 it collects problems: console errors and warnings, page errors, requests for anything but the
 page itself, box text that overflows its box, a map wider than a phone screen, a top-level
 Overview that doesn't fit the 1280 x 800 screen without scrolling, a selected box that the open
@@ -123,6 +124,16 @@ def pick_targets(data: dict[str, Any], card: str | None, submap: str | None) -> 
     return card or next(iter(nodes)), submap or (with_submap[0] if with_submap else None)
 
 
+def submap_ids(screen: dict[str, Any]) -> list[str]:
+    """The ids of every box with a sub-map, at every depth, in reading order."""
+    found = []
+    for node in screen.get("nodes", []):
+        if node.get("children") and node["children"].get("nodes"):
+            found.append(node["id"])
+            found += submap_ids(node["children"])
+    return found
+
+
 def load_playwright() -> Callable[[], Any] | None:
     """Return Playwright's sync_playwright, or None when it isn't installed."""
     try:
@@ -198,9 +209,28 @@ def shoot_submap(page: Any, tag: str, submap: str, narrow: bool, out: Path, prob
     return path
 
 
+def shoot_every_submap(page: Any, tag: str, submaps: list[str], narrow: bool, out: Path,
+                       problems: list[str]) -> list[Path]:
+    """Open each sub-map in `submaps` by its URL hash, at Overview and at Details, check its
+    boxes and take a full-page screenshot of each."""
+    shots = []
+    page.keyboard.press("Escape")
+    for submap in submaps:
+        for level in ("overview", "details"):
+            page.evaluate("hash => { location.hash = hash; }", f"#{submap}/{level}")
+            page.wait_for_selector("#crumbs [aria-current]")
+            page.wait_for_timeout(300)
+            check_boxes(page, f"{tag} sub-map {submap} {level}", problems, narrow)
+            shots.append(out / f"{tag}-submap-{submap}-{level}.png")
+            rest_pointer(page)
+            page.screenshot(path=str(shots[-1]), full_page=True)
+    return shots
+
+
 def take_screenshots(sync_playwright: Callable[[], Any], page_path: Path, out: Path,
-                     card: str, submap: str | None) -> tuple[list[Path], list[str]]:
-    """Take every screenshot; return the files written and the problems seen."""
+                     card: str, submap: str | None, submaps: list[str] | None = None) -> tuple[list[Path], list[str]]:
+    """Take every screenshot (`submaps`: every sub-map to open by hash); return the files
+    written and the problems seen."""
     url = page_path.resolve().as_uri()
     shots: list[Path] = []
     problems: list[str] = []
@@ -227,6 +257,7 @@ def take_screenshots(sync_playwright: Callable[[], Any], page_path: Path, out: P
                 shots.append(shoot_card(page, tag, card, not narrow, out, problems))
                 if submap:
                     shots.append(shoot_submap(page, tag, submap, narrow, out, problems))
+                shots += shoot_every_submap(page, tag, submaps or [], narrow, out, problems)
                 context.close()
         browser.close()
     return shots, problems
@@ -275,8 +306,9 @@ def main(argv: list[str]) -> int:
         return 2
     out = args.out or Path(tempfile.mkdtemp(prefix="trailhead-shots-"))
     out.mkdir(parents=True, exist_ok=True)
-    print(f"card: {card}; sub-map: {submap or 'none on this map'}", file=sys.stderr)
-    shots, problems = take_screenshots(sync_playwright, args.page, out, card, submap)
+    submaps = submap_ids(data["map"])
+    print(f"card: {card}; sub-maps: {', '.join(submaps) or 'none on this map'}", file=sys.stderr)
+    shots, problems = take_screenshots(sync_playwright, args.page, out, card, submap, submaps)
     problems += line_problems
     for shot in shots:
         print(shot)

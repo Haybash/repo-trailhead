@@ -630,6 +630,17 @@ def render_shape(name: str, parent: Path, *flags: str, edit=None) -> tuple[subpr
 BUSY_PROBLEM = EXPECTED_LINE_PROBLEMS["busy"][0]
 
 
+def render_screens(map_data: dict) -> dict[str, dict]:
+    """Every screen of a map by its layout id: "_root", then each sub-map by its box's id."""
+    screens = {}
+    stack = [("_root", map_data)]
+    while stack:
+        screen_id, screen = stack.pop()
+        screens[screen_id] = screen
+        stack += [(node["id"], node["children"]) for node in screen["nodes"] if node.get("children", {}).get("nodes")]
+    return screens
+
+
 @NEEDS_NODE
 class ShapeFixtureTest(unittest.TestCase):
     """Every made-up shape (tests/fixtures/shapes/) passes the line checks on every screen,
@@ -650,6 +661,26 @@ class ShapeFixtureTest(unittest.TestCase):
                 layout = json.loads((work / "layout.json").read_text("utf-8"))
                 self.assertEqual([str(p) for p in line_checks.layout_problems(layout)], [])
                 self.assertTrue((out / "map.html").exists())
+
+    def test_a_band_with_no_arrows_keeps_the_wide_order_on_phones(self) -> None:
+        # real-shape's rules band spans the map: at the Overview it draws no arrows
+        map_data = json.loads((SHAPES / "real-shape.json").read_text("utf-8"))
+        _, work, _ = render_shape("real-shape", Path(self.tmp.name) / "real-shape")
+        layout = json.loads((work / "layout.json").read_text("utf-8"))
+        checked = 0
+        for screen_id, screen in render_screens(map_data).items():
+            for level in ("compact", "details", "sources"):
+                wide, narrow = (layout["screens"][screen_id][w][level] for w in ("wide", "narrow"))
+                arrows = [screen["edges"][edge["index"]] for edge in line_checks.drawn_edges(narrow)]
+                drawn = {box for arrow in arrows for box in (arrow["from"], arrow["to"])}
+                for group in screen["groups"]:
+                    boxes = [n["id"] for n in screen["nodes"] if n["group"] == group["id"]]
+                    if drawn.isdisjoint(boxes):
+                        with self.subTest(screen=screen_id, level=level, group=group["id"]):
+                            by = lambda view, key: sorted(boxes, key=lambda b: (view["nodes"][b][key], view["nodes"][b]["x"]))
+                            self.assertEqual(by(narrow, "y"), by(wide, "x"))
+                            checked += 1
+        self.assertGreater(checked, 0)
 
     def test_deep_shape_lays_out_every_level_of_sub_map(self) -> None:
         _, work, _ = render_shape("deep", Path(self.tmp.name) / "deep")

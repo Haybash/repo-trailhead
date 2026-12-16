@@ -236,7 +236,8 @@ lighter surfaces instead.
   (at once under reduced motion).
 - **Phones:** boxes stack in one column, group by group, tiers in the wide order. Within a
   group, boxes follow their chain of arrows, so an arrow goes to the box just below when it
-  can, and runs straight down. Any other arrow takes a lane beside the column, on the right or
+  can, and runs straight down. A band that draws no arrows at a level (a spanning band at the
+  Overview) keeps the wide view's order. Any other arrow takes a lane beside the column, on the right or
   the left, whichever side keeps it from crossing the others; lanes on one side nest 14px apart,
   shortest nearest the boxes. A box is at least tall enough to space its lane ends 14px apart.
   A lane's label sits just beside its line (3px off it), in a gap between boxes; a long one

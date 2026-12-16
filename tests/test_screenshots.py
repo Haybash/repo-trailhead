@@ -89,6 +89,15 @@ class PickTargetsTest(unittest.TestCase):
             screenshots.pick_targets(self.data, "clean-step", None)
 
 
+class SubmapIdsTest(unittest.TestCase):
+    def test_every_sub_map_at_every_depth_in_reading_order(self) -> None:
+        deep = json.loads((FIXTURES / "shapes" / "deep.json").read_text("utf-8"))
+        self.assertEqual(screenshots.submap_ids(deep), ["platform", "storage"])
+
+    def test_a_map_without_sub_maps_has_none(self) -> None:
+        self.assertEqual(screenshots.submap_ids({"nodes": [{"id": "a"}, {"id": "b", "children": {"nodes": []}}]}), [])
+
+
 class MainTest(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()

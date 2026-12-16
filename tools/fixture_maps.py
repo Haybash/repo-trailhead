@@ -83,8 +83,8 @@ def unexpected(name: str, problems: list[str]) -> list[str]:
 
 
 def shoot(page: Path, out: Path, name: str) -> list[str]:
-    """Run tools/screenshots.py on `page` (it opens the first sub-map itself); print its
-    summary and return its problem lines."""
+    """Run tools/screenshots.py on `page` (it opens every sub-map at every depth itself); print
+    its summary and return its problem lines."""
     shot = subprocess.run([sys.executable, str(SCREENSHOTS), str(page), "--out", str(out / name)],
                           capture_output=True, text=True, check=False)
     lines = shot.stderr.splitlines()
