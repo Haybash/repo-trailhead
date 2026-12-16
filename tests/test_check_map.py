@@ -301,9 +301,14 @@ class CheckMapTests(unittest.TestCase):
         self.assertTrue(any("generated_on: '15/12/2026' is not a YYYY-MM-DD date" in p for p in problems), problems)
         self.assertTrue(any("'Readings Box' must be lower-case letters" in p for p in problems), problems)
 
+    def test_the_do_not_edit_note_is_required_word_for_word(self) -> None:
+        expected = f"note: must be exactly {json.dumps(check_map.NOTE)}"
+        self.assertOnly(self.problems(lambda m: m.pop("note")), expected)
+        self.assertOnly(self.problems(lambda m: m.update(note="Hand-tuned map")), expected)
+
     def test_older_format_version_is_refused(self) -> None:
         problems = self.problems(lambda m: m.update(schema_version=2))
-        self.assertOnly(problems, "schema_version: must be 3, found 2; run `trailhead upgrade <repo>`")
+        self.assertOnly(problems, "schema_version: must be 4, found 2; run `trailhead upgrade <repo>`")
 
     def test_spans_is_all_or_absent(self) -> None:
         self.assertEqual(self.problems(lambda m: m["groups"][2].update(spans="all")), [])
@@ -412,10 +417,22 @@ class CheckCommandTests(unittest.TestCase):
         (self.out / "map.json").write_text(old, encoding="utf-8")
         result = self.run_trailhead("upgrade")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("upgraded from version 2 to 3", result.stderr)
+        self.assertIn("upgraded from version 2 to 4", result.stderr)
         new = (self.out / "map.json").read_text(encoding="utf-8")
-        self.assertEqual(new, old.replace('"schema_version": 2', '"schema_version": 3'))
-        self.assertIn("already version 3", self.run_trailhead("upgrade").stderr)
+        self.assertEqual(new, old.replace('"schema_version": 2', '"schema_version": 4'))
+        self.assertIn("already version 4", self.run_trailhead("upgrade").stderr)
+
+    def test_upgrade_adds_the_note_to_a_map_without_it(self) -> None:
+        old_map = {key: value for key, value in GOOD_MAP.items() if key != "note"}
+        for indent in (2, None):
+            with self.subTest(indent=indent):
+                old = json.dumps({**old_map, "schema_version": 3}, indent=indent)
+                (self.out / "map.json").write_text(old, encoding="utf-8")
+                self.assertEqual(self.run_trailhead("upgrade").returncode, 0)
+                new = (self.out / "map.json").read_text(encoding="utf-8")
+                self.assertEqual(json.loads(new), {**old_map, "schema_version": 4, "note": check_map.NOTE})
+                if indent:
+                    self.assertTrue(new.startswith('{\n  "note": '))
 
     def test_upgrade_refuses_an_unknown_version(self) -> None:
         (self.out / "map.json").write_text(json.dumps({**GOOD_MAP, "schema_version": 9}), encoding="utf-8")

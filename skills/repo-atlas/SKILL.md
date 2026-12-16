@@ -27,6 +27,13 @@ connecting them, in `map.json`. Run every step yourself, from scan to finished p
   `map.json` into the `--out` folder. Suggest adding `.trailhead/` to the repo's `.gitignore`, but
   don't edit it unasked.
 
+## Maps are outputs
+
+`map.json`, `map.html` and `map.svg` come only from running this skill. Never edit them by hand
+afterwards, and never ask the user to. If the map needs something the facts and the repo's docs
+don't give you, don't invent it or patch it in: tell the user which doc should say it, and
+suggest the change. Every `map.json` starts with the `note` field from the format, word for word.
+
 ## Steps
 
 1. Run `trailhead scan REPO`. Then read `facts.json` and the repo's top README before anything

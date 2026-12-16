@@ -413,6 +413,7 @@ h1 {
 .key-outside { width: 26px; height: 14px; border: 1px dashed var(--edge); border-radius: 4px; }
 .key-link { color: var(--link); text-decoration: underline; text-underline-offset: 0.18em; }
 .snapshot { margin: 0; }
+.generated { margin: 0; flex-basis: 100%; }
 
 .no-script { max-width: 1280px; margin: 0 auto; padding: 0 var(--space-xl) var(--space-xl); }
 

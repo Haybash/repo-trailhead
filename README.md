@@ -61,10 +61,13 @@ as a page, so the link is most useful in a local clone or from a site that serve
 Links inside the page point to the files on GitHub at the mapped commit when the repo is on
 GitHub, and to relative paths otherwise.
 
-## Edit and rebuild without AI
+## Rebuild without AI
 
+`map.json`, `map.html` and `map.svg` are outputs: don't edit them by hand. To change what the
+map says, rerun the skill; when the repo's docs don't say something the map needs, fix the docs.
 `map.json` is plain JSON (format: [shared/schema/map.schema.md](shared/schema/map.schema.md)).
-Change it by hand, then run these from this repo's root:
+These commands re-check, re-draw or upgrade a map without changing its content; run them from
+this repo's root:
 
 ```sh
 ./trailhead scan  <repo>   # refresh facts.json, if the repo changed
@@ -75,10 +78,9 @@ Change it by hand, then run these from this repo's root:
 
 `render` draws nothing while `check` reports problems, and nothing while the layout's lines
 break the line rules ([docs/DESIGN.md](docs/DESIGN.md), "Line rules"): it prints each failed
-check and how far over its limit it is. Fix the content (regroup, move detail into a sub-map,
-mark a group of rules or tests `"spans": "all"`, drop a weak arrow) and render again. If that
-can't fix it, `--fallback-layout` tries ELK's layout, and `--draw-anyway` draws the page with a
-warning. `render` also sets `generated_on` in `map.json` to the day it draws. Exit codes: 0
+check and how far over its limit it is. The skill then fixes the content and renders again
+(SKILL.md); without it, `--fallback-layout` tries ELK's layout, and `--draw-anyway` draws the
+page with a warning. `render` also sets `generated_on` in `map.json` to the day it draws. Exit codes: 0
 done, 1 the map or its lines have problems, 2 the command couldn't run.
 
 ## Development

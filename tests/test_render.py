@@ -22,6 +22,7 @@ from fixture_repos import (EXPECTED_LINE_PROBLEMS, FIXTURES, MAP_FIXTURES, ROOT,
                             make_map_fixture)
 
 sys.path.insert(0, str(ROOT / "skills" / "repo-atlas" / "scripts"))
+import check_map
 import line_checks
 import render
 
@@ -280,7 +281,8 @@ def lanes_map() -> dict:
              ("board", "kit", "feeds"), ("kit", "site", "freezes episode pages"),
              ("site", "guard", "checks with"), ("kit", "guard", "checks with")]
     return {
-        "schema_version": 3,
+        "note": check_map.NOTE,
+        "schema_version": 4,
         "repo": {"name": "lanes", "purpose": "Test map", "commit": "a" * 40, "generated_on": "2026-12-15"},
         "layout_type": "layered",
         "groups": [{"id": g, "label": g.title(), "tone": i + 1} for i, g in enumerate(groups)],
@@ -512,7 +514,8 @@ def one_box_map(**fields: str) -> dict:
     box = {"id": "only", "label": "Short", "icon": "box", "group": "g", "folder": "src/",
            "purpose": "Does one thing", "sources": ["README.md"], **fields}
     return {
-        "schema_version": 3,
+        "note": check_map.NOTE,
+        "schema_version": 4,
         "repo": {"name": "one", "purpose": "Test map", "commit": "a" * 40, "generated_on": "2026-12-16"},
         "layout_type": "layered",
         "groups": [{"id": "g", "label": "Group", "tone": 1}],

@@ -99,6 +99,12 @@ Adapted from AI Guidance Toolkit 2.8.0 (core layer). Ledger: README, "Agent guid
   dark, a card open and a sub-map open. Review every screenshot, fix the problems it reports,
   and keep the files out of the repo. If it prints "skipped", say so in the handoff. This is a
   developer check only: Playwright stays out of `package.json` and the skill.
+- **No hand edits to generated maps (D21).** `map.json`, `map.html` and `map.svg` are outputs;
+  nobody edits them by hand, people or build sessions. Fix the cause and regenerate: a skill or
+  tool problem in this repo (SKILL.md, scanner, checks, template); a fact the mapped repo's docs
+  don't state goes to its owner as a suggested doc change, never into the map. `trailhead
+  render` and `trailhead upgrade` may re-draw or upgrade a map; content changes only by a skill
+  run.
 - **Line rules.** Any change to the layout, template or renderer must pass the line checks on
   every fixture and tools/screenshots.py. The report includes before/after screenshots and the
   numbers table. No per-repo tuning. Run `python3 tools/fixture_maps.py <scratch folder>
