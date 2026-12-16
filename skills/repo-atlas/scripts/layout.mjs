@@ -529,7 +529,7 @@ function improveOrder(plan) {
    order a local search finds. Each is ranked by orderCost, and the first SEARCH_BUDGET are
    drawn at every level, with the phone views that follow from them, and measured with the line
    checks (line_checks.mjs): the one with the fewest counts past their limits wins, then the
-   fewest counts in all, then the lowest orderCost. The budget counts candidates, not time, so
+   fewest counts in all, an arrow that points up counted with them, then the lowest orderCost. The budget counts candidates, not time, so
    one map.json always gives one layout.
 
    Row orders follow the flow: an arrow inside a row runs left to right, a box with only
@@ -1815,9 +1815,20 @@ export function screensOf(map) {
 
 /* --- One screen -------------------------------------------------------------- */
 
-/** How far a set of views is from the line rules (line_checks.mjs's viewScore, summed). */
+/** The arrows of `view` that end higher up than they start: flow reads top to bottom, so each
+    one costs a layout as much as a crossing within its limit. */
+function upArrows(view) {
+  return view.edges.filter((edge) => edge.points && edge.points.length >= 2
+    && edge.points[edge.points.length - 1][1] < edge.points[0][1] - 1).length;
+}
+
+/** How far a set of views is from the line rules (line_checks.mjs's viewScore, summed), with
+    each arrow that points up added to `raw`. */
 function scoreOf(views) {
-  return views.map(viewScore).reduce((sum, one) => ({ over: sum.over + one.over, raw: sum.raw + one.raw }), { over: 0, raw: 0 });
+  return views.map((view) => {
+    const { over, raw } = viewScore(view);
+    return { over, raw: raw + upArrows(view) };
+  }).reduce((sum, one) => ({ over: sum.over + one.over, raw: sum.raw + one.raw }), { over: 0, raw: 0 });
 }
 
 const better = (a, b) => a.over < b.over || (a.over === b.over && a.raw < b.raw);

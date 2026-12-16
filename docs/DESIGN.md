@@ -262,7 +262,9 @@ reasons, are in `skills/repo-atlas/scripts/line_checks.py`, the same for every r
   row leaves and enters its boxes on the side facing its other end, so it passes under none of
   their other arrows.
 - **Search, then fallback.** The layout tries the layerings and orders itself and keeps the
-  one that best meets these rules at every level and both widths together. If even that breaks
+  one that best meets these rules at every level and both widths together. Flow reads top to
+  bottom: an arrow that points up counts against a layout like a crossing, so a band sits above
+  the bands it feeds unless two bands feed each other. If even that breaks
   a rule, the wide views use the phone column at wide box width when it breaks fewer, or the
   phone layout itself when that breaks fewer still (it is checked anyway, so the fallback never
   breaks a rule the phone keeps): clean lines, though a tall map may no longer fit one screen.

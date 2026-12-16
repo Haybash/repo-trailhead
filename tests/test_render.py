@@ -550,6 +550,18 @@ class FlowOrderTest(unittest.TestCase):
                     xs = [view["nodes"][n]["x"] for n in row]
                     self.assertEqual(xs, sorted(xs))
 
+    def test_tiers_follow_the_arrows(self) -> None:
+        """skill-run-c's top screen: the episode band feeds the publish band, but the search
+        put the publish band on top, so that arrow pointed up in every view. An arrow that
+        points up now counts against a layout, and none is needed here."""
+        data = json.loads((SHAPES / "skill-run-c.json").read_text("utf-8"))
+        for width, levels in layout_of(data, "tiers")["screens"]["_root"].items():
+            for level, view in levels.items():
+                with self.subTest(width=width, level=level):
+                    up = [edge["index"] for edge in view["edges"]
+                          if edge.get("points") and edge["points"][-1][1] < edge["points"][0][1] - 1]
+                    self.assertEqual(up, [])
+
 
 @NEEDS_NODE
 class LineMeasureCopyTest(unittest.TestCase):
