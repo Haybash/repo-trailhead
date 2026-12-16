@@ -107,15 +107,20 @@ python3 -m pip install --user playwright && python3 -m playwright install chromi
 python3 tools/screenshots.py path/to/map.html --out /tmp/trailhead-shots
 ```
 
-The screenshot script also runs the line checks on every screen and level, and prints the top
-screen's Overview measures. To measure a layout without a browser:
+The screenshot script also runs the line checks on every screen and level and in every hover
+view (the arrows a hovered box shows), and prints the top screen's Overview measures. It hovers
+each box in turn with one screenshot per box in `hover/`, and puts them all on a contact sheet
+(`hover-sheet.png`).
+
+To measure a layout without a browser (add `--map` for the hover views and the scored measures):
 
 ```sh
-python3 tools/layout_metrics.py path/to/.trailhead/layout.json
+python3 tools/layout_metrics.py path/to/.trailhead/layout.json [--map path/to/map.json]
 ```
 
 To render every fixture map (the sample repos' maps and the made-up shapes in
-`tests/fixtures/shapes/`), print each view's measures and screenshot each page:
+`tests/fixtures/shapes/`), print each view's measures (with its hover views' totals) and
+screenshot each page:
 
 ```sh
 python3 tools/fixture_maps.py /tmp/trailhead-fixtures --shots [--extra path/to/map.html]

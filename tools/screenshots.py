@@ -2,15 +2,18 @@
 """Screenshot a rendered repo-atlas map page, for people building the tool.
 
 Takes screenshots at 1280 x 800 and 390 x 844, light and dark: the Overview, Details with no
-card open, Details with a card open, the first sub-map opened from its card, and then every sub-map at every depth (sub-maps
-inside sub-maps too), each at Overview and Details, opened by its URL hash. While it does that,
-it collects problems: console errors and warnings, page errors, requests for anything but the
-page itself, box text that overflows its box, a map wider than a phone screen, a top-level
-Overview that doesn't fit the 1280 x 800 screen without scrolling, a selected box that the open
-card hides or that sits partly off screen, and (at 1280 px) an open card that covers the level
-switch. It also runs the line checks (skills/repo-atlas/scripts/line_checks.py: crossings,
-bends, short jogs, spacing, labels) on every screen of the page's layout, wide and narrow, at
-every level, and reports any measure over its limit.
+card open, Details with a card open, the first sub-map opened from its card, and then every
+sub-map at every depth (sub-maps inside sub-maps too), each at Overview and Details, opened by
+its URL hash. Then, at the Overview of every screen, it hovers each box in turn and takes one
+screenshot per box (hover/), and puts every hover shot of the page on one contact sheet
+(hover-sheet.png). While it does that, it collects problems: console errors and warnings, page
+errors, requests for anything but the page itself, box text that overflows its box, a map
+wider than a phone screen, a top-level Overview that doesn't fit the 1280 x 800 screen without
+scrolling, a selected box that the open card hides or that sits partly off screen, (at 1280 px)
+an open card that covers the level switch, and a hovered box that shows a different number of
+arrows at full strength than the line checks measure for it. It also runs the line checks
+(skills/repo-atlas/scripts/line_checks.py) on every screen of the page's layout, wide and
+narrow, at every level, and on every hover view, and reports any measure over its limit.
 
 Playwright is not a dependency of this repo. Install it for your user, outside the
 repo: `python3 -m pip install --user playwright` and `python3 -m playwright install
@@ -23,6 +26,7 @@ Exit codes: 0 done with no problems (or skipped), 1 problems found, 2 can't run.
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import re
 import sys
@@ -236,12 +240,77 @@ def shoot_every_submap(page: Any, tag: str, submaps: list[str], narrow: bool, ou
     return shots
 
 
+# Runs in the page: how many arrows the canvas shows at full strength.
+NEAR_JS = "() => document.querySelectorAll('#map-canvas .edge.is-near').length"
+
+
+def shoot_hovers(page: Any, tag: str, data: dict[str, Any], out: Path, problems: list[str]) -> list[Path]:
+    """At the Overview of every screen, hover each box in turn, check it shows its own arrows
+    (line_checks.focus_sets) and take a full-page screenshot of each."""
+    shots = []
+    narrow = tag.startswith("390")
+    (out / "hover").mkdir(parents=True, exist_ok=True)
+    for screen_id, screen in line_checks.screens_of(data["map"]).items():
+        hash_ = "#overview" if screen_id == line_checks.ROOT else f"#{screen_id}/overview"
+        page.evaluate("hash => { location.hash = hash; }", hash_)
+        page.wait_for_timeout(300)
+        view = data["layout"]["screens"][screen_id]["narrow" if narrow else "wide"]["compact"]
+        routed = {edge["index"] for edge in view["edges"] if edge.get("reveal" if edge.get("hidden") else "points")}
+        for box, indexes in line_checks.focus_sets(screen).items():
+            page.hover(f'.node[data-id="{box}"]')
+            page.wait_for_timeout(220)
+            expected = len([index for index in indexes if index in routed])
+            shown = page.evaluate(NEAR_JS)
+            if shown != expected:
+                problems.append(f"{tag} {screen_id} {box} hovered: {shown} arrows shown, {expected} expected")
+            shots.append(out / "hover" / f"{tag}-{screen_id}-{box}.png")
+            page.screenshot(path=str(shots[-1]), full_page=True)
+        rest_pointer(page)
+    return shots
+
+
+SHEET_STYLE = """body { margin: 16px; font: 13px system-ui, sans-serif; background: #f4f4f2; color: #222; }
+h2 { font-size: 15px; margin: 20px 0 8px; } .grid { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+figure { margin: 0; background: #fff; padding: 6px; border: 1px solid #ddd; }
+figcaption { margin-top: 4px; font-size: 12px; } img.w1280 { width: 420px; } img.w390 { width: 160px; }"""
+
+
+def contact_sheet(sync_playwright: Callable[[], Any], shots: list[Path], out: Path, title: str) -> Path:
+    """Put `shots` (hover/<width>-<scheme>-<screen>-<box>.png) on one page, a section per width
+    and scheme, and screenshot it as hover-sheet.png."""
+    sections: dict[str, list[Path]] = {}
+    for shot in shots:
+        sections.setdefault("-".join(shot.stem.split("-")[:2]), []).append(shot)
+    parts = [f"<!DOCTYPE html><meta charset='utf-8'><style>{SHEET_STYLE}</style><h1>{html.escape(title)}: hover views</h1>"]
+    for name, files in sections.items():
+        parts.append(f"<h2>{html.escape(name)}</h2><div class='grid'>")
+        for shot in files:
+            caption = html.escape(shot.stem.split("-", 2)[2])
+            parts.append(f"<figure><img class='w{name.split('-')[0]}' src='hover/{html.escape(shot.name)}'>"
+                         f"<figcaption>{caption}</figcaption></figure>")
+        parts.append("</div>")
+    sheet_page = out / "hover-sheet.html"
+    sheet_page.write_text("".join(parts), encoding="utf-8")
+    sheet = out / "hover-sheet.png"
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(headless=True)
+        page = browser.new_page(viewport={"width": 1800, "height": 1000})
+        page.goto(sheet_page.resolve().as_uri())
+        page.wait_for_load_state("networkidle")
+        page.screenshot(path=str(sheet), full_page=True)
+        browser.close()
+    return sheet
+
+
 def take_screenshots(sync_playwright: Callable[[], Any], page_path: Path, out: Path,
-                     card: str, submap: str | None, submaps: list[str] | None = None) -> tuple[list[Path], list[str]]:
-    """Take every screenshot (`submaps`: every sub-map to open by hash); return the files
-    written and the problems seen."""
+                     card: str, submap: str | None, submaps: list[str] | None = None,
+                     data: dict[str, Any] | None = None) -> tuple[list[Path], list[str]]:
+    """Take every screenshot (`submaps`: every sub-map to open by hash; `data`: the page's data,
+    for the hover shots and their contact sheet); return the files written and the problems
+    seen."""
     url = page_path.resolve().as_uri()
     shots: list[Path] = []
+    hovers: list[Path] = []
     problems: list[str] = []
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True)
@@ -268,8 +337,12 @@ def take_screenshots(sync_playwright: Callable[[], Any], page_path: Path, out: P
                 if submap:
                     shots.append(shoot_submap(page, tag, submap, narrow, out, problems))
                 shots += shoot_every_submap(page, tag, submaps or [], narrow, out, problems)
+                if data is not None:
+                    hovers += shoot_hovers(page, tag, data, out, problems)
                 context.close()
         browser.close()
+    if hovers:
+        shots += hovers + [contact_sheet(sync_playwright, hovers, out, page_path.parent.name or page_path.name)]
     return shots, problems
 
 
@@ -285,12 +358,12 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
 
 def line_report(data: dict[str, Any]) -> tuple[list[str], list[str]]:
     """The arrow measures of the top screen's Overview (wide and narrow), and the problems:
-    each measure over its limit (line_checks.LIMITS) on any screen, width or level."""
+    each measure over its limit (line_checks.LIMITS) on any screen, width, level or hover view."""
     try:
         layout = data["layout"]
         summaries = [f"lines {width}: {line_checks.measure(layout['screens']['_root'][width]['compact']).summary()}"
                      for width in ("wide", "narrow")]
-        problems = [f"lines: {problem}" for problem in line_checks.layout_problems(layout)]
+        problems = [f"lines: {problem}" for problem in line_checks.layout_problems(layout, data.get("map"))]
     except (KeyError, TypeError, line_checks.LineCheckError) as err:
         raise ScreenshotError(f"the page's layout can't be measured: {err}") from err
     return summaries, problems
@@ -318,7 +391,7 @@ def main(argv: list[str]) -> int:
     out.mkdir(parents=True, exist_ok=True)
     submaps = submap_ids(data["map"])
     print(f"card: {card}; sub-maps: {', '.join(submaps) or 'none on this map'}", file=sys.stderr)
-    shots, problems = take_screenshots(sync_playwright, args.page, out, card, submap, submaps)
+    shots, problems = take_screenshots(sync_playwright, args.page, out, card, submap, submaps, data)
     problems += line_problems
     for shot in shots:
         print(shot)

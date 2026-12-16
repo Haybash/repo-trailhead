@@ -155,6 +155,40 @@ class ShotListTest(unittest.TestCase):
             self.assertEqual(steps[shot + 1], ("click", '[data-id="runner"] .node-hit'))
 
 
+class HoverShotTest(unittest.TestCase):
+    """Each box is hovered in turn at the Overview of every screen, shot, and checked to show
+    the arrows the line checks measure for it."""
+
+    DATA = {
+        "map": {"groups": [{"id": "g"}], "nodes": [{"id": "a", "group": "g"}, {"id": "b", "group": "g"}],
+                "edges": [{"from": "a", "to": "b"}]},
+        "layout": {"screens": {"_root": {width: {"compact": {"edges": [{"index": 0, "points": [[0, 0], [9, 0]]}]}}
+                                         for width in ("wide", "narrow")}}},
+    }
+
+    def page(self, shown: int) -> mock.MagicMock:
+        page = mock.MagicMock()
+        page.evaluate.side_effect = lambda script, *args: shown if script == screenshots.NEAR_JS else None
+        return page
+
+    def test_every_box_is_hovered_and_shot(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            page = self.page(1)
+            problems: list[str] = []
+            shots = screenshots.shoot_hovers(page, "1280-light", self.DATA, Path(tmp), problems)
+            self.assertEqual(problems, [])
+            self.assertEqual([shot.name for shot in shots], ["1280-light-_root-a.png", "1280-light-_root-b.png"])
+            hovered = [c[1][0] for c in page.method_calls if c[0] == "hover"]
+            self.assertEqual(hovered, ['.node[data-id="a"]', '.node[data-id="b"]'])
+
+    def test_a_box_showing_other_arrows_is_a_problem(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            problems: list[str] = []
+            screenshots.shoot_hovers(self.page(0), "390-dark", self.DATA, Path(tmp), problems)
+            self.assertEqual(problems, ["390-dark _root a hovered: 0 arrows shown, 1 expected",
+                                        "390-dark _root b hovered: 0 arrows shown, 1 expected"])
+
+
 class LineReportTest(unittest.TestCase):
     """The line checks of every view, from the page's own layout."""
 

@@ -7,8 +7,11 @@ For each fixture (tests/fixture_repos.py's MAP_FIXTURES: the fixture folders' ma
 made-up shapes in tests/fixtures/shapes/), it builds the fixture's git repo, runs
 `trailhead scan` and `trailhead render`, and prints one line of measures per view: crossings,
 arrows over two bends, short jogs, spacing problems, labels off their arrow, labels nearer
-another arrow, rows past the widest row and rows off centre. A page whose layout fails the line checks is still drawn (--draw-anyway), so it
-can be looked at. A problem a fixture is meant to show (fixture_repos.EXPECTED_LINE_PROBLEMS,
+another arrow, arrows through or along a box, band crossings, rows past the widest row and rows
+off centre; then, over the view's hover views (each box's arrows as the page shows them while
+it is hovered), the measures over their limits, the arrows through or along a box and the band
+crossings, each summed. A page whose layout fails the line checks is still drawn
+(--draw-anyway), so it can be looked at. A problem a fixture is meant to show (fixture_repos.EXPECTED_LINE_PROBLEMS,
 for example the tangle shape's crossings) is printed as "expected" and doesn't fail the run, nor
 does any other problem of that fixture (its page is drawn anyway, untidy); if the listed problem
 stops showing, that is a failure, so the fixture keeps testing the failure path.
@@ -35,7 +38,22 @@ from fixture_repos import EXPECTED_LINE_PROBLEMS, MAP_FIXTURES, make_map_fixture
 TRAILHEAD = ROOT / "trailhead"
 SCREENSHOTS = ROOT / "tools" / "screenshots.py"
 COLUMNS = ("crossings", "over_two_bends", "short_jogs", "spacing", "labels_off_line", "labels_near_other",
-           "rows_past_widest", "rows_off_centre")
+           "box_overlaps", "band_crossings", "rows_past_widest", "rows_off_centre")
+HOVER_COLUMNS = ("hover_over", "hover_boxes", "hover_bands")
+
+
+def hover_numbers(screen: dict, view: dict) -> tuple[int, int, int]:
+    """Over the hover views of `view` (a view of `screen`): measures over their limits, arrows
+    through or along a box, and band crossings, each summed."""
+    over = boxes = bands = 0
+    for indexes in line_checks.focus_sets(screen).values():
+        if not indexes:
+            continue
+        found = line_checks.measure(line_checks.hover_view(view, indexes))
+        over += sum(getattr(found, key) > rule.value(found.arrows) for key, rule in line_checks.LIMITS.items())
+        boxes += found.box_overlaps
+        bands += found.band_crossings
+    return over, boxes, bands
 
 
 def trailhead(*args: object) -> subprocess.CompletedProcess:
@@ -64,10 +82,12 @@ def render_fixture(name: str, out: Path) -> tuple[Path | None, list[str]]:
     if rendered.returncode != 0:
         return None, problems + [f"render failed: {rendered.stderr.strip()}"]
     layout = json.loads((work / "layout.json").read_text("utf-8"))
+    screens = line_checks.screens_of(map_data)
     for screen_id, width, level, view in line_checks.views(layout):
         found = line_checks.measure(view)
         numbers = " ".join(f"{getattr(found, key):>2}" for key in COLUMNS)
-        print(f"{name:<18} {screen_id:<15} {width:<6} {level:<8} {found.arrows:>3} arrows  {numbers}")
+        hover = " ".join(f"{value:>2}" for value in hover_numbers(screens[screen_id], view))
+        print(f"{name:<18} {screen_id:<15} {width:<6} {level:<8} {found.arrows:>3} arrows  {numbers}  hover {hover}")
     return page_dir / "map.html", problems
 
 
@@ -111,7 +131,7 @@ def main(argv: list[str]) -> int:
     if args.out.exists() and any(args.out.iterdir()):
         print(f"fixture_maps: {args.out} is not empty", file=sys.stderr)
         return 2
-    print(f"{'fixture':<18} {'screen':<15} {'width':<6} {'level':<8} arrows   " + " ".join(COLUMNS))
+    print(f"{'fixture':<18} {'screen':<15} {'width':<6} {'level':<8} arrows   " + " ".join(COLUMNS) + "  " + " ".join(HOVER_COLUMNS))
     failed = False
     pages = []
     for name in args.only or sorted(MAP_FIXTURES):
