@@ -1,0 +1,87 @@
+---
+name: trailhead-map
+description: Builds a one-screen visual map of a repository, a self-contained HTML page showing how its parts fit together, with every box linked to the real files and docs behind it. Use when asked to map, visualise or give an overview of a repository's structure, for example "map this repo".
+---
+
+# trailhead-map
+
+Make a calm, one-screen map of a repository for someone new to it. Scripts collect the facts and
+draw the page. Your job is the judgment in the middle: choosing the boxes, naming them and
+connecting them, in `map.json`. Run every step yourself, from scan to finished page.
+
+## Setup
+
+- **The command.** Let `SKILL_DIR` be the folder that holds this file. Every scripted step runs
+  through `python3 "$SKILL_DIR/../../trailhead"` (below, just `trailhead`). The path works when
+  this folder is a symlink, because the system resolves the link first.
+- **Needs** Python 3.10+, Node 18+ and git. If `trailhead check` says lucide-static is missing,
+  run `npm ci` once in `$SKILL_DIR/../..`.
+- **The repo** is the root of the git repo the user wants mapped (`REPO` below), usually the
+  current workspace.
+- **Folders.** By default facts go to `REPO/.trailhead/` and the page to `REPO/docs/trailhead/`.
+  If the user wants the output somewhere else (for example a scratch folder, to review it before
+  it goes into the repo), add `--work <folder>` and `--out <folder>` to every command, and write
+  `map.json` into the `--out` folder. Suggest adding `.trailhead/` to the repo's `.gitignore`, but
+  don't edit it unasked.
+
+## Steps
+
+1. Run `trailhead scan REPO`. Then read `facts.json` and the repo's top README before anything
+   else. `shared/schema/facts.schema.md` (in `$SKILL_DIR/../..`) explains each field.
+2. Find the repo's purpose in one line, in the README's own words where possible.
+3. Choose the top-level boxes by what each part is for, seen from the reader's side. Merge folders
+   that serve one purpose. Split a folder only when it does two unrelated jobs.
+4. Use at most 9 boxes per screen; fewer is better for a small repo. When more parts matter, nest
+   them under a parent box as a sub-map (`children`). Never add a box just to fill space.
+5. Name each box in plain words, at most 8 words, by purpose: "Weekly dashboard", not `scripts/`.
+   Put the main folder or file in `folder`. Pick a Lucide icon that fits the purpose.
+6. Draw an edge only when the facts show a link: an import (`code_links`), a doc link
+   (`docs[].links`), a script that reads or writes another part's files, or the README saying so.
+   Label it with a short verb phrase: "builds", "feeds", "documents".
+7. Quote the side-card text from the doc that owns the part: copy one or two sentences word for
+   word, with the doc's path and heading as `source`. Drop Markdown marks (link brackets,
+   backticks, emphasis), since the page shows plain text. Write a one-line `purpose` for every box; it
+   stands alone only when no doc covers the part. Never write values (see below).
+8. Put every top-level folder and top-level doc in some box's `sources` or in `skipped`, with a
+   reason.
+9. Run `trailhead check REPO`. Fix everything it reports and run it again, until it passes.
+10. Run `trailhead render REPO`, which computes the layout and writes the page. Report the paths
+    of `map.html`, `map.json` and `map.svg`, and summarise the boxes in a few lines.
+
+## Writing map.json
+
+The format, with an example, is `shared/schema/map.schema.md` (in `$SKILL_DIR/../..`). Read it
+before writing the file. Points that are easy to miss:
+
+- `repo.commit` is `facts.json`'s `repo.commit`; `generated_on` is today's date.
+- Ids are lower-case words joined by hyphens, unique across the whole map, sub-maps included.
+- Groups are coloured bands of related boxes. Use 2 to 4 groups per screen, each with its own
+  `tone` from 1 to 6. A group needs at least one box.
+- Icons: any name from `node_modules/lucide-static/icons/` without `.svg`. To find one, search
+  `node_modules/lucide-static/tags.json`, which lists keywords for each icon.
+- `sources` can name folders (`src/pipeline`) or files. Cite what the box really stands for.
+- `kind` on edges: `flow` when data or work moves along it, `uses` when one part calls or reads
+  the other, `optional` when it happens only sometimes.
+
+## Judging the grouping
+
+Before running the check, read your boxes as the newcomer would:
+
+- Would they recognise each box from its label alone, without knowing the folder names?
+- Does the first screen show the main path through the repo (what goes in, what happens, what
+  comes out), with supporting parts (tests, docs, tooling) grouped apart from it?
+- Is anything the repo's own docs call archived, old or superseded shown as a main part? Put it
+  in `skipped`, or in one small "Archive" box if a newcomer needs to know it exists.
+- Is every edge backed by a fact you can point to?
+
+## Structure, never values
+
+The page may be shared more widely than the repo. Show what the parts are and how they connect,
+never what they hold: no account numbers, balances, amounts, prices, tokens, keys, emails, names
+of people or other personal details, even when the repo's docs contain them. When a quote would
+carry a value, pick another sentence or write the purpose line instead. `trailhead check` catches
+common patterns (emails, amounts, long digit runs, tokens), but not everything: you are the first
+check.
+
+If the check flags text that is not a value (for example a version string), add that exact text
+as a line in the work folder's `allow.txt`, and say so in your report.

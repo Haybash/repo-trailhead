@@ -1,0 +1,273 @@
+"""Tests for check_map.py and `trailhead check`: one passing map and one broken map per check."""
+
+from __future__ import annotations
+
+import copy
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from fixture_repos import FIXTURES, ROOT, make_fixture_repo
+
+sys.path.insert(0, str(ROOT / "shared" / "scan"))
+sys.path.insert(0, str(ROOT / "skills" / "trailhead-map" / "scripts"))
+import check_map
+import scan
+
+ICONS = {"play", "workflow", "database", "settings", "book-open", "file-input", "filter", "file-text"}
+
+
+def setUpModule() -> None:
+    """Scan the mixed fixture once; every test checks a variant of its passing map."""
+    global FACTS, GOOD_MAP
+    with tempfile.TemporaryDirectory() as tmp:
+        FACTS = scan.scan_repo(make_fixture_repo("mixed", Path(tmp)))
+    GOOD_MAP = json.loads((FIXTURES / "map_mixed.json").read_text("utf-8"))
+    GOOD_MAP["repo"]["commit"] = FACTS["repo"]["commit"]
+
+
+def node(data: dict, node_id: str) -> dict:
+    """Return the node with `node_id`, searching sub-maps too."""
+    stack = list(data["nodes"])
+    while stack:
+        item = stack.pop()
+        if item["id"] == node_id:
+            return item
+        stack += item.get("children", {}).get("nodes", [])
+    raise KeyError(node_id)
+
+
+class CheckMapTests(unittest.TestCase):
+    """Each broken map gives exactly the expected problem."""
+
+    def problems(self, mutate, allowed: set[str] | None = None) -> list[str]:
+        data = copy.deepcopy(GOOD_MAP)
+        mutate(data)
+        return check_map.check_map(data, FACTS, ICONS, allowed or set())
+
+    def assertOnly(self, problems: list[str], *expected: str) -> None:
+        self.assertEqual(len(problems), len(expected), problems)
+        for problem, text in zip(problems, expected):
+            self.assertIn(text, problem)
+
+    def test_good_map_passes(self) -> None:
+        self.assertEqual(check_map.check_map(GOOD_MAP, FACTS, ICONS, set()), [])
+
+    # Sources and quotes point at tracked files.
+
+    def test_source_that_is_not_tracked(self) -> None:
+        problems = self.problems(lambda m: node(m, "runner")["sources"].append("scripts/old.py"))
+        self.assertOnly(problems, 'map.nodes[runner].sources[1]: "scripts/old.py" is not a tracked file or folder')
+
+    def test_source_that_is_git_ignored(self) -> None:
+        problems = self.problems(lambda m: node(m, "settings")["sources"].append("local_config.json"))
+        self.assertOnly(problems, '"local_config.json" is not a tracked file or folder')
+
+    def test_quote_source_that_is_not_tracked(self) -> None:
+        def mutate(m: dict) -> None:
+            node(m, "runner")["quote"]["source"] = "docs/missing.md#intro"
+        self.assertOnly(self.problems(mutate), 'map.nodes[runner].quote.source: "docs/missing.md" is not a tracked')
+
+    def test_node_without_sources(self) -> None:
+        problems = self.problems(lambda m: node(m, "readings").update(sources=[]))
+        self.assertOnly(
+            problems,
+            "map.nodes[readings].sources: a node needs at least one source path",
+            'coverage: top-level folder "data" is in no node\'s sources',
+        )
+
+    # Size limits.
+
+    def test_screen_with_more_than_nine_nodes(self) -> None:
+        def mutate(m: dict) -> None:
+            children = node(m, "pipeline")["children"]
+            for index in range(7):
+                extra = copy.deepcopy(children["nodes"][0])
+                extra["id"] = f"extra-{index}"
+                children["nodes"].append(extra)
+        self.assertOnly(self.problems(mutate), "map.nodes[pipeline].children: has 10 nodes; a screen holds at most 9")
+
+    def test_label_over_eight_words(self) -> None:
+        def mutate(m: dict) -> None:
+            node(m, "runner")["label"] = "The one script that runs the whole digest today"
+        self.assertOnly(self.problems(mutate), "map.nodes[runner].label: has 9 words; use at most 8")
+
+    def test_edge_label_over_four_words(self) -> None:
+        def mutate(m: dict) -> None:
+            m["edges"][0]["label"] = "starts and then waits for"
+        self.assertOnly(self.problems(mutate), "map.edges[0].label: has 5 words; use at most 4")
+
+    def test_quote_over_two_sentences(self) -> None:
+        def mutate(m: dict) -> None:
+            node(m, "runner")["quote"]["text"] = "One. Two. Three."
+        self.assertOnly(self.problems(mutate), "map.nodes[runner].quote.text: has 3 sentences")
+
+    # References between parts of the map.
+
+    def test_edge_to_missing_node(self) -> None:
+        problems = self.problems(lambda m: m["edges"][0].update(to="nowhere"))
+        self.assertOnly(problems, 'map.edges[0].to: "nowhere" is not a node on this screen')
+
+    def test_edge_to_node_on_another_screen(self) -> None:
+        problems = self.problems(lambda m: m["edges"][0].update(to="load-step"))
+        self.assertOnly(problems, 'map.edges[0].to: "load-step" is not a node on this screen')
+
+    def test_node_in_missing_group(self) -> None:
+        problems = self.problems(lambda m: node(m, "settings").update(group="config"))
+        self.assertOnly(problems, 'map.nodes[settings].group: "config" is not a group on this screen')
+
+    def test_duplicate_id_across_screens(self) -> None:
+        def mutate(m: dict) -> None:
+            node(m, "load-step")["id"] = "runner"
+            node(m, "pipeline")["children"]["edges"][0]["from"] = "runner"
+        self.assertOnly(self.problems(mutate), '.id: "runner" is already used at map.nodes[runner]')
+
+    # Icons.
+
+    def test_icon_that_is_not_lucide(self) -> None:
+        problems = self.problems(lambda m: node(m, "readings").update(icon="database-x-ray"))
+        self.assertOnly(problems, 'map.nodes[readings].icon: "database-x-ray" is not a Lucide icon name')
+
+    # Coverage of top-level folders and docs.
+
+    def test_top_level_folder_not_covered(self) -> None:
+        problems = self.problems(lambda m: node(m, "settings").update(sources=["config/settings.json"]))
+        self.assertEqual(problems, [])
+        problems = self.problems(lambda m: m["nodes"].remove(node(m, "settings")) or m["edges"].pop(2))
+        self.assertOnly(problems, 'coverage: top-level folder "config" is in no node\'s sources and not in skipped')
+
+    def test_top_level_doc_not_covered(self) -> None:
+        problems = self.problems(lambda m: node(m, "guides").update(sources=["docs"]))
+        self.assertOnly(problems, 'coverage: top-level doc "README.md" is in no node\'s sources and not in skipped')
+
+    def test_skipped_counts_as_covered(self) -> None:
+        def mutate(m: dict) -> None:
+            node(m, "guides")["sources"] = ["docs"]
+            m["skipped"].append({"path": "README.md", "reason": "Shown as the page title"})
+        self.assertEqual(self.problems(mutate), [])
+
+    # Values in reader-facing text.
+
+    def test_email_in_purpose(self) -> None:
+        problems = self.problems(lambda m: node(m, "settings").update(purpose="Ask ops@example.com for access"))
+        self.assertOnly(problems, 'map.nodes[settings].purpose: contains an email address ("ops@example.com")')
+
+    def test_currency_amount_in_quote(self) -> None:
+        def mutate(m: dict) -> None:
+            node(m, "runner")["quote"]["text"] = "The account earned $1,250.40 last week."
+        self.assertOnly(self.problems(mutate), 'quote.text: contains a currency amount ("$1,250.40")')
+
+    def test_amount_with_currency_code_in_edge_label(self) -> None:
+        problems = self.problems(lambda m: m["edges"][1].update(label="adds 300 USD"))
+        self.assertOnly(problems, 'map.edges[1].label: contains a currency amount ("300 USD")')
+
+    def test_long_digit_run_in_label(self) -> None:
+        problems = self.problems(lambda m: node(m, "readings").update(label="Account U1234567 readings"))
+        self.assertOnly(problems, 'map.nodes[readings].label: contains a run of 6 or more digits ("1234567")')
+
+    def test_token_in_repo_purpose(self) -> None:
+        def mutate(m: dict) -> None:
+            m["repo"]["purpose"] = "Uses key ghp_abcdefghijklmnop1234 to fetch"
+        self.assertOnly(self.problems(mutate), 'repo.purpose: contains a token or key ("ghp_abcdefghijklmnop1234")')
+
+    def test_allow_list_accepts_an_exact_match(self) -> None:
+        problems = self.problems(
+            lambda m: node(m, "readings").update(label="Readings since 202601"), allowed={"202601"},
+        )
+        self.assertEqual(problems, [])
+
+    def test_dates_and_paths_are_not_values(self) -> None:
+        def mutate(m: dict) -> None:
+            node(m, "readings")["purpose"] = "Readings from 2026-01-01 onwards"
+            node(m, "readings")["folder"] = "data/2026010112345"
+        self.assertEqual(self.problems(mutate), [])
+
+    # Format.
+
+    def test_commit_that_does_not_match_facts(self) -> None:
+        problems = self.problems(lambda m: m["repo"].update(commit="0" * 40))
+        self.assertOnly(problems, "repo.commit: " + "0" * 40 + " doesn't match facts.json")
+
+    def test_bad_tone_kind_date_and_id(self) -> None:
+        def mutate(m: dict) -> None:
+            m["groups"][0]["tone"] = 7
+            m["edges"][0]["kind"] = "calls"
+            m["repo"]["generated_on"] = "15/12/2026"
+            node(m, "readings")["id"] = "Readings Box"
+        problems = self.problems(mutate)
+        self.assertTrue(any("tone: must be a whole number from 1 to 6" in p for p in problems), problems)
+        self.assertTrue(any("kind: must be one of flow, uses, optional" in p for p in problems), problems)
+        self.assertTrue(any("generated_on: '15/12/2026' is not a YYYY-MM-DD date" in p for p in problems), problems)
+        self.assertTrue(any("'Readings Box' must be lower-case letters" in p for p in problems), problems)
+
+    def test_not_an_object(self) -> None:
+        self.assertEqual(check_map.check_map([], FACTS, ICONS, set()), ["map: the file must hold a JSON object"])
+
+
+class CheckCommandTests(unittest.TestCase):
+    """`trailhead check` reads the files, prints problems and sets the exit code."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.repo = make_fixture_repo("mixed", Path(self.tmp.name))
+        self.work = Path(self.tmp.name) / "work"
+        self.out = Path(self.tmp.name) / "out"
+        self.out.mkdir()
+
+    def run_trailhead(self, *args: str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [sys.executable, str(ROOT / "trailhead"), *args, str(self.repo),
+             "--work", str(self.work)] + (["--out", str(self.out)] if args[0] == "check" else []),
+            capture_output=True, text=True,
+        )
+
+    def write_map(self, data: dict) -> None:
+        (self.out / "map.json").write_text(json.dumps(data), encoding="utf-8")
+
+    def test_check_without_facts_says_to_scan_first(self) -> None:
+        self.write_map(GOOD_MAP)
+        result = self.run_trailhead("check")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("run `trailhead scan` first", result.stderr)
+
+    @unittest.skipUnless((ROOT / "node_modules" / "lucide-static").is_dir(), "needs `npm ci`")
+    def test_good_map_passes_and_broken_map_fails(self) -> None:
+        self.assertEqual(self.run_trailhead("scan").returncode, 0)
+        self.write_map(GOOD_MAP)
+        result = self.run_trailhead("check")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("passes", result.stderr)
+
+        broken = copy.deepcopy(GOOD_MAP)
+        node(broken, "readings")["icon"] = "no-such-icon"
+        self.write_map(broken)
+        result = self.run_trailhead("check")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(
+            result.stdout.strip(), 'map.nodes[readings].icon: "no-such-icon" is not a Lucide icon name',
+        )
+
+    @unittest.skipUnless((ROOT / "node_modules" / "lucide-static").is_dir(), "needs `npm ci`")
+    def test_allow_list_in_work_folder_is_used(self) -> None:
+        self.assertEqual(self.run_trailhead("scan").returncode, 0)
+        data = copy.deepcopy(GOOD_MAP)
+        node(data, "readings")["label"] = "Readings since 202601"
+        self.write_map(data)
+        self.assertEqual(self.run_trailhead("check").returncode, 1)
+        (self.work / "allow.txt").write_text("# false positives\n202601\n", encoding="utf-8")
+        self.assertEqual(self.run_trailhead("check").returncode, 0)
+
+    def test_invalid_json_is_reported(self) -> None:
+        self.assertEqual(self.run_trailhead("scan").returncode, 0)
+        (self.out / "map.json").write_text("{not json", encoding="utf-8")
+        result = self.run_trailhead("check")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("is not valid JSON", result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

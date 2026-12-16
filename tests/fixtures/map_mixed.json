@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "repo": {
+    "name": "mixed",
+    "purpose": "Turns daily station readings into a one-page summary",
+    "commit": "<commit>",
+    "generated_on": "2026-12-15"
+  },
+  "layout_type": "layered",
+  "groups": [
+    {"id": "run", "label": "Run the digest", "tone": 1},
+    {"id": "inputs", "label": "Inputs", "tone": 2},
+    {"id": "guides", "label": "Guides", "tone": 3}
+  ],
+  "nodes": [
+    {
+      "id": "runner",
+      "label": "Digest runner",
+      "folder": "scripts/run_digest.py",
+      "icon": "play",
+      "group": "run",
+      "purpose": "Runs the whole digest from the command line",
+      "quote": {"text": "Run python3 scripts/run_digest.py from the repo root.", "source": "docs/running.md#running-the-digest"},
+      "sources": ["scripts"]
+    },
+    {
+      "id": "pipeline",
+      "label": "Cleaning pipeline",
+      "folder": "src/pipeline",
+      "icon": "workflow",
+      "group": "run",
+      "purpose": "Loads, cleans and summarises the readings",
+      "quote": {"text": "The pipeline has three steps: load, clean and report.", "source": "docs/pipeline.md#pipeline-overview"},
+      "sources": ["src/pipeline", "docs/pipeline.md"],
+      "children": {
+        "groups": [{"id": "steps", "label": "Steps", "tone": 1}],
+        "nodes": [
+          {"id": "load-step", "label": "Load", "folder": "load.py", "icon": "file-input", "group": "steps",
+           "purpose": "Reads every station CSV file", "sources": ["src/pipeline/load.py"]},
+          {"id": "clean-step", "label": "Clean", "folder": "clean.py", "icon": "filter", "group": "steps",
+           "purpose": "Drops bad readings", "sources": ["src/pipeline/clean.py"]},
+          {"id": "report-step", "label": "Report", "folder": "report.py", "icon": "file-text", "group": "steps",
+           "purpose": "Writes the summary", "sources": ["src/pipeline/report.py"]}
+        ],
+        "edges": [
+          {"from": "load-step", "to": "clean-step", "label": "feeds", "kind": "flow"},
+          {"from": "clean-step", "to": "report-step", "label": "feeds", "kind": "flow"}
+        ]
+      }
+    },
+    {
+      "id": "readings",
+      "label": "Station readings",
+      "folder": "data",
+      "icon": "database",
+      "group": "inputs",
+      "purpose": "Daily readings from each weather station, as CSV files",
+      "sources": ["data"]
+    },
+    {
+      "id": "settings",
+      "label": "Settings",
+      "folder": "config/settings.json",
+      "icon": "settings",
+      "group": "inputs",
+      "purpose": "Tells the runner where the readings are",
+      "sources": ["config"]
+    },
+    {
+      "id": "guides",
+      "label": "How-to guides",
+      "folder": "docs",
+      "icon": "book-open",
+      "group": "guides",
+      "purpose": "Explains the pipeline and how to run it",
+      "quote": {"text": "Weather digest turns daily station readings into a one-page summary.", "source": "README.md#weather-digest"},
+      "sources": ["README.md", "docs"]
+    }
+  ],
+  "edges": [
+    {"from": "runner", "to": "pipeline", "label": "runs", "kind": "flow"},
+    {"from": "readings", "to": "pipeline", "label": "feeds", "kind": "flow"},
+    {"from": "settings", "to": "runner", "label": "configures", "kind": "uses"},
+    {"from": "guides", "to": "pipeline", "label": "documents", "kind": "uses"}
+  ],
+  "skipped": [
+    {"path": ".gitignore", "reason": "Git housekeeping"}
+  ]
+}
