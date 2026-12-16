@@ -240,14 +240,14 @@ h1 {
 .node-icon .icon { width: 18px; height: 18px; }
 
 .node-text { display: flex; flex-direction: column; min-width: 0; padding-top: 1px; }
+/* Nothing in a box is cut: text wraps and layout.mjs sizes the box to hold all of it. */
 .node-label {
   font-size: var(--text-md); font-weight: 600; line-height: 1.25; color: var(--ink);
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
   overflow-wrap: anywhere;
 }
 .node-folder {
   margin-top: 2px; font-family: var(--mono); font-size: 0.6875rem; line-height: 1.3; color: var(--ink-muted);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 /* Something outside the repo (a data source, a host): dashed, on the band's own tint. */
@@ -267,12 +267,9 @@ h1 {
 .node:has(.node-sub) .node-hit { padding-right: 18px; }
 
 .node-purpose, .node-quote {
-  margin: 0; font-size: var(--text-sm); line-height: 1.4; color: var(--ink-soft);
-  display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden;
+  margin: 0; font-size: var(--text-sm); line-height: 1.4; color: var(--ink-soft); overflow-wrap: anywhere;
 }
-.node-purpose { -webkit-line-clamp: 2; }
-/* A quote is never cut: the box is sized to hold all of it. */
-.node-quote { display: block; color: var(--ink-muted); font-style: italic; }
+.node-quote { color: var(--ink-muted); font-style: italic; }
 .node-quote::before { content: "“"; }
 .node-quote::after { content: "”"; }
 
@@ -281,7 +278,7 @@ h1 {
   margin: 0; padding: 0; list-style: none; font-family: var(--mono); font-size: 0.71875rem; line-height: 1.35;
   min-width: 0;
 }
-.node-sources li { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.node-sources li { min-width: 0; overflow-wrap: anywhere; }
 .node-sources .more { color: var(--ink-muted); font-family: var(--font); font-size: var(--text-xs); }
 
 [data-level="overview"] .node-purpose,

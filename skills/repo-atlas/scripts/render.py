@@ -281,9 +281,9 @@ def _svg_style() -> str:
     return light + dark
 
 
-def wrap_words(text: str, char_width: float, width: float, max_lines: int) -> list[str]:
-    """Break `text` into at most `max_lines` lines of about `width` px; the last line ends
-    with "…" when text is left over."""
+def wrap_words(text: str, char_width: float, width: float) -> list[str]:
+    """Break `text` into lines of about `width` px at spaces, and a word longer than a line
+    into pieces. Nothing is cut, as on the page, where layout.mjs sizes boxes to fit."""
     per_line = max(1, int(width // char_width))
     lines: list[str] = []
     current = ""
@@ -294,14 +294,19 @@ def wrap_words(text: str, char_width: float, width: float, max_lines: int) -> li
             continue
         if current:
             lines.append(current)
+        while len(word) > per_line:
+            lines.append(word[:per_line])
+            word = word[per_line:]
         current = word
     if current:
         lines.append(current)
-    lines = [line if len(line) <= per_line else line[: per_line - 1] + "…" for line in lines]
-    if len(lines) > max_lines:
-        last = lines[max_lines - 1]
-        lines = lines[: max_lines - 1] + [(last[: per_line - 1] if len(last) >= per_line else last) + "…"]
     return lines
+
+
+def wrap_path(path: str, char_width: float, width: float) -> list[str]:
+    """Break a path into lines of about `width` px anywhere, as the page does."""
+    per_line = max(1, int(width // char_width))
+    return [path[start:start + per_line] for start in range(0, len(path), per_line)] or [""]
 
 
 def _rounded_path(points: list[list[float]], radius: float = 8) -> str:
@@ -374,18 +379,19 @@ def render_svg(map_data: dict, layout: dict, lucide_dir: Path) -> str:
         x, y = box["x"], box["y"]
         text_x = x + 12 + 32 + 10
         text_width = box["width"] - 24 - 42 - (18 if (node.get("children") or {}).get("nodes") else 0)
-        lines = wrap_words(node["label"], LABEL_CHAR, text_width, 2)
+        lines = wrap_words(node["label"], LABEL_CHAR, text_width)
         texts = "".join(
             f'<text class="label" x="{text_x:.1f}" y="{y + 26 + i * 18.75:.1f}">{esc(line)}</text>'
             for i, line in enumerate(lines)
         )
+        folder_top = y + 26 + len(lines) * 18.75 + 2
         if node.get("outside"):
-            texts += (f'<text class="folder where" x="{text_x:.1f}" y="{y + 26 + len(lines) * 18.75 + 2:.1f}">'
-                      "outside this repo</text>")
+            texts += f'<text class="folder where" x="{text_x:.1f}" y="{folder_top:.1f}">outside this repo</text>'
         elif node.get("folder"):
-            folder = wrap_words(node["folder"].replace("/", "/ "), FOLDER_CHAR, text_width, 1)[0].replace("/ ", "/")
-            texts += (f'<text class="folder" x="{text_x:.1f}" y="{y + 26 + len(lines) * 18.75 + 2:.1f}">'
-                      f"{esc(folder)}</text>")
+            texts += "".join(
+                f'<text class="folder" x="{text_x:.1f}" y="{folder_top + i * 14.3:.1f}">{esc(line)}</text>'
+                for i, line in enumerate(wrap_path(node["folder"], FOLDER_CHAR, text_width))
+            )
         parts.append(
             f'<g class="t{tones[node["group"]]}">'
             f'<rect class="{"box outside" if node.get("outside") else "box"}" x="{x + 0.5:.1f}" y="{y + 0.5:.1f}" width="{box["width"] - 1:.1f}" '

@@ -40,9 +40,13 @@ connecting them, in `map.json`. Run every step yourself, from scan to finished p
    Put the main folder or file in `folder`. Pick a Lucide icon that fits the purpose.
 6. Add an outside box (`"outside": true`) for something beyond the repo that the main path
    starts from or ends in, when a repo doc describes it: a data source, a service the code
-   calls, a host or platform it publishes to. Give it no `folder`; its `sources` are the docs
-   that describe it. Put it in the group whose work it feeds or receives. Use at most 3 per
-   screen (they don't count toward the 9), and none for tools every repo uses (git, Python).
+   calls, a host or platform it publishes to. Always include where the repo's output is
+   published or deployed (for example YouTube for videos, Cloudflare Pages for a site): that is
+   where the main path ends. Give it no `folder`; its `sources` are the docs that describe it.
+   Put it in the group whose work it feeds or receives. Use at most 3 per screen (they don't
+   count toward the 9). When there are more, keep the data sources and the publish destinations
+   on the top screen and move the services the work passes through into the sub-map of the box
+   that uses them. None for tools every repo uses (git, Python).
 7. Draw an edge only when the facts show a link: an import (`code_links`), a doc link
    (`docs[].links`), a script that reads or writes another part's files, or a doc saying so.
    Label it with a short verb phrase: "builds", "feeds", "documents".

@@ -407,6 +407,48 @@ class BusyMapTest(unittest.TestCase):
                 self.assertLessEqual(view["width"], NARROW_LIMIT)
 
 
+def one_box_map(**fields: str) -> dict:
+    """A map of one box; `fields` replace its label, folder or purpose."""
+    box = {"id": "only", "label": "Short", "icon": "box", "group": "g", "folder": "src/",
+           "purpose": "Does one thing", "sources": ["README.md"], **fields}
+    return {
+        "schema_version": 2,
+        "repo": {"name": "one", "purpose": "Test map", "commit": "a" * 40, "generated_on": "2026-12-16"},
+        "layout_type": "layered",
+        "groups": [{"id": "g", "label": "Group", "tone": 1}],
+        "nodes": [box], "edges": [], "skipped": [],
+    }
+
+
+@NEEDS_NODE
+class WholeTextTest(unittest.TestCase):
+    """Nothing in a box is cut: a long label, folder or purpose makes the box taller instead
+    of stopping at two lines (only quotes are limited, by the check's quote rule)."""
+
+    LONG_PURPOSE = " ".join(["Reads the readings, cleans them and writes the summary"] * 5)
+    LONG_LABEL = "Extraordinarily comprehensive internationalisation configuration documentation"
+    LONG_FOLDER = "a/very/long/folder/path/that/needs/more/than/one/line/to/show.md"
+
+    def heights(self, name: str, level: str, **fields: str) -> dict:
+        """The box's height at `level` on wide and narrow screens."""
+        screens = layout_of(one_box_map(**fields), name)["screens"]["_root"]
+        return {width: screens[width][level]["nodes"]["only"]["height"] for width in ("wide", "narrow")}
+
+    def test_a_long_purpose_is_shown_whole(self) -> None:
+        short = self.heights("purpose-short", "details", purpose="Reads the readings and cleans them all up")
+        long = self.heights("purpose-long", "details", purpose=self.LONG_PURPOSE)
+        for width in ("wide", "narrow"):
+            with self.subTest(width=width):  # at least four more lines than a two-line purpose
+                self.assertGreaterEqual(long[width] - short[width], 4 * 18)
+
+    def test_a_long_label_and_folder_are_shown_whole(self) -> None:
+        short = self.heights("label-short", "compact")
+        long = self.heights("label-long", "compact", label=self.LONG_LABEL, folder=self.LONG_FOLDER)
+        for width in ("wide", "narrow"):
+            with self.subTest(width=width):  # label: 2+ more lines; folder: 2+ more lines
+                self.assertGreaterEqual(long[width] - short[width], 2 * 18.75 + 2 * 14.3)
+
+
 @NEEDS_NODE
 class WideBandsTest(unittest.TestCase):
     """On wide screens each group is one row of boxes, and groups stack top to bottom, so a
@@ -536,10 +578,16 @@ class RenderUnitTest(unittest.TestCase):
         with self.assertRaisesRegex(render.RenderError, "npm ci"):
             render.icon_symbols({"no-such-icon"}, LUCIDE)
 
-    def test_wrap_words_caps_lines_with_an_ellipsis(self) -> None:
-        lines = render.wrap_words("one two three four five six seven", 10, 60, 2)
-        self.assertEqual(len(lines), 2)
-        self.assertTrue(lines[-1].endswith("…"))
+    def test_wrap_words_never_cuts_text(self) -> None:
+        text = "one two three four five six seven"
+        lines = render.wrap_words(text, 10, 60)
+        self.assertEqual(" ".join(lines), text)
+        self.assertTrue(all(len(line) <= 6 for line in lines))
+        self.assertNotIn("…", "".join(lines))
+
+    def test_a_word_longer_than_a_line_is_broken_not_cut(self) -> None:
+        self.assertEqual(render.wrap_words("abcdefghij", 10, 40), ["abcd", "efgh", "ij"])
+        self.assertEqual(render.wrap_path("wheel_dashboard.html", 10, 80), ["wheel_da", "shboard.", "html"])
 
 
 if __name__ == "__main__":

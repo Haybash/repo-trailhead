@@ -39,13 +39,13 @@ const BOX_WIDTH = {
 };
 
 /* From map.css (.node and its parts). Character widths are generous averages for system
-   sans fonts, so estimates lean tall rather than short; line clamps cap them. */
+   fonts, so estimates lean tall rather than short. Nothing in a box is cut: labels, folders,
+   purposes, quotes and source paths wrap, and the box is sized to hold all of it. */
 const BOX = { padY: 10, padX: 12, border: 1, gap: 6, icon: 32, iconGap: 10, badge: 18 };
-const LABEL = { charWidth: 8.6, lineHeight: 18.75, maxLines: 2 };
-const FOLDER_HEIGHT = 2 + 14.3;
-const SMALL = { charWidth: 7.1, lineHeight: 18.2, maxLines: 2 };
-const QUOTE_MAX_LINES = 8; // a box shows its whole quote; the check keeps quotes to 160 characters
-const SOURCES = { lineHeight: 15.6, gap: 3, max: 3 };
+const LABEL = { charWidth: 8.6, lineHeight: 18.75 };
+const FOLDER = { charWidth: 6.8, lineHeight: 14.3, top: 2 }; // 11 px mono
+const SMALL = { charWidth: 7.1, lineHeight: 18.2 };
+const SOURCES = { charWidth: 7.0, lineHeight: 15.6, gap: 3, max: 3 }; // 11.5 px mono
 const EDGE_LABEL = { charWidth: 6.8, padX: 16, height: 18 };
 const GROUP_PAD = { top: 34, side: 16, bottom: 16 };
 const BAND_LABEL_CHAR = 8.4; // 11 px bold capitals with 0.09em letter spacing
@@ -80,8 +80,8 @@ const GROUP_OPTIONS = {
 
 /* --- Text estimates ------------------------------------------------------- */
 
-/** Lines `text` takes at `width` px, wrapping at spaces and inside long words, capped. */
-export function lineCount(text, charWidth, width, maxLines) {
+/** Lines `text` takes at `width` px, wrapping at spaces and inside long words. */
+export function lineCount(text, charWidth, width) {
   const perLine = Math.max(1, Math.floor(width / charWidth));
   let lines = 1;
   let used = 0;
@@ -97,26 +97,37 @@ export function lineCount(text, charWidth, width, maxLines) {
       used -= perLine;
     }
   }
-  return Math.min(lines, maxLines);
+  return lines;
+}
+
+/** Lines a path takes at `width` px: the page breaks a path anywhere, so count characters. */
+function pathLines(path, charWidth, width) {
+  const perLine = Math.max(1, Math.floor(width / charWidth));
+  return Math.max(1, Math.ceil(String(path).length / perLine));
 }
 
 /** Estimated height of `node`'s box at `level` when the box is `width` px wide. */
 export function boxHeight(node, width, level) {
   const inner = width - 2 * BOX.padX - 2 * BOX.border;
   const labelWidth = inner - BOX.icon - BOX.iconGap - (node.children ? BOX.badge : 0);
-  const head = lineCount(node.label, LABEL.charWidth, labelWidth, LABEL.maxLines) * LABEL.lineHeight
-    + (node.folder || node.outside ? FOLDER_HEIGHT : 0) + 1; // an outside box says so on that line
+  /* An outside box says so on the folder's line. */
+  const folderLines = node.outside ? lineCount("outside this repo", FOLDER.charWidth, labelWidth)
+    : node.folder ? pathLines(node.folder, FOLDER.charWidth, labelWidth) : 0;
+  const head = lineCount(node.label, LABEL.charWidth, labelWidth) * LABEL.lineHeight
+    + (folderLines ? FOLDER.top + folderLines * FOLDER.lineHeight : 0) + 1;
   let height = 2 * BOX.padY + 2 * BOX.border + Math.max(BOX.icon, head);
   if (level === "details") {
-    height += BOX.gap + lineCount(node.purpose, SMALL.charWidth, inner, SMALL.maxLines) * SMALL.lineHeight;
+    height += BOX.gap + lineCount(node.purpose, SMALL.charWidth, inner) * SMALL.lineHeight;
     if (node.quote) {
       const quote = `“${node.quote.text}”`;
-      height += BOX.gap + lineCount(quote, SMALL.charWidth, inner, QUOTE_MAX_LINES) * SMALL.lineHeight;
+      height += BOX.gap + lineCount(quote, SMALL.charWidth, inner) * SMALL.lineHeight;
     }
   } else if (level === "sources") {
-    const count = node.sources.length;
-    const shown = Math.min(SOURCES.max, count) + (count > SOURCES.max ? 1 : 0);
-    height += BOX.gap + shown * SOURCES.lineHeight + (shown - 1) * SOURCES.gap;
+    const shown = node.sources.slice(0, SOURCES.max);
+    const lines = shown.reduce((sum, path) => sum + pathLines(path, SOURCES.charWidth, inner), 0)
+      + (node.sources.length > SOURCES.max ? 1 : 0); // "+N more"
+    const items = shown.length + (node.sources.length > SOURCES.max ? 1 : 0);
+    height += BOX.gap + lines * SOURCES.lineHeight + (items - 1) * SOURCES.gap;
   }
   return Math.ceil(height);
 }

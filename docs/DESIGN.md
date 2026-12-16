@@ -159,9 +159,11 @@ repo".
 
 ### Hierarchy
 - **Headline** (700, 1.75rem, 1.15): the repo name. 1.5rem on phones.
-- **Title** (600, 0.9375rem, 1.25): box labels, at most two lines. Card titles use 1.25rem.
+- **Title** (600, 0.9375rem, 1.25): box labels. Card titles use 1.25rem.
 - **Body** (400, 1rem, 1.5): the card's purpose line and the page subtitle (0.9375rem).
-- **Small** (400, 0.8125rem, 1.4): purposes and quotes inside boxes, two lines each, clamped.
+- **Small** (400, 0.8125rem, 1.4): purposes and quotes inside boxes. Nothing in a box is cut:
+  labels, folders, purposes, quotes and source paths wrap, and the box grows to hold them. Only
+  quotes are limited, by the check's quote rule.
 - **Label** (700, 0.6875rem, 0.09em, uppercase): group names, "Repo map", "Sources".
 - **Path** (mono, 0.6875rem): the folder under a box label and every source link.
 
