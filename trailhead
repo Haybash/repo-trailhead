@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""trailhead: run the scripted steps of repo-trailhead, with no AI.
+
+    trailhead scan <repo>     collect facts      → <work>/facts.json
+
+By default the work folder is <repo>/.trailhead (keep it git-ignored in that repo).
+Pass --work to write somewhere else, for example a scratch folder.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+HOME = Path(__file__).resolve().parent
+sys.path.insert(0, str(HOME / "shared" / "scan"))
+
+import scan
+
+
+def _work_dir(repo: Path, work: Path | None) -> Path:
+    return work if work is not None else repo / ".trailhead"
+
+
+def cmd_scan(args: argparse.Namespace) -> int:
+    """Scan the repo and write facts.json into the work folder."""
+    try:
+        facts = scan.scan_repo(args.repo)
+    except scan.ScanError as err:
+        print(f"trailhead scan: {err}", file=sys.stderr)
+        return 2
+    out = _work_dir(args.repo, args.work) / "facts.json"
+    scan.write_facts(facts, out)
+    print(f"trailhead scan: {len(facts['files'])} tracked files → {out}", file=sys.stderr)
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Return the command-line parser for every subcommand."""
+    parser = argparse.ArgumentParser(
+        prog="trailhead", description="Run the scripted steps of repo-trailhead, with no AI.",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    scan_parser = sub.add_parser("scan", help="collect facts about a repo into facts.json")
+    scan_parser.add_argument("repo", type=Path, help="root of the git repo to scan")
+    scan_parser.add_argument("--work", type=Path, help="work folder (default: <repo>/.trailhead)")
+    scan_parser.set_defaults(func=cmd_scan)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Parse the command line and run the chosen subcommand; return its exit code."""
+    args = build_parser().parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

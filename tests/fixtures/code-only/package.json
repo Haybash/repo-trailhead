@@ -1,0 +1,6 @@
+{
+  "name": "code-only",
+  "private": true,
+  "bin": { "code-only-build": "tools/build.js" },
+  "scripts": { "build": "node tools/build.js", "start": "tsc && node web/index.js" }
+}

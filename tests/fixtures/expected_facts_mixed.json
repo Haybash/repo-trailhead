@@ -1,0 +1,203 @@
+{
+  "schema_version": 1,
+  "repo": {
+    "name": "mixed",
+    "commit": "<commit>",
+    "dirty": false,
+    "github_url": "https://github.com/example-org/weather-digest",
+    "readme": "README.md",
+    "readme_intro": "Weather digest turns daily station readings into a one-page summary. It reads the CSV files in data/, cleans them and writes a report."
+  },
+  "files": [
+    {
+      "path": ".gitignore",
+      "size": 18,
+      "ext": "",
+      "language": null
+    },
+    {
+      "path": "README.md",
+      "size": 237,
+      "ext": ".md",
+      "language": "Markdown"
+    },
+    {
+      "path": "config/settings.json",
+      "size": 50,
+      "ext": ".json",
+      "language": "JSON"
+    },
+    {
+      "path": "data/readings.csv",
+      "size": 47,
+      "ext": ".csv",
+      "language": "CSV"
+    },
+    {
+      "path": "docs/pipeline.md",
+      "size": 229,
+      "ext": ".md",
+      "language": "Markdown"
+    },
+    {
+      "path": "docs/running.md",
+      "size": 144,
+      "ext": ".md",
+      "language": "Markdown"
+    },
+    {
+      "path": "scripts/run_digest.py",
+      "size": 421,
+      "ext": ".py",
+      "language": "Python"
+    },
+    {
+      "path": "src/pipeline/__init__.py",
+      "size": 0,
+      "ext": ".py",
+      "language": "Python"
+    },
+    {
+      "path": "src/pipeline/clean.py",
+      "size": 172,
+      "ext": ".py",
+      "language": "Python"
+    },
+    {
+      "path": "src/pipeline/load.py",
+      "size": 268,
+      "ext": ".py",
+      "language": "Python"
+    },
+    {
+      "path": "src/pipeline/report.py",
+      "size": 140,
+      "ext": ".py",
+      "language": "Python"
+    }
+  ],
+  "folders": [
+    {
+      "path": "config",
+      "depth": 1,
+      "file_count": 1,
+      "readme": null
+    },
+    {
+      "path": "data",
+      "depth": 1,
+      "file_count": 1,
+      "readme": null
+    },
+    {
+      "path": "docs",
+      "depth": 1,
+      "file_count": 2,
+      "readme": null
+    },
+    {
+      "path": "scripts",
+      "depth": 1,
+      "file_count": 1,
+      "readme": null
+    },
+    {
+      "path": "src",
+      "depth": 1,
+      "file_count": 4,
+      "readme": null
+    },
+    {
+      "path": "src/pipeline",
+      "depth": 2,
+      "file_count": 4,
+      "readme": null
+    }
+  ],
+  "docs": [
+    {
+      "path": "README.md",
+      "title": "Weather digest",
+      "headings": [
+        {
+          "level": 1,
+          "text": "Weather digest"
+        }
+      ],
+      "first_sentence": "Weather digest turns daily station readings into a one-page summary.",
+      "links": [
+        "docs/pipeline.md",
+        "docs/running.md"
+      ]
+    },
+    {
+      "path": "docs/pipeline.md",
+      "title": "Pipeline overview",
+      "headings": [
+        {
+          "level": 1,
+          "text": "Pipeline overview"
+        },
+        {
+          "level": 2,
+          "text": "Load"
+        },
+        {
+          "level": 2,
+          "text": "Clean"
+        },
+        {
+          "level": 2,
+          "text": "Report"
+        }
+      ],
+      "first_sentence": "The pipeline has three steps: load, clean and report.",
+      "links": [
+        "src/pipeline",
+        "src/pipeline/load.py"
+      ]
+    },
+    {
+      "path": "docs/running.md",
+      "title": "Running the digest",
+      "headings": [
+        {
+          "level": 1,
+          "text": "Running the digest"
+        }
+      ],
+      "first_sentence": "Run python3 scripts/run_digest.py from the repo root.",
+      "links": [
+        "config/settings.json"
+      ]
+    }
+  ],
+  "code_links": [
+    {
+      "from": "scripts/run_digest.py",
+      "to": "src/pipeline/load.py",
+      "kind": "python-import"
+    },
+    {
+      "from": "scripts/run_digest.py",
+      "to": "src/pipeline/report.py",
+      "kind": "python-import"
+    },
+    {
+      "from": "src/pipeline/clean.py",
+      "to": "src/pipeline/load.py",
+      "kind": "python-import"
+    },
+    {
+      "from": "src/pipeline/report.py",
+      "to": "src/pipeline/clean.py",
+      "kind": "python-import"
+    }
+  ],
+  "entry_points": [
+    {
+      "path": "scripts/run_digest.py",
+      "kind": "python-main"
+    }
+  ]
+}
