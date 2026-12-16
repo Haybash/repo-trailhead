@@ -195,12 +195,16 @@ lighter surfaces instead.
 
 ### Group band
 - A tinted field (14px radius) with a 1px border one step darker and an uppercase label at top
-  left. Bands never nest.
+  left. The label sits on a chip of the band's own tint, above the arrows, so a line passing
+  the corner runs behind it. Bands never nest.
 
 ### Arrows
 - Thin (1.5px) right-angled routes with 8px rounded bends and a small filled head. Flow arrows
   use Trail Line; "uses" arrows Trail Line Soft; optional arrows are dashed (5 4). Labels are
   0.75rem text on a paper chip, sitting on the line.
+- **Phones:** boxes stack in one column, group by group. An arrow to the box just below runs
+  straight down; any other arrow takes its own lane to the right of the column, shortest lanes
+  nearest the boxes. A lane's label sits just left of its line, in a gap between boxes.
 
 ### Depth switch
 - A pill segmented control (Overview / Details / Sources) built from real radio inputs, so arrow

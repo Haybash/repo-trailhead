@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Screenshot a rendered trailhead map page, for people building the tool.
 
-Takes eight screenshots: 1280 px and 390 px wide, light and dark, each once with a
-card open and once with a sub-map open. While it does that, it collects problems:
+Takes up to twelve screenshots: 1280 px and 390 px wide, light and dark, each of the
+Overview, with a card open, and with a sub-map open (when the map has one). While it does that, it collects problems:
 console errors and warnings, page errors, requests for anything but the page
-itself, box text that overflows its box, a selected box that the open card hides or
+itself, box text that overflows its box, a map wider than a phone screen, a selected box that the open card hides or
 that sits partly off screen, and (at 1280 px) an open card that covers the level switch.
 
 Playwright is not a dependency of this repo. Install it for your user, outside the
@@ -40,6 +40,10 @@ SKIP_MESSAGE = (
 OVERFLOW_JS = """() => Array.from(document.querySelectorAll('.node'))
   .filter(n => n.scrollHeight > n.clientHeight + 1 || n.scrollWidth > n.clientWidth + 1)
   .map(n => n.dataset.id)"""
+
+# Runs in the page: true when the page or the map is wider than the screen.
+SIDEWAYS_JS = """() => document.documentElement.scrollWidth > window.innerWidth + 1
+  || document.querySelector('.map-scroll').scrollWidth > document.querySelector('.map-scroll').clientWidth + 1"""
 
 # Runs in the page: what the open card hides. The level switch counts only on wide
 # screens (on phones the sheet may cover it); the selected box counts at every width,
@@ -125,16 +129,19 @@ def watch(page: Any, tag: str, url: str, problems: list[str]) -> None:
     page.on("request", on_request)
 
 
-def check_boxes(page: Any, tag: str, problems: list[str]) -> None:
-    """Record every box whose text doesn't fit inside it."""
+def check_boxes(page: Any, tag: str, problems: list[str], narrow: bool) -> None:
+    """Record every box whose text doesn't fit inside it and, on phones, a map or page
+    that scrolls sideways."""
     for node_id in page.evaluate(OVERFLOW_JS):
         problems.append(f"{tag}: text overflows box {node_id!r}")
+    if narrow and page.evaluate(SIDEWAYS_JS):
+        problems.append(f"{tag}: the map is wider than the screen")
 
 
 def shoot_card(page: Any, tag: str, card: str, wide: bool, out: Path, problems: list[str]) -> Path:
     """Switch to Details, open `card`, check what the card hides, and screenshot."""
     page.click('label[for="depth-details"]')
-    check_boxes(page, f"{tag} details", problems)
+    check_boxes(page, f"{tag} details", problems, not wide)
     page.click(f'[data-id="{card}"] .node-hit')
     page.wait_for_selector("#card:not([hidden])")
     page.wait_for_timeout(400)
@@ -145,14 +152,14 @@ def shoot_card(page: Any, tag: str, card: str, wide: bool, out: Path, problems: 
     return path
 
 
-def shoot_submap(page: Any, tag: str, submap: str, out: Path, problems: list[str]) -> Path:
+def shoot_submap(page: Any, tag: str, submap: str, narrow: bool, out: Path, problems: list[str]) -> Path:
     """Open `submap`'s own map from its card and take a full-page screenshot."""
     page.keyboard.press("Escape")
     page.click(f'[data-id="{submap}"] .node-hit')
     page.click("#card-open")
     page.wait_for_selector("#crumbs [aria-current]")
     page.wait_for_timeout(300)
-    check_boxes(page, f"{tag} sub-map", problems)
+    check_boxes(page, f"{tag} sub-map", problems, narrow)
     path = out / f"{tag}-submap.png"
     page.screenshot(path=str(path), full_page=True)
     return path
@@ -178,10 +185,12 @@ def take_screenshots(sync_playwright: Callable[[], Any], page_path: Path, out: P
                 watch(page, tag, url, problems)
                 page.goto(url)
                 page.wait_for_load_state("networkidle")
-                check_boxes(page, f"{tag} overview", problems)
+                check_boxes(page, f"{tag} overview", problems, narrow)
+                shots.append(out / f"{tag}-overview.png")
+                page.screenshot(path=str(shots[-1]), full_page=True)
                 shots.append(shoot_card(page, tag, card, not narrow, out, problems))
                 if submap:
-                    shots.append(shoot_submap(page, tag, submap, out, problems))
+                    shots.append(shoot_submap(page, tag, submap, narrow, out, problems))
                 context.close()
         browser.close()
     return shots, problems

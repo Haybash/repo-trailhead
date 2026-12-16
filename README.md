@@ -27,6 +27,9 @@ Status: in development. The build plan is [docs/PLAN.md](docs/PLAN.md), and futu
 In Claude Code or GitHub Copilot agent mode, open the repo you want to map and ask: "map this
 repo". The finished page goes to `docs/trailhead/map.html` in that repo.
 
+After editing `docs/trailhead/map.json` by hand, rebuild the page without an AI session:
+`./trailhead render <repo>` checks the map, lays it out and writes `map.html` and `map.svg`.
+
 ## Development
 
 Run the tests from the repo root:

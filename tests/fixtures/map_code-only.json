@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "repo": {
+    "name": "code-only",
+    "purpose": "A small Python app with a TypeScript front end and a build script",
+    "commit": "<commit>",
+    "generated_on": "2026-12-15"
+  },
+  "layout_type": "layered",
+  "groups": [
+    {"id": "build", "label": "Build and check", "tone": 4},
+    {"id": "app", "label": "App", "tone": 1},
+    {"id": "front", "label": "Front end", "tone": 2}
+  ],
+  "nodes": [
+    {
+      "id": "checks",
+      "label": "Checks and tasks",
+      "folder": ".github/workflows/ci.yml",
+      "icon": "circle-check",
+      "group": "build",
+      "purpose": "Runs the build and the tests on every push",
+      "sources": [".github", "Makefile"]
+    },
+    {
+      "id": "builder",
+      "label": "Build script",
+      "folder": "tools",
+      "icon": "hammer",
+      "group": "build",
+      "purpose": "Builds the project from the command line",
+      "sources": ["tools", "package.json"]
+    },
+    {
+      "id": "server",
+      "label": "Python app",
+      "folder": "app",
+      "icon": "server",
+      "group": "app",
+      "purpose": "Runs the app and keeps its records",
+      "sources": ["app"],
+      "children": {
+        "groups": [{"id": "app-parts", "label": "Inside the app", "tone": 1}],
+        "nodes": [
+          {"id": "entry", "label": "Entry point", "folder": "app/main.py", "icon": "play", "group": "app-parts",
+           "purpose": "Starts the app", "sources": ["app/main.py"]},
+          {"id": "store", "label": "Record store", "folder": "app/store.py", "icon": "database", "group": "app-parts",
+           "purpose": "Saves and loads records", "sources": ["app/store.py"]},
+          {"id": "models", "label": "Data models", "folder": "app/models.py", "icon": "boxes", "group": "app-parts",
+           "purpose": "Describes the shape of each record", "sources": ["app/models.py", "app/__init__.py"]}
+        ],
+        "edges": [
+          {"from": "entry", "to": "store", "label": "uses", "kind": "uses"},
+          {"from": "store", "to": "models", "label": "uses", "kind": "uses"},
+          {"from": "entry", "to": "models", "label": "uses", "kind": "uses"}
+        ]
+      }
+    },
+    {
+      "id": "web",
+      "label": "Web front end",
+      "folder": "web",
+      "icon": "globe",
+      "group": "front",
+      "purpose": "Browser code written in TypeScript",
+      "sources": ["web"]
+    }
+  ],
+  "edges": [
+    {"from": "checks", "to": "builder", "label": "runs", "kind": "flow"},
+    {"from": "builder", "to": "web", "label": "builds", "kind": "flow"},
+    {"from": "checks", "to": "server", "label": "tests", "kind": "uses"}
+  ],
+  "skipped": [{"path": "logo.png", "reason": "Image file"}]
+}

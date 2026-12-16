@@ -12,6 +12,7 @@
   var MAX_BOX_SOURCES = 3;
   var MIN_FIT = 0.8;
   var SHEET_GAP = 16;
+  var GROUP_LABEL_INSET = 10;
 
   var nodes = {};
   var screenOf = {};
@@ -141,11 +142,22 @@
       if (!box) return;
       var band = make("div", "group tone-" + group.tone);
       place(band, box);
-      band.appendChild(make("span", "group-label", group.label));
       canvas.appendChild(band);
     });
 
     canvas.appendChild(drawEdges(screen, layout));
+
+    /* Band labels go above the arrows, so a line passing a band's corner runs behind its
+       label instead of through it. */
+    screen.groups.forEach(function (group) {
+      var box = layout.groups[group.id];
+      if (!box) return;
+      var label = make("span", "group-label tone-" + group.tone, group.label);
+      label.style.left = box.x + GROUP_LABEL_INSET + "px";
+      label.style.top = box.y + 9 + "px";
+      label.style.maxWidth = box.width - 2 * GROUP_LABEL_INSET + "px";
+      canvas.appendChild(label);
+    });
 
     var ordered = screen.nodes.slice().sort(function (a, b) {
       var pa = layout.nodes[a.id], pb = layout.nodes[b.id];
@@ -183,6 +195,7 @@
       if (route.label && edge.label) {
         var label = make("div", "edge-label");
         place(label, route.label);
+        if (route.label.align === "end") label.classList.add("edge-label-end");
         label.appendChild(make("span", null, edge.label));
         labels.appendChild(label);
       }

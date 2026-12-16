@@ -1,0 +1,326 @@
+"""Tests for layout.mjs, render.py and `trailhead render`: every fixture renders to an offline
+page whose data, links and layout hold together, and the failure cases stop with a message.
+
+The layout step needs Node.js and `npm ci`; without them those tests are skipped, by name.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+import xml.etree.ElementTree as ElementTree
+from pathlib import Path
+
+from fixture_repos import FIXTURES, ROOT, make_fixture_repo
+
+sys.path.insert(0, str(ROOT / "skills" / "trailhead-map" / "scripts"))
+import render
+
+TRAILHEAD = ROOT / "trailhead"
+LAYOUT = ROOT / "skills" / "trailhead-map" / "scripts" / "layout.mjs"
+LUCIDE = ROOT / "node_modules" / "lucide-static"
+HAS_NODE = shutil.which("node") is not None and (ROOT / "node_modules" / "elkjs").is_dir()
+NEEDS_NODE = unittest.skipUnless(HAS_NODE, "the layout step needs Node.js and `npm ci`")
+NAMES = ("code-only", "docs-only", "mixed")
+DATA = re.compile(r'<script type="application/json" id="trailhead-data">(.*?)</script>', re.S)
+PAGE_LIMIT = 100 * 1024
+NARROW_LIMIT = 328  # a 360 px phone minus the page's 16 px side padding
+TOUCH = 1.01  # px of slack for "on the border"
+
+
+def run(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, str(TRAILHEAD), *map(str, args)],
+                          capture_output=True, text=True, check=False)
+
+
+def prepare(name: str, parent: Path) -> tuple[Path, Path, Path]:
+    """Make the fixture repo, scan it and put its map in place; return repo, work, out."""
+    repo = make_fixture_repo(name, parent)
+    work, out = parent / "work", parent / "out"
+    scanned = run("scan", repo, "--work", work)
+    if scanned.returncode != 0:
+        raise AssertionError(scanned.stderr)
+    facts = json.loads((work / "facts.json").read_text("utf-8"))
+    map_data = json.loads((FIXTURES / f"map_{name}.json").read_text("utf-8"))
+    map_data["repo"]["commit"] = facts["repo"]["commit"]
+    out.mkdir(parents=True)
+    (out / "map.json").write_text(json.dumps(map_data), "utf-8")
+    return repo, work, out
+
+
+def page_data(page: str) -> dict:
+    return json.loads(DATA.search(page).group(1))
+
+
+def overlaps(a: dict, b: dict) -> bool:
+    return (a["x"] < b["x"] + b["width"] - TOUCH and b["x"] < a["x"] + a["width"] - TOUCH
+            and a["y"] < b["y"] + b["height"] - TOUCH and b["y"] < a["y"] + a["height"] - TOUCH)
+
+
+def inside(inner: dict, outer: dict) -> bool:
+    return (inner["x"] >= outer["x"] - TOUCH and inner["y"] >= outer["y"] - TOUCH
+            and inner["x"] + inner["width"] <= outer["x"] + outer["width"] + TOUCH
+            and inner["y"] + inner["height"] <= outer["y"] + outer["height"] + TOUCH)
+
+
+def on_border(point: list[float], box: dict) -> bool:
+    x, y = point
+    within_x = box["x"] - TOUCH <= x <= box["x"] + box["width"] + TOUCH
+    within_y = box["y"] - TOUCH <= y <= box["y"] + box["height"] + TOUCH
+    near_side = min(abs(x - box["x"]), abs(x - box["x"] - box["width"])) <= TOUCH
+    near_edge = min(abs(y - box["y"]), abs(y - box["y"] - box["height"])) <= TOUCH
+    return within_x and within_y and (near_side or near_edge)
+
+
+def setUpModule() -> None:
+    """Render every fixture once; the tests read the results."""
+    global TMP, RESULTS
+    TMP = tempfile.TemporaryDirectory()
+    RESULTS = {}
+    if not HAS_NODE:
+        return
+    for name in NAMES:
+        repo, work, out = prepare(name, Path(TMP.name) / name)
+        result = run("render", repo, "--work", work, "--out", out)
+        RESULTS[name] = {
+            "result": result, "repo": repo, "work": work, "out": out,
+            "facts": json.loads((work / "facts.json").read_text("utf-8")),
+            "map": json.loads((out / "map.json").read_text("utf-8")),
+        }
+
+
+def tearDownModule() -> None:
+    TMP.cleanup()
+
+
+@NEEDS_NODE
+class RenderedPageTest(unittest.TestCase):
+    def test_render_succeeds_and_writes_both_files(self) -> None:
+        for name, entry in RESULTS.items():
+            with self.subTest(fixture=name):
+                self.assertEqual(entry["result"].returncode, 0, entry["result"].stderr)
+                self.assertTrue((entry["out"] / "map.html").is_file())
+                self.assertTrue((entry["work"] / "layout.json").is_file())
+                ElementTree.parse(entry["out"] / "map.svg")  # well-formed SVG
+
+    def test_page_is_offline_and_holds_no_elk(self) -> None:
+        for name, entry in RESULTS.items():
+            with self.subTest(fixture=name):
+                page = (entry["out"] / "map.html").read_text("utf-8")
+                for needle in ("elkjs", "org.eclipse.elk", "src=", "<link", "@import"):
+                    self.assertNotIn(needle, page)
+                self.assertNotRegex(page, r"url\((?!#)", "only in-page url(#...) references are allowed")
+                self.assertNotRegex(page, r"__[A-Z_]+__", "a placeholder was left in the page")
+
+    def test_page_weight_before_data_is_under_limit(self) -> None:
+        for name, entry in RESULTS.items():
+            with self.subTest(fixture=name):
+                page = (entry["out"] / "map.html").read_text("utf-8")
+                data = DATA.search(page).group(1)
+                self.assertLess(len(page.encode()) - len(data.encode()), PAGE_LIMIT)
+
+    def test_every_node_is_in_data_layout_and_outline(self) -> None:
+        for name, entry in RESULTS.items():
+            with self.subTest(fixture=name):
+                page = (entry["out"] / "map.html").read_text("utf-8")
+                data = page_data(page)
+                self.assertEqual(data["map"], entry["map"])
+                outline = page.split("<noscript>")[1].split("</noscript>")[0]
+                for screen_id, screen in render.screens(entry["map"]).items():
+                    for node in screen["nodes"]:
+                        self.assertIn(f"<strong>{node['label']}</strong>", outline)
+                        for width in ("wide", "narrow"):
+                            for level in ("compact", "details", "sources"):
+                                placed = data["layout"]["screens"][screen_id][width][level]["nodes"]
+                                self.assertIn(node["id"], placed, f"{screen_id} {width} {level}")
+
+    def test_every_link_target_is_present_and_points_at_the_file(self) -> None:
+        for name, entry in RESULTS.items():
+            with self.subTest(fixture=name):
+                data = page_data((entry["out"] / "map.html").read_text("utf-8"))
+                commit = entry["facts"]["repo"]["commit"]
+                for node in render.all_nodes(entry["map"]):
+                    targets = list(node["sources"]) + ([node["quote"]["source"]] if node.get("quote") else [])
+                    for target in targets:
+                        self.assertIn(target, data["links"])
+                        url = data["links"][target]
+                        path = target.split("#")[0]
+                        if entry["facts"]["repo"]["github_url"]:
+                            self.assertRegex(url, rf"^https://github\.com/example-org/weather-digest/(blob|tree)/{commit}/")
+                        else:
+                            self.assertTrue((entry["out"] / url.split("#")[0]).resolve().exists(), url)
+                        self.assertIn(path, url)
+
+    def test_snapshot_names_the_commit_and_date(self) -> None:
+        for name, entry in RESULTS.items():
+            with self.subTest(fixture=name):
+                page = (entry["out"] / "map.html").read_text("utf-8")
+                self.assertIn(entry["facts"]["repo"]["commit"][:7], page)
+                self.assertIn("made 15 Dec 2026", page)
+
+
+@NEEDS_NODE
+class LayoutTest(unittest.TestCase):
+    def views(self) -> list[tuple]:
+        """(fixture, screen id, screen, width, level, layout view) for every view rendered."""
+        found = []
+        for name, entry in RESULTS.items():
+            layout = json.loads((entry["work"] / "layout.json").read_text("utf-8"))
+            for screen_id, screen in render.screens(entry["map"]).items():
+                for width in ("wide", "narrow"):
+                    for level in ("compact", "details", "sources"):
+                        found.append((name, screen_id, screen, width, level,
+                                      layout["screens"][screen_id][width][level]))
+        return found
+
+    def test_boxes_never_overlap_and_sit_inside_their_band(self) -> None:
+        for name, screen_id, screen, width, level, view in self.views():
+            with self.subTest(fixture=name, screen=screen_id, width=width, level=level):
+                boxes = view["nodes"]
+                ids = list(boxes)
+                for i, a in enumerate(ids):
+                    for b in ids[i + 1:]:
+                        self.assertFalse(overlaps(boxes[a], boxes[b]), f"{a} overlaps {b}")
+                for node in screen["nodes"]:
+                    self.assertTrue(inside(boxes[node["id"]], view["groups"][node["group"]]), node["id"])
+                    self.assertTrue(inside(boxes[node["id"]], {"x": 0, "y": 0, **view}), node["id"])
+
+    def test_arrows_join_their_boxes_and_labels_clear_every_box(self) -> None:
+        for name, screen_id, screen, width, level, view in self.views():
+            with self.subTest(fixture=name, screen=screen_id, width=width, level=level):
+                self.assertEqual(sorted(edge["index"] for edge in view["edges"]), list(range(len(screen["edges"]))))
+                for edge in view["edges"]:
+                    spec = screen["edges"][edge["index"]]
+                    self.assertGreaterEqual(len(edge["points"]), 2)
+                    self.assertTrue(on_border(edge["points"][0], view["nodes"][spec["from"]]), spec)
+                    self.assertTrue(on_border(edge["points"][-1], view["nodes"][spec["to"]]), spec)
+                    for box_id, box in view["nodes"].items():
+                        self.assertFalse(overlaps(edge["label"], box), f"label {spec['label']!r} on {box_id}")
+
+    def test_boxes_side_by_side_share_a_height(self) -> None:
+        for name, screen_id, screen, width, level, view in self.views():
+            with self.subTest(fixture=name, screen=screen_id, width=width, level=level):
+                boxes = list(view["nodes"].values())
+                for i, a in enumerate(boxes):
+                    for b in boxes[i + 1:]:
+                        side_by_side = a["y"] < b["y"] + b["height"] and b["y"] < a["y"] + a["height"]
+                        if side_by_side:
+                            self.assertEqual(a["height"], b["height"], width)
+
+    def test_narrow_is_one_column_that_fits_a_phone(self) -> None:
+        for name, screen_id, screen, width, level, view in self.views():
+            with self.subTest(fixture=name, screen=screen_id, width=width, level=level):
+                if width != "narrow":
+                    continue
+                self.assertLessEqual(view["width"], NARROW_LIMIT)
+                self.assertEqual(len({box["x"] for box in view["nodes"].values()}), 1)
+
+    def test_layout_is_the_same_every_run(self) -> None:
+        entry = RESULTS["mixed"]
+        again = Path(TMP.name) / "mixed-again.json"
+        result = subprocess.run(["node", str(LAYOUT), str(entry["out"] / "map.json"), str(again)],
+                                capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(again.read_text("utf-8"), (entry["work"] / "layout.json").read_text("utf-8"))
+
+
+@NEEDS_NODE
+class RenderFailureTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo, self.work, self.out = prepare("mixed", Path(self.tmp.name))
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_map_with_problems_is_not_drawn(self) -> None:
+        map_data = json.loads((self.out / "map.json").read_text("utf-8"))
+        map_data["nodes"][0]["purpose"] = "Mails reports to someone@example.com"
+        (self.out / "map.json").write_text(json.dumps(map_data), "utf-8")
+        result = run("render", self.repo, "--work", self.work, "--out", self.out)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("email", result.stdout)
+        self.assertIn("nothing was drawn", result.stderr)
+        self.assertFalse((self.out / "map.html").exists())
+
+    def test_missing_facts_cannot_run(self) -> None:
+        (self.work / "facts.json").unlink()
+        result = run("render", self.repo, "--work", self.work, "--out", self.out)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("run `trailhead scan` first", result.stderr)
+
+    def test_layout_failure_is_reported(self) -> None:
+        result = subprocess.run(["node", str(LAYOUT), str(self.out / "missing.json"), str(self.work / "x.json")],
+                                capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("can't read", result.stderr)
+
+
+class RenderUnitTest(unittest.TestCase):
+    """render.py on its own, with a layout made by hand: no Node needed."""
+
+    def setUp(self) -> None:
+        self.map = json.loads((FIXTURES / "map_docs-only.json").read_text("utf-8"))
+        self.map["repo"]["commit"] = "a" * 40
+        self.facts = {"repo": {"github_url": None, "dirty": False}, "files": [{"path": "docs/reference/kit.md"}]}
+        box = {"x": 0, "y": 0, "width": 10, "height": 10}
+        view = {"width": 100, "height": 100, "groups": {g["id"]: box for g in self.map["groups"]},
+                "nodes": {n["id"]: box for n in self.map["nodes"]},
+                "edges": [{"index": i, "points": [[0, 0], [5, 5]], "label": box} for i in range(len(self.map["edges"]))]}
+        levels = {level: view for level in ("compact", "details", "sources")}
+        self.layout = {"screens": {"_root": {"wide": levels, "narrow": levels}}}
+
+    @unittest.skipUnless(LUCIDE.is_dir(), "icons need `npm ci`")
+    def test_repo_text_can_neither_end_the_script_nor_fill_a_placeholder(self) -> None:
+        tricky = "Ends </script><b>here</b> and says __CSS__ & __DATA__"
+        self.map["nodes"][0]["purpose"] = tricky
+        self.map["repo"]["purpose"] = tricky
+        links = render.link_targets(self.map, self.facts, Path("/repo"), Path("/repo/docs/trailhead"))
+        page = render.render_page(self.map, self.layout, self.facts, links, LUCIDE)
+        self.assertNotIn("</script><b>", page)
+        self.assertEqual(page.count("</script>"), 2)  # the data block and the page script
+        self.assertEqual(page_data(page)["map"]["nodes"][0]["purpose"], tricky)
+        self.assertIn("Ends &lt;/script&gt;&lt;b&gt;here", page)
+
+    def test_relative_links_from_the_output_folder(self) -> None:
+        links = render.link_targets(self.map, self.facts, Path("/repo"), Path("/repo/docs/trailhead"))
+        self.assertEqual(links["README.md"], "../../README.md")
+        self.assertEqual(links["docs/reference"], "../reference")
+
+    def test_github_links_use_blob_for_files_tree_for_folders_and_keep_anchors(self) -> None:
+        self.facts["repo"]["github_url"] = "https://github.com/example-org/handbook"
+        self.map["nodes"][1]["quote"]["source"] = "docs/guide.md#safety-talk"
+        links = render.link_targets(self.map, self.facts, Path("/repo"), Path("/repo/docs/trailhead"))
+        base = "https://github.com/example-org/handbook"
+        self.assertEqual(links["README.md"], f"{base}/blob/{'a' * 40}/README.md")
+        self.assertEqual(links["docs/reference"], f"{base}/tree/{'a' * 40}/docs/reference")
+        self.assertEqual(links["docs/guide.md#safety-talk"], f"{base}/blob/{'a' * 40}/docs/guide.md#safety-talk")
+
+    def test_snapshot_says_when_the_tree_had_uncommitted_changes(self) -> None:
+        self.facts["repo"]["dirty"] = True
+        self.assertIn("plus uncommitted changes", render.snapshot_html(self.map, self.facts))
+
+    def test_layout_missing_a_node_is_refused(self) -> None:
+        broken = copy.deepcopy(self.layout)
+        del broken["screens"]["_root"]["narrow"]["details"]["nodes"]["guide"]
+        with self.assertRaisesRegex(render.RenderError, "misses guide"):
+            render.check_layout(self.map, broken)
+
+    def test_missing_icon_says_to_install(self) -> None:
+        with self.assertRaisesRegex(render.RenderError, "npm ci"):
+            render.icon_symbols({"no-such-icon"}, LUCIDE)
+
+    def test_wrap_words_caps_lines_with_an_ellipsis(self) -> None:
+        lines = render.wrap_words("one two three four five six seven", 10, 60, 2)
+        self.assertEqual(len(lines), 2)
+        self.assertTrue(lines[-1].endswith("…"))
+
+
+if __name__ == "__main__":
+    unittest.main()

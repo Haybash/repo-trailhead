@@ -3,6 +3,8 @@
 
     trailhead scan <repo>     collect facts            → <work>/facts.json
     trailhead check <repo>    check <out>/map.json against <work>/facts.json
+    trailhead render <repo>   check, lay out with ELK  → <work>/layout.json,
+                              then draw the page       → <out>/map.html and <out>/map.svg
 
 By default the work folder is <repo>/.trailhead (keep it git-ignored in that repo) and the
 output folder is <repo>/docs/trailhead. Pass --work and --out to use other folders, for
@@ -15,6 +17,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -23,9 +27,12 @@ sys.path.insert(0, str(HOME / "shared" / "scan"))
 sys.path.insert(0, str(HOME / "skills" / "trailhead-map" / "scripts"))
 
 import check_map
+import render
 import scan
 
 LUCIDE_DIR = HOME / "node_modules" / "lucide-static"
+ELK_DIR = HOME / "node_modules" / "elkjs"
+LAYOUT_SCRIPT = HOME / "skills" / "trailhead-map" / "scripts" / "layout.mjs"
 
 
 class CommandError(Exception):
@@ -62,24 +69,72 @@ def cmd_scan(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_check(args: argparse.Namespace) -> int:
-    """Check map.json against facts.json; print each problem; return 1 if there are any."""
+def _checked_map(args: argparse.Namespace) -> tuple[dict, dict, list[str]]:
+    """Read map.json and facts.json; return the map, the facts and the map's problems."""
     work = _work_dir(args)
-    map_path = _out_dir(args) / "map.json"
     facts = _read_json(work / "facts.json", "run `trailhead scan` first")
-    map_data = _read_json(map_path, "write the map first (see the trailhead-map skill)")
+    map_data = _read_json(_out_dir(args) / "map.json", "write the map first (see the trailhead-map skill)")
     try:
         icons = check_map.lucide_icon_names(LUCIDE_DIR)
     except FileNotFoundError as err:
         raise CommandError(str(err)) from err
     allowed = check_map.read_allow_list(work / "allow.txt")
-    problems = check_map.check_map(map_data, facts, icons, allowed)
+    return map_data, facts, check_map.check_map(map_data, facts, icons, allowed)
+
+
+def _report(name: str, map_path: Path, problems: list[str]) -> int:
+    """Print each problem; return 1 if there are any, else 0."""
     for problem in problems:
         print(problem)
     if problems:
-        print(f"trailhead check: {len(problems)} problem(s) in {map_path}", file=sys.stderr)
+        print(f"trailhead {name}: {len(problems)} problem(s) in {map_path}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def cmd_check(args: argparse.Namespace) -> int:
+    """Check map.json against facts.json; print each problem; return 1 if there are any."""
+    map_path = _out_dir(args) / "map.json"
+    _, _, problems = _checked_map(args)
+    if _report("check", map_path, problems):
         return 1
     print(f"trailhead check: {map_path} passes", file=sys.stderr)
+    return 0
+
+
+def run_layout(map_path: Path, layout_path: Path) -> dict:
+    """Run layout.mjs (ELK) on map.json, write layout.json and return its content."""
+    node = shutil.which("node")
+    if node is None:
+        raise CommandError("Node.js 18 or later is needed for the layout step; install it, then run `npm ci` "
+                           f"in {HOME}")
+    if not ELK_DIR.is_dir():
+        raise CommandError(f"elkjs is not installed; run `npm ci` in {HOME}")
+    layout_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        result = subprocess.run([node, str(LAYOUT_SCRIPT), str(map_path), str(layout_path)],
+                                capture_output=True, text=True, timeout=300, check=False)
+    except subprocess.TimeoutExpired as err:
+        raise CommandError("the layout step took over 5 minutes and was stopped") from err
+    if result.returncode != 0:
+        raise CommandError(f"the layout step failed: {result.stderr.strip() or 'no message'}")
+    return _read_json(layout_path, "the layout step wrote nothing")
+
+
+def cmd_render(args: argparse.Namespace) -> int:
+    """Check the map, lay it out and write map.html and map.svg; return 1 if the map has problems."""
+    out = _out_dir(args)
+    map_path = out / "map.json"
+    map_data, facts, problems = _checked_map(args)
+    if _report("render", map_path, problems):
+        print("trailhead render: fix these first; nothing was drawn", file=sys.stderr)
+        return 1
+    layout = run_layout(map_path, _work_dir(args) / "layout.json")
+    try:
+        page, image = render.write_outputs(map_data, layout, facts, args.repo.resolve(), out.resolve(), LUCIDE_DIR)
+    except render.RenderError as err:
+        raise CommandError(str(err)) from err
+    print(f"trailhead render: {page} and {image}", file=sys.stderr)
     return 0
 
 
@@ -100,6 +155,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     add("scan", "collect facts about a repo into facts.json", cmd_scan, with_out=False)
     add("check", "check map.json against facts.json", cmd_check, with_out=True)
+    add("render", "check the map, lay it out and write map.html and map.svg", cmd_render, with_out=True)
     return parser
 
 

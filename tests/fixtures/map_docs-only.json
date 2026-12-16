@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "repo": {
+    "name": "docs-only",
+    "purpose": "The Field Handbook explains how the volunteer team runs its weekend clean-ups",
+    "commit": "<commit>",
+    "generated_on": "2026-12-15"
+  },
+  "layout_type": "layered",
+  "groups": [
+    {"id": "start", "label": "Start here", "tone": 3},
+    {"id": "leads", "label": "For leads", "tone": 5},
+    {"id": "help", "label": "Helping out", "tone": 6}
+  ],
+  "nodes": [
+    {
+      "id": "handbook",
+      "label": "Handbook overview",
+      "folder": "README.md",
+      "icon": "book-open",
+      "group": "start",
+      "purpose": "Says what the handbook covers and where to begin",
+      "quote": {"text": "The Field Handbook explains how the volunteer team runs its weekend clean-ups.", "source": "README.md"},
+      "sources": ["README.md"]
+    },
+    {
+      "id": "guide",
+      "label": "Weekend clean-up guide",
+      "folder": "docs/guide.md",
+      "icon": "map",
+      "group": "start",
+      "purpose": "How a clean-up runs, from kit to safety talk",
+      "quote": {"text": "Each clean-up has a lead, a kit list and a short safety talk.", "source": "docs/guide.md"},
+      "sources": ["docs/guide.md"]
+    },
+    {
+      "id": "reference",
+      "label": "Reference for leads",
+      "folder": "docs/reference",
+      "icon": "library",
+      "group": "leads",
+      "purpose": "The kit list and the safety notes",
+      "quote": {"text": "Reference pages for leads: the kit list and the safety notes.", "source": "docs/reference/README.md"},
+      "sources": ["docs/reference"]
+    },
+    {
+      "id": "contributing",
+      "label": "How to contribute",
+      "folder": "CONTRIBUTING.md",
+      "icon": "users",
+      "group": "help",
+      "purpose": "How to suggest changes to the handbook",
+      "quote": {"text": "Thanks for helping out!", "source": "CONTRIBUTING.md"},
+      "sources": ["CONTRIBUTING.md"]
+    }
+  ],
+  "edges": [
+    {"from": "handbook", "to": "guide", "label": "points to", "kind": "flow"},
+    {"from": "guide", "to": "reference", "label": "links to", "kind": "uses"},
+    {"from": "handbook", "to": "contributing", "label": "points to", "kind": "optional"}
+  ],
+  "skipped": []
+}
