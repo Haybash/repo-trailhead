@@ -131,4 +131,5 @@ It reports every problem, one per line, and fails if there is any:
   (`.trailhead/allow.txt` by default);
 - the fields above are present with the right types, node ids and group ids are each unique and
   well formed,
-  `repo.commit` matches the `facts.json` commit, and `generated_on` is a real date.
+  `repo.commit` matches the `facts.json` commit, and `generated_on` is a real date. (`trailhead
+  render` re-draws a map made at an older commit as it is, with a note; every other rule holds.)

@@ -116,8 +116,9 @@ def save_previous(args: argparse.Namespace) -> None:
               f"check holds every part that didn't change to it → {record}", file=sys.stderr)
 
 
-def _checked_map(args: argparse.Namespace) -> tuple[dict, dict, list[str]]:
-    """Read map.json and facts.json; return the map, the facts and the map's problems."""
+def _checked_map(args: argparse.Namespace, redraw: bool = False) -> tuple[dict, dict, list[str]]:
+    """Read map.json and facts.json; return the map, the facts and the map's problems (with
+    `redraw`, a map made at an older commit is no problem: see check_map.check_map)."""
     work = _work_dir(args)
     facts = _read_json(work / "facts.json", "run `trailhead scan` first")
     map_data = _read_json(_out_dir(args) / "map.json", "write the map first (see the repo-atlas skill)")
@@ -129,7 +130,7 @@ def _checked_map(args: argparse.Namespace) -> tuple[dict, dict, list[str]]:
     read_doc = check_map.doc_reader(args.repo, facts) if isinstance(facts, dict) else None
     record = work / "previous.json"
     previous = _read_json(record, "") if record.exists() else None
-    return map_data, facts, check_map.check_map(map_data, facts, icons, allowed, read_doc, previous)
+    return map_data, facts, check_map.check_map(map_data, facts, icons, allowed, read_doc, previous, redraw)
 
 
 def _report(name: str, map_path: Path, problems: list[str]) -> int:
@@ -270,13 +271,18 @@ def stamp_drawing(map_path: Path, map_data: dict) -> None:
 
 def cmd_render(args: argparse.Namespace) -> int:
     """Check the map, lay it out, run the line checks and write map.html and map.svg; return 1
-    if the map has problems or (without --draw-anyway) its layout fails the line checks."""
+    if the map has problems or (without --draw-anyway) its layout fails the line checks. A map
+    made at an older commit is re-drawn as it is, with a note."""
     out = _out_dir(args)
     map_path = out / "map.json"
-    map_data, facts, problems = _checked_map(args)
+    map_data, facts, problems = _checked_map(args, redraw=True)
     if _report("render", map_path, problems):
         print("trailhead render: fix these first; nothing was drawn", file=sys.stderr)
         return 1
+    made, now = map_data["repo"]["commit"], facts["repo"].get("commit")
+    if now and made != now:
+        print(f"trailhead render: note: map.json was made at {made[:7]} and the repo is at {now[:7]} now; "
+              "re-drawing it as it is (rerun the skill to bring its content up to date)", file=sys.stderr)
     layout = run_layout(map_path, _work_dir(args) / "layout.json", args.fallback_layout)
     if not line_problems(layout, map_data, args.draw_anyway):
         return 1

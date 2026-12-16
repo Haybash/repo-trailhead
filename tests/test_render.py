@@ -19,7 +19,7 @@ import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 from urllib.parse import unquote
 
-from fixture_repos import (EXPECTED_LINE_PROBLEMS, FIXTURES, MAP_FIXTURES, ROOT, SHAPES, make_fixture_repo,
+from fixture_repos import (EXPECTED_LINE_PROBLEMS, FIXTURES, MAP_FIXTURES, ROOT, SHAPES, git, make_fixture_repo,
                             make_map_fixture)
 
 sys.path.insert(0, str(ROOT / "skills" / "repo-atlas" / "scripts"))
@@ -864,6 +864,22 @@ class DrawnByTest(unittest.TestCase):
         self.assertEqual(after, before)
         page = (self.out / "map.html").read_text("utf-8")
         self.assertIn(f"Drawn by repo-atlas at <code>{tool_commit()}</code>.", page)
+
+    def test_a_map_made_at_an_older_commit_is_redrawn_as_it_is(self) -> None:
+        """Once the map is committed, the repo has moved on: render re-draws it with a note,
+        while `trailhead check` still asks for a rerun."""
+        made = json.loads(self.path.read_text("utf-8"))["repo"]["commit"]
+        with (self.repo / "README.md").open("a", encoding="utf-8") as readme:
+            readme.write("\nOne more line.\n")
+        git(self.repo, "commit", "-q", "-am", "Grow the README")
+        self.assertEqual(run("scan", self.repo, "--work", self.work, "--out", self.out).returncode, 0)
+        checked = run("check", self.repo, "--work", self.work, "--out", self.out)
+        self.assertEqual(checked.returncode, 1)
+        self.assertIn("doesn't match facts.json", checked.stdout + checked.stderr)
+        result = run("render", self.repo, "--work", self.work, "--out", self.out)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f"map.json was made at {made[:7]}", result.stderr)
+        self.assertEqual(json.loads(self.path.read_text("utf-8"))["repo"]["commit"], made)
 
     def test_a_redraw_replaces_an_old_stamp(self) -> None:
         self.render()

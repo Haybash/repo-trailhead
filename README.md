@@ -87,8 +87,9 @@ in `map.json` to the day it draws and `drawn_by` to the repo-trailhead commit th
 the page footer too). Exit codes: 0 done, 1 the map or its lines have problems, 2 the command
 couldn't run.
 
-After a layout or link fix in this repo, re-draw existing maps with `./trailhead render <repo>`:
-the `drawn_by` stamp shows which maps were drawn before the fix.
+After a layout or link fix in this repo, re-draw existing maps with `./trailhead scan <repo>` then
+`./trailhead render <repo>`: the `drawn_by` stamp shows which maps were drawn before the fix. A map
+made at an older commit is re-drawn as it is, with a note; `check` still asks for a skill rerun.
 
 ## Development
 

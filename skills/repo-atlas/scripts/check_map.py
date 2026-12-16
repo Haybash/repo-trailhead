@@ -58,7 +58,7 @@ VALUE_PATTERNS = (
 
 def check_map(map_data: object, facts: dict, icons: set[str], allowed: set[str],
               read_doc: Callable[[str], str | None] | None = None,
-              previous: dict | None = None) -> list[str]:
+              previous: dict | None = None, redraw: bool = False) -> list[str]:
     """Return every problem found in `map_data`; an empty list means it passes.
 
     `facts` is the parsed facts.json, `icons` the valid Lucide icon names and `allowed` the
@@ -67,11 +67,13 @@ def check_map(map_data: object, facts: dict, icons: set[str], allowed: set[str],
     its doc's prose. Without it, that one rule is skipped. `previous` is the previous run's
     record that `trailhead scan` saves (`{"commit", "changed", "map"}`, see `kept_problems`);
     with it, the parts of the repo that haven't changed must keep their place and wording,
-    except a box field the previous map got wrong by these rules, which may be fixed.
+    except a box field the previous map got wrong by these rules, which may be fixed. With
+    `redraw` (`trailhead render` re-drawing a map as it is), `repo.commit` may be older than
+    facts.json's commit; every other rule still holds.
     """
     if not isinstance(map_data, dict):
         return ["map: the file must hold a JSON object"]
-    checker = _Checker(facts, icons, allowed, read_doc)
+    checker = _Checker(facts, icons, allowed, read_doc, redraw)
     checker.check_top(map_data)
     if previous:
         broken = set()
@@ -196,8 +198,9 @@ def kept_problems(map_data: dict, previous: dict, facts: dict,
 
 class _Checker:
     def __init__(self, facts: dict, icons: set[str], allowed: set[str],
-                 read_doc: Callable[[str], str | None] | None) -> None:
+                 read_doc: Callable[[str], str | None] | None, redraw: bool = False) -> None:
         self.facts = facts
+        self.redraw = redraw
         self.read_doc = read_doc
         self.prose: dict[str, str | None] = {}
         self.icons = icons
@@ -238,7 +241,7 @@ class _Checker:
         self.check_one_line("repo.purpose", repo.get("purpose"))
         self.check_values("repo.purpose", repo.get("purpose"))
         commit = self.facts.get("repo", {}).get("commit")
-        if _is_text(repo.get("commit")) and commit and repo["commit"] != commit:
+        if _is_text(repo.get("commit")) and commit and repo["commit"] != commit and not self.redraw:
             self.add("repo.commit", f"{repo['commit']} doesn't match facts.json ({commit}); rescan or update the map")
         generated = repo.get("generated_on")
         if _is_text(generated) and not _is_date(generated):
