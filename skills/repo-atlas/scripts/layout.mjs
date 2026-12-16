@@ -1711,7 +1711,8 @@ function drawColumn(screen, order, level, plan) {
   /* A lane's label sits just beside its own line, on the side nearer the boxes, where it is
      clear of every box, band label and other line, and best in a row of its own: tried in
      the gaps along the lane and beside each box it passes, nearest the lane's middle first;
-     then the same on two lines, when the label is too wide for one anywhere. */
+     then the same on two lines, when the label is too wide for one anywhere, also just
+     above and below each row of a gap. */
   const laneOrder = laneItems.slice().sort((a, b) => {
     const span = (item) => Math.abs(routes.get(item.index).points[2][1] - routes.get(item.index).points[1][1]);
     return span(a) - span(b) || a.index - b.index;
@@ -1734,8 +1735,12 @@ function drawColumn(screen, order, level, plan) {
       width: shape.width, height: shape.height, align: onRight ? "end" : "start", ...(shape.lines ? { lines: shape.lines } : {}),
     });
     for (const shape of shapes) {
+      /* A two-line label is taller than a row of labels, so it also tries just above and
+         just below each row, where it can share a gap with a straight arrow's label. */
+      const offset = EDGE_LABEL.height / 2 + (ROW_STEP - EDGE_LABEL.height) + shape.height / 2;
+      const nextToRows = (gap) => (shape.lines ? gap.centres.flatMap((c) => [c - offset, c + offset]) : []);
       const centres = [
-        ...gaps.flatMap((gap) => [...gap.centres, (gap.top + gap.bottom) / 2]),
+        ...gaps.flatMap((gap) => [...gap.centres, (gap.top + gap.bottom) / 2, ...nextToRows(gap)]),
         ...boxes.map((box) => box.y + box.height / 2),
         middle,
       ].filter((y) => y - shape.height / 2 >= top && y + shape.height / 2 <= bottom);

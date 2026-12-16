@@ -242,7 +242,7 @@ lighter surfaces instead.
   the left, whichever side keeps it from crossing the others; lanes on one side nest 14px apart,
   shortest nearest the boxes. A box is at least tall enough to space its lane ends 14px apart.
   A lane's label sits just beside its line (3px off it), in a gap between boxes; a long one
-  wraps to two lines. Gaps open only for labels: two boxes with no label between them sit 16px
+  wraps to two lines, and can sit just above or below a straight arrow's label in its gap. Gaps open only for labels: two boxes with no label between them sit 16px
   apart, and a gap grows by a row when its labels need one. With many lanes, the boxes get
   narrower.
 
