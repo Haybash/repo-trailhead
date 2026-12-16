@@ -7,7 +7,9 @@ it collects problems: console errors and warnings, page errors, requests for any
 page itself, box text that overflows its box, a map wider than a phone screen, a top-level
 Overview that doesn't fit the 1280 x 800 screen without scrolling, a selected box that the open
 card hides or that sits partly off screen, and (at 1280 px) an open card that covers the level
-switch.
+switch. It also measures the arrows of the top screen's Overview at both widths with
+layout_metrics.py (crossings, bends, short jogs, spacing, labels) and reports any measure over
+its limit.
 
 Playwright is not a dependency of this repo. Install it for your user, outside the
 repo: `python3 -m pip install --user playwright` and `python3 -m playwright install
@@ -26,6 +28,8 @@ import sys
 import tempfile
 from pathlib import Path
 from typing import Any, Callable
+
+import layout_metrics
 
 VIEWPORTS = {"1280": (1280, 800), "390": (390, 844)}
 SCHEMES = ("light", "dark")
@@ -158,6 +162,12 @@ def check_fit(page: Any, tag: str, problems: list[str]) -> None:
         problems.append(f"{tag} overview: the map doesn't fit the screen; it runs past the {', '.join(past)}")
 
 
+def rest_pointer(page: Any) -> None:
+    """Move the pointer off the map, so the shot shows no hovered box and no hover fade."""
+    page.mouse.move(0, 0)
+    page.wait_for_timeout(250)
+
+
 def shoot_card(page: Any, tag: str, card: str, wide: bool, out: Path, problems: list[str]) -> Path:
     """Switch to Details, open `card`, check what the card hides, and screenshot."""
     page.click('label[for="depth-details"]')
@@ -168,6 +178,7 @@ def shoot_card(page: Any, tag: str, card: str, wide: bool, out: Path, problems: 
     for problem in page.evaluate(HIDDEN_JS, [card, wide]):
         problems.append(f"{tag}: {problem}")
     path = out / f"{tag}-card.png"
+    rest_pointer(page)
     page.screenshot(path=str(path))
     return path
 
@@ -181,6 +192,7 @@ def shoot_submap(page: Any, tag: str, submap: str, narrow: bool, out: Path, prob
     page.wait_for_timeout(300)
     check_boxes(page, f"{tag} sub-map", problems, narrow)
     path = out / f"{tag}-submap.png"
+    rest_pointer(page)
     page.screenshot(path=str(path), full_page=True)
     return path
 
@@ -209,6 +221,7 @@ def take_screenshots(sync_playwright: Callable[[], Any], page_path: Path, out: P
                 if not narrow:
                     check_fit(page, tag, problems)
                 shots.append(out / f"{tag}-overview.png")
+                rest_pointer(page)
                 page.screenshot(path=str(shots[-1]), full_page=True)
                 shots.append(shoot_card(page, tag, card, not narrow, out, problems))
                 if submap:
@@ -228,11 +241,25 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def line_report(data: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """The arrow measures of the top screen's Overview (wide and narrow), and the problems:
+    each measure over its limit in layout_metrics.LIMITS."""
+    try:
+        layout = data["layout"]
+        summaries = [f"lines {width}: {layout_metrics.measure(layout['screens']['_root'][width]['compact']).summary()}"
+                     for width in ("wide", "narrow")]
+        problems = [f"lines: {problem}" for problem in layout_metrics.level_one_problems(layout)]
+    except (KeyError, TypeError, layout_metrics.MetricsError) as err:
+        raise ScreenshotError(f"the page's layout can't be measured: {err}") from err
+    return summaries, problems
+
+
 def main(argv: list[str]) -> int:
     """Run the command; return its exit code."""
     args = parse_args(argv)
     try:
-        card, submap = pick_targets(page_data(args.page), args.card, args.submap)
+        data = page_data(args.page)
+        card, submap = pick_targets(data, args.card, args.submap)
     except ScreenshotError as err:
         print(f"screenshots: {err}", file=sys.stderr)
         return 2
@@ -240,12 +267,20 @@ def main(argv: list[str]) -> int:
     if sync_playwright is None:
         print(SKIP_MESSAGE, file=sys.stderr)
         return 0
+    try:
+        summaries, line_problems = line_report(data)
+    except ScreenshotError as err:
+        print(f"screenshots: {err}", file=sys.stderr)
+        return 2
     out = args.out or Path(tempfile.mkdtemp(prefix="trailhead-shots-"))
     out.mkdir(parents=True, exist_ok=True)
     print(f"card: {card}; sub-map: {submap or 'none on this map'}", file=sys.stderr)
     shots, problems = take_screenshots(sync_playwright, args.page, out, card, submap)
+    problems += line_problems
     for shot in shots:
         print(shot)
+    for summary in summaries:
+        print(summary, file=sys.stderr)
     for problem in problems:
         print(f"problem: {problem}", file=sys.stderr)
     print(f"{len(shots)} screenshots, {len(problems)} problems", file=sys.stderr)

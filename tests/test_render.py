@@ -20,6 +20,8 @@ from pathlib import Path
 from fixture_repos import FIXTURES, ROOT, make_fixture_repo
 
 sys.path.insert(0, str(ROOT / "skills" / "repo-atlas" / "scripts"))
+sys.path.insert(0, str(ROOT / "tools"))
+import layout_metrics
 import render
 
 TRAILHEAD = ROOT / "trailhead"
@@ -235,6 +237,14 @@ class LayoutTest(unittest.TestCase):
                         side_by_side = a["y"] < b["y"] + b["height"] and b["y"] < a["y"] + a["height"]
                         if side_by_side:
                             self.assertEqual(a["height"], b["height"], width)
+
+    def test_top_overview_keeps_within_the_line_limits(self) -> None:
+        """tools/layout_metrics.py's limits for the level-1 map, wide and narrow: crossings,
+        bends, short jogs, spacing and where labels sit."""
+        for name, entry in RESULTS.items():
+            layout = json.loads((entry["work"] / "layout.json").read_text("utf-8"))
+            with self.subTest(fixture=name):
+                self.assertEqual(layout_metrics.level_one_problems(layout), [])
 
     def test_narrow_is_one_column_that_fits_a_phone(self) -> None:
         for name, screen_id, screen, width, level, view in self.views():

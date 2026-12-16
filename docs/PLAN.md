@@ -131,7 +131,8 @@ repo-trailhead/
 │   ├── PRODUCT.md             impeccable context: audience, tone, anti-references
 │   └── DESIGN.md              impeccable context: colours, type, components (written in M3)
 ├── tools/
-│   └── screenshots.py         developer script: browser screenshots of a map page (Playwright, installed outside the repo)
+│   ├── screenshots.py         developer script: browser screenshots of a map page (Playwright, installed outside the repo)
+│   └── layout_metrics.py      developer script: measures a layout's arrows against limits (crossings, bends, spacing, labels)
 └── tests/
     ├── fixtures/              2–3 tiny sample repos: code-only, docs-only, mixed
     └── test_*.py              stdlib unittest

@@ -118,5 +118,25 @@ class MainTest(unittest.TestCase):
         self.assertIn("no trailhead-data block", err)
 
 
+class LineReportTest(unittest.TestCase):
+    """The arrow measures of the top screen's Overview, from the page's own layout."""
+
+    @staticmethod
+    def overview(*routes: list[list[float]]) -> dict:
+        return {"edges": [{"index": k, "points": points} for k, points in enumerate(routes)]}
+
+    def test_a_crossing_on_the_top_overview_is_a_problem(self) -> None:
+        plus = self.overview([[0, 50], [100, 50]], [[50, 0], [50, 100]])
+        layout = {"screens": {"_root": {"wide": {"compact": plus}, "narrow": {"compact": self.overview()}}}}
+        summaries, problems = screenshots.line_report({"layout": layout})
+        self.assertEqual([s.split(":")[0] for s in summaries], ["lines wide", "lines narrow"])
+        self.assertEqual(len(problems), 1)
+        self.assertTrue(problems[0].startswith("lines: wide Overview: crossings: 1 (limit 0"), problems)
+
+    def test_a_layout_without_the_top_overview_fails_clearly(self) -> None:
+        with self.assertRaisesRegex(screenshots.ScreenshotError, "can't be measured"):
+            screenshots.line_report({"layout": {"screens": {}}})
+
+
 if __name__ == "__main__":
     unittest.main()

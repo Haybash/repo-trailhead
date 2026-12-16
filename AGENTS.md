@@ -19,6 +19,9 @@ work and don't reopen a decision without new information.
   `--check` reports without changing anything. `.claude-plugin/` holds the plugin manifests.
 - `tools/screenshots.py`: developer script that screenshots a rendered map page. It needs
   Playwright, installed for your user outside the repo; without it, it prints "skipped".
+- `tools/layout_metrics.py`: developer script that measures a `layout.json`'s arrows
+  (crossings, bends, short jogs, spacing, label spots) against its limits; `screenshots.py`
+  runs it on the top screen's Overview too.
 
 ## Working rules
 

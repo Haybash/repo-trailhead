@@ -91,6 +91,14 @@ python3 -m pip install --user playwright && python3 -m playwright install chromi
 python3 tools/screenshots.py path/to/map.html --out /tmp/trailhead-shots
 ```
 
+The screenshot script also measures the arrows of the top screen's Overview (crossings, bends,
+short jogs, spacing, label spots) and reports any measure over its limit. To measure a layout
+without a browser, every screen and level included:
+
+```sh
+python3 tools/layout_metrics.py path/to/.trailhead/layout.json --all
+```
+
 Rules for agents (and people) working here are in [AGENTS.md](AGENTS.md).
 
 ### Agent guidance

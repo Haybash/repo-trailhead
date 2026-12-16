@@ -1,0 +1,181 @@
+"""Tests for tools/layout_metrics.py: each measure on small hand-made layouts, the limits,
+and the command line."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from fixture_repos import ROOT
+
+sys.path.insert(0, str(ROOT / "tools"))
+import layout_metrics as lm
+
+LANE = lm.LANE_SPACING
+
+
+def view(*edges: tuple[list[list[float]], dict | None]) -> dict:
+    """A layout view holding arrows given as (points, label box or None)."""
+    return {"edges": [{"index": k, "points": points, "label": label} for k, (points, label) in enumerate(edges)]}
+
+
+def label_on(x: float, y: float, width: float = 40, height: float = 18) -> dict:
+    """A label box centred on (x, y)."""
+    return {"x": x - width / 2, "y": y - height / 2, "width": width, "height": height}
+
+
+class CrossingTest(unittest.TestCase):
+    def test_a_plus_is_one_crossing(self) -> None:
+        found = lm.measure(view(([[0, 50], [100, 50]], None), ([[50, 0], [50, 100]], None)))
+        self.assertEqual(found.crossings, 1)
+
+    def test_lines_meeting_at_an_end_do_not_cross(self) -> None:
+        found = lm.measure(view(([[0, 50], [50, 50]], None), ([[50, 0], [50, 100]], None)))
+        self.assertEqual(found.crossings, 0)
+
+    def test_parallel_lines_do_not_cross(self) -> None:
+        found = lm.measure(view(([[0, 0], [100, 0]], None), ([[0, 30], [100, 30]], None)))
+        self.assertEqual(found.crossings, 0)
+
+
+class BendTest(unittest.TestCase):
+    def test_a_z_has_two_bends(self) -> None:
+        found = lm.measure(view(([[0, 0], [0, 40], [100, 40], [100, 80]], None)))
+        self.assertEqual((found.max_bends, found.over_two_bends), (2, 0))
+
+    def test_a_detour_has_four_bends_and_is_over_the_limit(self) -> None:
+        detour = [[0, 0], [0, 30], [-50, 30], [-50, 120], [40, 120], [40, 150]]
+        found = lm.measure(view((detour, None)))
+        self.assertEqual((found.max_bends, found.over_two_bends), (4, 1))
+        self.assertIn("over two bends: 1", " ".join(lm.over_limits(found)))
+
+    def test_points_in_a_straight_run_are_not_bends(self) -> None:
+        self.assertEqual(lm.bends([[0, 0], [0, 20], [0, 20], [0, 60]]), 0)
+
+
+class JogTest(unittest.TestCase):
+    def test_a_short_middle_piece_is_a_jog(self) -> None:
+        found = lm.measure(view(([[0, 0], [0, 40], [10, 40], [10, 80]], None)))
+        self.assertEqual(found.short_jogs, 1)
+
+    def test_a_short_piece_into_a_corner_is_a_jog(self) -> None:
+        found = lm.measure(view(([[0, 0], [0, 8], [100, 8], [100, 60]], None)))
+        self.assertEqual(found.short_jogs, 1)
+
+    def test_a_short_straight_arrow_is_not_a_jog(self) -> None:
+        self.assertEqual(lm.measure(view(([[0, 0], [0, 12]], None))).short_jogs, 0)
+
+
+class SpacingTest(unittest.TestCase):
+    @staticmethod
+    def lanes(gap: float) -> dict:
+        """Two arrows whose middle pieces (lanes) run side by side `gap` px apart."""
+        return view(([[0, 0], [0, 40], [200, 40], [200, 100]], None),
+                    ([[20, 0], [20, 40 + gap], [220, 40 + gap], [220, 100]], None))
+
+    def test_lanes_one_lane_apart_are_fine(self) -> None:
+        self.assertEqual(lm.measure(self.lanes(LANE)).spacing, 0)
+
+    def test_lanes_too_close_are_a_problem(self) -> None:
+        self.assertEqual(lm.measure(self.lanes(LANE - 4)).spacing, 1)
+
+    def test_lanes_unevenly_apart_are_a_problem(self) -> None:
+        self.assertEqual(lm.measure(self.lanes(LANE + 6)).spacing, 1)
+
+    def test_lanes_two_lanes_apart_are_not_side_by_side(self) -> None:
+        self.assertEqual(lm.measure(self.lanes(2 * LANE)).spacing, 0)
+
+    def test_lines_on_top_of_each_other_are_a_problem(self) -> None:
+        found = lm.measure(view(([[0, 50], [100, 50]], None), ([[40, 50], [160, 50]], None)))
+        self.assertEqual(found.spacing, 1)
+
+    def test_only_neighbours_are_compared(self) -> None:
+        three = view(([[0, 0], [0, 40], [200, 40], [200, 100]], None),
+                     ([[30, 0], [30, 40 + LANE], [230, 40 + LANE], [230, 100]], None),
+                     ([[60, 0], [60, 40 + 2 * LANE], [260, 40 + 2 * LANE], [260, 100]], None))
+        self.assertEqual(lm.measure(three).spacing, 0)
+
+    def test_end_pieces_need_only_a_lane_between_them(self) -> None:
+        ends = view(([[0, 0], [0, 100]], None), ([[LANE + 6, 0], [LANE + 6, 100]], None))
+        self.assertEqual(lm.measure(ends).spacing, 0)
+
+
+class LabelTest(unittest.TestCase):
+    def test_a_label_on_its_own_line_is_fine(self) -> None:
+        found = lm.measure(view(([[0, 50], [200, 50]], label_on(100, 50))))
+        self.assertEqual((found.labels_off_line, found.labels_near_other), (0, 0))
+
+    def test_a_label_away_from_its_line_is_off_it(self) -> None:
+        found = lm.measure(view(([[0, 50], [200, 50]], label_on(100, 80))))
+        self.assertEqual(found.labels_off_line, 1)
+
+    def test_a_label_another_line_runs_through_is_nearer_that_line(self) -> None:
+        found = lm.measure(view(([[0, 50], [200, 50]], label_on(100, 50)), ([[100, 0], [100, 100]], None)))
+        self.assertEqual(found.labels_near_other, 1)
+
+    def test_a_label_beside_its_lane_with_room_is_fine(self) -> None:
+        beside = {"x": 50, "y": 41, "width": 47, "height": 18}  # ends 3 px left of its lane at x=100
+        other = [[100 - 20, 0], [100 - 20, 30]]  # another line, but above the label
+        found = lm.measure(view(([[100, 0], [100, 100]], beside), (other, None)))
+        self.assertEqual((found.labels_off_line, found.labels_near_other), (0, 0))
+
+
+class LimitTest(unittest.TestCase):
+    def test_a_clean_view_has_no_problems(self) -> None:
+        clean = view(([[0, 0], [0, 40], [100, 40], [100, 80]], label_on(50, 40)))
+        self.assertEqual(lm.over_limits(lm.measure(clean)), [])
+
+    def test_one_crossing_is_over_the_limit(self) -> None:
+        plus = view(([[0, 50], [100, 50]], None), ([[50, 0], [50, 100]], None))
+        self.assertEqual(lm.over_limits(lm.measure(plus)),
+                         [f"crossings: 1 (limit 0: {lm.LIMIT_REASONS['crossings']})"])
+
+    def test_level_one_problems_cover_both_widths_of_the_top_overview(self) -> None:
+        busy = view(([[0, 50], [100, 50]], None), ([[50, 0], [50, 100]], None),
+                    ([[20, 0], [20, 100]], None), ([[0, 70], [100, 70]], None))
+        layout = {"screens": {"_root": {"wide": {"compact": busy}, "narrow": {"compact": view()}}}}
+        problems = lm.level_one_problems(layout)
+        self.assertTrue(problems)
+        self.assertTrue(all(problem.startswith("wide Overview: ") for problem in problems))
+
+    def test_a_layout_without_the_top_overview_is_refused(self) -> None:
+        with self.assertRaises(lm.MetricsError):
+            lm.level_one_problems({"screens": {}})
+
+
+class CommandTest(unittest.TestCase):
+    def run_main(self, layout: object) -> tuple[int, str, str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "layout.json"
+            path.write_text(json.dumps(layout) if not isinstance(layout, str) else layout, "utf-8")
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = lm.main([str(path)])
+        return code, out.getvalue(), err.getvalue()
+
+    def test_clean_layout_exits_0(self) -> None:
+        clean = view(([[0, 0], [0, 80]], label_on(0, 40)))
+        code, out, _ = self.run_main({"screens": {"_root": {"wide": {"compact": clean}, "narrow": {"compact": clean}}}})
+        self.assertEqual(code, 0)
+        self.assertIn("_root wide compact: 1 arrows, 0 crossings", out)
+
+    def test_problems_exit_1(self) -> None:
+        crossing = view(([[0, 50], [100, 50]], None), ([[50, 0], [50, 100]], None),
+                        ([[20, 0], [20, 100]], None))
+        code, out, _ = self.run_main({"screens": {"_root": {"wide": {"compact": crossing}, "narrow": {"compact": view()}}}})
+        self.assertEqual(code, 1)
+        self.assertIn("problem: wide Overview: crossings: 2", out)
+
+    def test_unreadable_layout_exits_2(self) -> None:
+        code, _, err = self.run_main("{not json")
+        self.assertEqual(code, 2)
+        self.assertIn("can't read", err)
+
+
+if __name__ == "__main__":
+    unittest.main()
