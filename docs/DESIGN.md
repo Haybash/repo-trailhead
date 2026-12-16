@@ -184,8 +184,8 @@ lighter surfaces instead.
 ### Map box
 - **Shape:** gently rounded (10px), 1px border in the group tone, white fill.
 - **Content:** a 32px tinted icon tile with an 18px Lucide line icon (1.75 stroke), the label,
-  and the folder in mono underneath. Details adds a two-line purpose and a two-line italic
-  quote; Sources adds up to three path links and "+N more".
+  and the folder in mono underneath. Details adds a two-line purpose and the whole italic quote,
+  never cut short (quotes are at most 160 characters); Sources adds up to three path links and "+N more".
 - **Sizes:** one width per level: compact (Overview), details, sources. Boxes side by side in
   a row share a height, set by the tallest of them; a box alone in its row takes its own
   height. Short boxes keep a little air, never a big gap; text never spills out of a box.

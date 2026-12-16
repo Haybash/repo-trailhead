@@ -70,7 +70,7 @@ group and a node may share an id.
 | `icon` | yes | A Lucide icon name, such as `workflow` or `book-open` (any file name in `node_modules/lucide-static/icons/`, without `.svg`). |
 | `group` | yes | The `id` of a group on the same screen. |
 | `purpose` | yes | One line saying what the part does. |
-| `quote` | no | `{"text", "source"}`: at most 2 sentences copied from the repo doc that owns this part, and that doc's path with an optional `#heading`. Use a quote whenever a doc covers the part; the purpose line alone is for parts no doc covers. |
+| `quote` | no | `{"text", "source"}`: one or two whole sentences (at most 160 characters) copied word for word from the prose of the Markdown doc that owns this part, and that doc's path with an optional `#heading`. Use a quote when a doc says something about the part that the purpose line doesn't; leave it out when it would only repeat the purpose. |
 | `sources` | yes | At least one repo-relative path, file or folder, of what this box stands for. |
 | `children` | no | A sub-map: `{"groups", "nodes", "edges"}`. The box then shows "Open map". Not on an outside box. |
 | `outside` | no | `true` for something outside the repo that its parts depend on or deliver to, such as a data source, a host or a platform. The page draws it as a dashed box marked "outside this repo". Its `sources` are the repo's Markdown docs that describe it. |
@@ -94,6 +94,10 @@ It reports every problem, one per line, and fails if there is any:
   label has at most 8 words; an edge label at most 4 words; a quote at most 2 sentences;
 - an outside box has no `folder` and no `children`, and every one of its `sources` is a Markdown
   doc listed in `facts.json`'s `docs`;
+- a quote ends a sentence (`.`, `!` or `?`), holds no `…` or `...`, has at most 160 characters,
+  and doesn't repeat its box's purpose (most of the shorter text's words in the other). Its
+  source is a Markdown doc in `facts.json`'s `docs`, and its text appears word for word in that
+  doc outside code blocks, once Markdown marks, line breaks and letter case are set aside;
 - every edge joins two nodes on its screen; every node's group exists on its screen;
 - every icon is a Lucide icon name;
 - every top-level folder and top-level doc (a Markdown file at the repo root) is covered: the

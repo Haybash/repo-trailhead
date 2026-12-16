@@ -29,7 +29,7 @@
       "folder": "docs/guide.md",
       "icon": "map",
       "group": "start",
-      "purpose": "How a clean-up runs, from kit to safety talk",
+      "purpose": "Plans a weekend clean-up, from booking to the day itself",
       "quote": {"text": "Each clean-up has a lead, a kit list and a short safety talk.", "source": "docs/guide.md"},
       "sources": ["docs/guide.md"]
     },
@@ -40,7 +40,7 @@
       "icon": "library",
       "group": "leads",
       "purpose": "The kit list and the safety notes",
-      "quote": {"text": "Reference pages for leads: the kit list and the safety notes.", "source": "docs/reference/README.md"},
+      "quote": {"text": "Wear gloves. Stay away from roads.", "source": "docs/reference/README.md#safety-notes"},
       "sources": ["docs/reference"]
     },
     {

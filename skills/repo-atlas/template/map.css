@@ -271,7 +271,8 @@ h1 {
   display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden;
 }
 .node-purpose { -webkit-line-clamp: 2; }
-.node-quote { -webkit-line-clamp: 2; color: var(--ink-muted); font-style: italic; }
+/* A quote is never cut: the box is sized to hold all of it. */
+.node-quote { display: block; color: var(--ink-muted); font-style: italic; }
 .node-quote::before { content: "“"; }
 .node-quote::after { content: "”"; }
 

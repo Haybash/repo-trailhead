@@ -46,10 +46,13 @@ connecting them, in `map.json`. Run every step yourself, from scan to finished p
 7. Draw an edge only when the facts show a link: an import (`code_links`), a doc link
    (`docs[].links`), a script that reads or writes another part's files, or a doc saying so.
    Label it with a short verb phrase: "builds", "feeds", "documents".
-8. Quote the side-card text from the doc that owns the part: copy one or two sentences word for
-   word, with the doc's path and heading as `source`. Drop Markdown marks (link brackets,
-   backticks, emphasis), since the page shows plain text. Write a one-line `purpose` for every box; it
-   stands alone only when no doc covers the part. Never write values (see below).
+8. Quote the side-card text from the doc that owns the part: copy one or two whole sentences
+   word for word from its prose, at most 160 characters, with the doc's path and heading as
+   `source`. Prefer a sentence from running text; never quote a code block, a folder tree or a
+   comment in one. Never cut a sentence short or add "…". Drop Markdown marks (link brackets,
+   backticks, emphasis), since the page shows plain text. Write a one-line `purpose` for every
+   box. Leave the quote out when it would only repeat the purpose: a quote must add something.
+   Never write values (see below).
 9. Put every top-level folder and top-level doc in some box's `sources` or in `skipped`, with a
    reason.
 10. Run `trailhead check REPO`. Fix everything it reports and run it again, until it passes.

@@ -79,7 +79,8 @@ def _checked_map(args: argparse.Namespace) -> tuple[dict, dict, list[str]]:
     except FileNotFoundError as err:
         raise CommandError(str(err)) from err
     allowed = check_map.read_allow_list(work / "allow.txt")
-    return map_data, facts, check_map.check_map(map_data, facts, icons, allowed)
+    read_doc = check_map.doc_reader(args.repo, facts) if isinstance(facts, dict) else None
+    return map_data, facts, check_map.check_map(map_data, facts, icons, allowed, read_doc)
 
 
 def _report(name: str, map_path: Path, problems: list[str]) -> int:

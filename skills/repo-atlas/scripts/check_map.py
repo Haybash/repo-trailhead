@@ -1,7 +1,7 @@
 """Check a map.json against the facts.json it was made from.
 
-`check_map(map_data, facts, icons, allowed)` returns a list of problems, one readable line each;
-an empty list means the map passes. The rules are listed in shared/schema/map.schema.md, under
+`check_map(map_data, facts, icons, allowed, read_doc)` returns a list of problems, one readable
+line each; an empty list means the map passes. The rules are listed in shared/schema/map.schema.md, under
 "What trailhead check enforces". Run it with `trailhead check <repo>`.
 """
 
@@ -11,6 +11,7 @@ import datetime
 import posixpath
 import re
 from pathlib import Path
+from typing import Callable
 
 SCHEMA_VERSION = 2
 MAX_NODES_PER_SCREEN = 9  # boxes for parts of the repo; outside boxes are counted apart
@@ -18,6 +19,17 @@ MAX_OUTSIDE_PER_SCREEN = 3
 MAX_LABEL_WORDS = 8
 MAX_EDGE_LABEL_WORDS = 4
 MAX_QUOTE_SENTENCES = 2
+MAX_QUOTE_CHARS = 160  # about five lines in a box, so the whole quote always shows
+REPEAT_SHARE = 0.75  # this share of the shorter text's words in the other: the quote repeats the purpose
+MAX_DOC_BYTES = 1024 * 1024  # the scanner reads no larger file
+SENTENCE_END = re.compile(r"[.!?][\"'”’)\]]*$")
+FENCE = re.compile(r"^\s*(```|~~~)")
+BLOCK_MARK = re.compile(r"^\s{0,3}(?:#{1,6}|>|[-*+]|\d+[.)])\s+")
+STOP_WORDS = frozenset(
+    "the and for from with into onto that this these those its are was were has have had will can "
+    "each every then plus than not but you your our their they them there here what when where "
+    "which who how all any also only".split()
+)
 TONES = range(1, 7)
 EDGE_KINDS = ("flow", "uses", "optional")
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
@@ -35,22 +47,28 @@ VALUE_PATTERNS = (
 )
 
 
-def check_map(map_data: object, facts: dict, icons: set[str], allowed: set[str]) -> list[str]:
+def check_map(map_data: object, facts: dict, icons: set[str], allowed: set[str],
+              read_doc: Callable[[str], str | None] | None = None) -> list[str]:
     """Return every problem found in `map_data`; an empty list means it passes.
 
     `facts` is the parsed facts.json, `icons` the valid Lucide icon names and `allowed` the
-    exact strings that may match a value pattern (the allow list).
+    exact strings that may match a value pattern (the allow list). `read_doc` returns a Markdown
+    doc's text by repo path (see `doc_reader`); with it, every quote must appear word for word in
+    its doc's prose. Without it, that one rule is skipped.
     """
     if not isinstance(map_data, dict):
         return ["map: the file must hold a JSON object"]
-    checker = _Checker(facts, icons, allowed)
+    checker = _Checker(facts, icons, allowed, read_doc)
     checker.check_top(map_data)
     return checker.problems
 
 
 class _Checker:
-    def __init__(self, facts: dict, icons: set[str], allowed: set[str]) -> None:
+    def __init__(self, facts: dict, icons: set[str], allowed: set[str],
+                 read_doc: Callable[[str], str | None] | None) -> None:
         self.facts = facts
+        self.read_doc = read_doc
+        self.prose: dict[str, str | None] = {}
         self.icons = icons
         self.allowed = allowed
         self.problems: list[str] = []
@@ -198,7 +216,7 @@ class _Checker:
             self.check_outside(node, where)
 
         if "quote" in node and node["quote"] is not None:
-            self.check_quote(node["quote"], f"{where}.quote")
+            self.check_quote(node["quote"], f"{where}.quote", purpose)
         if "children" in node and node["children"] is not None:
             if isinstance(node["children"], dict):
                 self.check_screen(node["children"], f"{where}.children")
@@ -217,15 +235,41 @@ class _Checker:
                 self.add(f"{where}.sources[{index}]",
                          f"\"{path}\" is not a Markdown doc; an outside box's sources are the docs that describe it")
 
-    def check_quote(self, quote: object, where: str) -> None:
+    def check_quote(self, quote: object, where: str, purpose: object) -> None:
         if not isinstance(quote, dict) or not _is_text(quote.get("text")) or not _is_text(quote.get("source")):
             self.add(where, "needs a \"text\" and a \"source\"")
             return
-        sentences = len(re.findall(r"[.!?](?:\s|$)", quote["text"].strip()))
+        text = quote["text"].strip()
+        sentences = len(re.findall(r"[.!?](?:\s|$)", text))
         if sentences > MAX_QUOTE_SENTENCES:
             self.add(f"{where}.text", f"has {sentences} sentences; quote at most {MAX_QUOTE_SENTENCES}")
-        self.check_values(f"{where}.text", quote["text"])
-        self.check_path(f"{where}.source", quote["source"].split("#", 1)[0])
+        if "..." in text or "…" in text or not SENTENCE_END.search(text):
+            self.add(f"{where}.text", "looks cut off; quote whole sentences, ending with . ! or ?")
+        if len(text) > MAX_QUOTE_CHARS:
+            self.add(f"{where}.text", f"has {len(text)} characters; quote at most {MAX_QUOTE_CHARS}, so it fits its box")
+        if isinstance(purpose, str) and _repeats(text, purpose):
+            self.add(where, "repeats the box's purpose; leave the quote out, or quote a sentence that adds to it")
+        self.check_values(f"{where}.text", text)
+        path = quote["source"].split("#", 1)[0]
+        if self.check_path(f"{where}.source", path):
+            if _clean_path(path) not in self.docs:
+                self.add(f"{where}.source", f"\"{path}\" is not a Markdown doc; quote the repo's docs")
+            else:
+                self.check_quote_in_doc(text, _clean_path(path), f"{where}.text")
+
+    def check_quote_in_doc(self, text: str, path: str, where: str) -> None:
+        """The quote must be copied from the doc's prose: not from a code block or folder tree."""
+        if self.read_doc is None:
+            return
+        if path not in self.prose:
+            doc = self.read_doc(path)
+            self.prose[path] = prose_text(doc) if doc is not None else None
+        prose = self.prose[path]
+        if prose is None:
+            self.add(where, f"can't read {path} to confirm the quote")
+        elif _plain(text) not in prose:
+            self.add(where, f"is not in the text of {path} word for word (code blocks and folder trees "
+                            "don't count); copy whole sentences from its prose")
 
     def check_edge(self, edge: object, where: str, node_ids: set[str]) -> None:
         if not isinstance(edge, dict):
@@ -283,6 +327,65 @@ class _Checker:
             for match in pattern.finditer(value):
                 if match.group(0) not in self.allowed:
                     self.add(where, f"contains {name} (\"{match.group(0)}\"); the map shows structure, never values")
+
+
+def prose_text(markdown: str) -> str:
+    """A Markdown doc's text outside fenced code blocks, as one plain line (see `_plain`)."""
+    lines = []
+    fenced = False
+    for line in markdown.splitlines():
+        if FENCE.match(line):
+            fenced = not fenced
+        elif not fenced:
+            lines.append(BLOCK_MARK.sub("", line))
+    return _plain(" ".join(lines))
+
+
+def _plain(text: str) -> str:
+    """`text` without Markdown marks, with plain quote marks, single spaces and folded case, so
+    a quote with its marks dropped can be found in its doc."""
+    text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"<[^>]+>", " ", text)
+    text = text.translate(str.maketrans({"`": None, "*": None, "|": " ", "’": "'", "‘": "'", "“": '"', "”": '"'}))
+    return " ".join(text.split()).casefold()
+
+
+def _words(text: str) -> set[str]:
+    words = (w.rstrip("s") for w in re.findall(r"[a-z0-9]+", text.casefold()) if len(w) > 2)
+    return {w for w in words if w not in STOP_WORDS}
+
+
+def _repeats(quote: str, purpose: str) -> bool:
+    """True when most words of the shorter text appear in the other: the quote adds nothing."""
+    quote_words, purpose_words = _words(quote), _words(purpose)
+    shorter = min(len(quote_words), len(purpose_words))
+    return shorter > 0 and len(quote_words & purpose_words) / shorter >= REPEAT_SHARE
+
+
+def doc_reader(repo: Path, facts: dict) -> Callable[[str], str | None]:
+    """Return a function giving the text of a Markdown doc listed in `facts`, by repo path.
+
+    It reads only those files, inside `repo`, never through a symlink and never over 1 MB, and
+    returns None for any other path or a file it can't read.
+    """
+    docs = {d["path"] for d in facts.get("docs", [])}
+    root = repo.resolve()
+
+    def read(path: str) -> str | None:
+        if path not in docs:
+            return None
+        target = root / path
+        try:
+            if target.is_symlink() or not target.resolve().is_relative_to(root):
+                return None
+            if target.stat().st_size > MAX_DOC_BYTES:
+                return None
+            with target.open(encoding="utf-8", errors="replace") as handle:
+                return handle.read()
+        except OSError:
+            return None
+
+    return read
 
 
 def _is_text(value: object) -> bool:

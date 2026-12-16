@@ -43,10 +43,10 @@ def node(data: dict, node_id: str) -> dict:
 class CheckMapTests(unittest.TestCase):
     """Each broken map gives exactly the expected problem."""
 
-    def problems(self, mutate, allowed: set[str] | None = None) -> list[str]:
+    def problems(self, mutate, allowed: set[str] | None = None, read_doc=None) -> list[str]:
         data = copy.deepcopy(GOOD_MAP)
         mutate(data)
-        return check_map.check_map(data, FACTS, ICONS, allowed or set())
+        return check_map.check_map(data, FACTS, ICONS, allowed or set(), read_doc)
 
     def assertOnly(self, problems: list[str], *expected: str) -> None:
         self.assertEqual(len(problems), len(expected), problems)
@@ -104,6 +104,55 @@ class CheckMapTests(unittest.TestCase):
         def mutate(m: dict) -> None:
             node(m, "runner")["quote"]["text"] = "One. Two. Three."
         self.assertOnly(self.problems(mutate), "map.nodes[runner].quote.text: has 3 sentences")
+
+    # Quotes: whole sentences from a doc's prose that add to the purpose.
+
+    RUNNING_DOC = (
+        "# Running\n\n## Running the digest\n\nRun `python3 scripts/run_digest.py` from the\n"
+        "repo root. It writes the summary.\n\n```\nscripts/   Holds the one runner script.\n```\n"
+    )
+
+    def reader(self, running: str | None) -> object:
+        """The mixed fixture's real docs, with docs/running.md replaced by `running`."""
+        real = check_map.doc_reader(FIXTURES / "mixed", FACTS)
+        return lambda path: running if path == "docs/running.md" else real(path)
+
+    def test_quote_found_in_the_doc_with_its_marks_and_line_breaks_dropped(self) -> None:
+        self.assertEqual(self.problems(lambda m: None, read_doc=self.reader(self.RUNNING_DOC)), [])
+
+    def test_quote_only_in_a_code_block_is_refused(self) -> None:
+        def mutate(m: dict) -> None:
+            node(m, "runner")["quote"]["text"] = "Holds the one runner script."
+        self.assertOnly(self.problems(mutate, read_doc=self.reader(self.RUNNING_DOC)),
+                        "map.nodes[runner].quote.text: is not in the text of docs/running.md word for word")
+
+    def test_quote_whose_doc_cannot_be_read(self) -> None:
+        self.assertOnly(self.problems(lambda m: None, read_doc=self.reader(None)),
+                        "map.nodes[runner].quote.text: can't read docs/running.md")
+
+    def test_quote_that_is_cut_off(self) -> None:
+        def mutate(m: dict) -> None:
+            node(m, "runner")["quote"]["text"] = "Run python3 scripts/run_digest.py from the…"
+            node(m, "pipeline")["quote"]["text"] = "The pipeline has three steps"
+        self.assertOnly(self.problems(mutate),
+                        "map.nodes[runner].quote.text: looks cut off",
+                        "map.nodes[pipeline].quote.text: looks cut off")
+
+    def test_quote_too_long_for_its_box(self) -> None:
+        def mutate(m: dict) -> None:
+            node(m, "runner")["quote"]["text"] = "Run it " + "again and " * 18 + "stop."
+        self.assertOnly(self.problems(mutate), "map.nodes[runner].quote.text: has 192 characters; quote at most 160")
+
+    def test_quote_that_repeats_the_purpose(self) -> None:
+        def mutate(m: dict) -> None:
+            node(m, "runner")["quote"]["text"] = "This script runs the whole digest from the command line."
+        self.assertOnly(self.problems(mutate), "map.nodes[runner].quote: repeats the box's purpose")
+
+    def test_quote_from_a_file_that_is_not_a_doc(self) -> None:
+        def mutate(m: dict) -> None:
+            node(m, "runner")["quote"]["source"] = "scripts/run_digest.py"
+        self.assertOnly(self.problems(mutate),
+                        "map.nodes[runner].quote.source: \"scripts/run_digest.py\" is not a Markdown doc")
 
     # Outside boxes: things beyond the repo, described by its docs.
 
@@ -254,6 +303,25 @@ class CheckMapTests(unittest.TestCase):
 
     def test_not_an_object(self) -> None:
         self.assertEqual(check_map.check_map([], FACTS, ICONS, set()), ["map: the file must hold a JSON object"])
+
+
+class DocReaderTests(unittest.TestCase):
+    """doc_reader reads only the Markdown docs facts.json lists, inside the repo."""
+
+    def test_reads_listed_docs_only_and_never_through_a_link(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, outside = Path(tmp) / "repo", Path(tmp) / "secret.md"
+            (repo / "docs").mkdir(parents=True)
+            (repo / "docs" / "guide.md").write_text("Guide text.", "utf-8")
+            (repo / "notes.md").write_text("Not listed.", "utf-8")
+            outside.write_text("Outside the repo.", "utf-8")
+            (repo / "docs" / "linked.md").symlink_to(outside)
+            facts = {"docs": [{"path": "docs/guide.md"}, {"path": "docs/linked.md"}]}
+            read = check_map.doc_reader(repo, facts)
+            self.assertEqual(read("docs/guide.md"), "Guide text.")
+            self.assertIsNone(read("notes.md"))
+            self.assertIsNone(read("docs/linked.md"))
+            self.assertIsNone(read("../secret.md"))
 
 
 class CheckCommandTests(unittest.TestCase):

@@ -44,6 +44,7 @@ const BOX = { padY: 10, padX: 12, border: 1, gap: 6, icon: 32, iconGap: 10, badg
 const LABEL = { charWidth: 8.6, lineHeight: 18.75, maxLines: 2 };
 const FOLDER_HEIGHT = 2 + 14.3;
 const SMALL = { charWidth: 7.1, lineHeight: 18.2, maxLines: 2 };
+const QUOTE_MAX_LINES = 8; // a box shows its whole quote; the check keeps quotes to 160 characters
 const SOURCES = { lineHeight: 15.6, gap: 3, max: 3 };
 const EDGE_LABEL = { charWidth: 6.8, padX: 16, height: 18 };
 const GROUP_PAD = { top: 34, side: 16, bottom: 16 };
@@ -109,7 +110,7 @@ export function boxHeight(node, width, level) {
     height += BOX.gap + lineCount(node.purpose, SMALL.charWidth, inner, SMALL.maxLines) * SMALL.lineHeight;
     if (node.quote) {
       const quote = `“${node.quote.text}”`;
-      height += BOX.gap + lineCount(quote, SMALL.charWidth, inner, SMALL.maxLines) * SMALL.lineHeight;
+      height += BOX.gap + lineCount(quote, SMALL.charWidth, inner, QUOTE_MAX_LINES) * SMALL.lineHeight;
     }
   } else if (level === "sources") {
     const count = node.sources.length;
