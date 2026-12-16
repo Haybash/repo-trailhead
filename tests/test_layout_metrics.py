@@ -170,7 +170,7 @@ class BalanceTest(unittest.TestCase):
         lopsided = rows((0, 1000), (550, 400), (700, 400))
         layout = {"screens": {"_root": {width: {"compact": lopsided} for width in ("wide", "narrow")}}}
         self.assertEqual(lm.layout_problems(layout), [])
-        self.assertEqual(len(lm.balance_problems(layout)), 4)  # 2 measures on each width
+        self.assertEqual(len(lm.scored_problems(layout)), 4)  # 2 balance measures on each width
 
     def test_a_row_a_little_off_centre_is_fine(self) -> None:
         found = lm.measure(rows((0, 1000), (300 + lm.CENTRE_TOLERANCE, 400)))
@@ -184,6 +184,105 @@ class BalanceTest(unittest.TestCase):
     def test_a_bent_arrow_does_not_hold_a_row(self) -> None:
         bent = rows((0, 1000), (0, 400), arrows=([[500, 90], [500, 150], [60, 150], [60, 230]],))
         self.assertEqual(lm.measure(bent).rows_off_centre, 1)
+
+
+def boxes_view(*edges: list[list[float]]) -> dict:
+    """Three boxes, a, b and c, in a row 100 px apart, in bands "left" (a and b) and "right" (c),
+    with the arrows given as point lists."""
+    nodes = {"a": {"x": 0, "y": 100, "width": 100, "height": 60},
+             "b": {"x": 200, "y": 100, "width": 100, "height": 60},
+             "c": {"x": 400, "y": 100, "width": 100, "height": 60}}
+    groups = {"left": {"x": -16, "y": 70, "width": 332, "height": 106},
+              "right": {"x": 384, "y": 70, "width": 132, "height": 106}}
+    return {**view(*((points, None) for points in edges)), "nodes": nodes, "groups": groups}
+
+
+class BoxOverlapTest(unittest.TestCase):
+    """An arrow never passes through, or within BOX_CLEAR of, a box it doesn't connect to."""
+
+    def test_an_arrow_through_another_box_counts(self) -> None:
+        found = lm.measure(boxes_view([[100, 130], [400, 130]]))  # a to c, through b
+        self.assertEqual((found.box_overlaps, found.involved["box_overlaps"]), (1, {0}))
+
+    def test_an_arrow_along_a_box_edge_counts(self) -> None:
+        along = [[50, 160], [50, 160 + lm.BOX_CLEAR - 3], [450, 160 + lm.BOX_CLEAR - 3], [450, 160]]
+        self.assertEqual(lm.measure(boxes_view(along)).box_overlaps, 1)  # runs 5 px under b
+
+    def test_an_arrow_clear_of_the_boxes_between_is_fine(self) -> None:
+        under = [[50, 160], [50, 160 + lm.BOX_CLEAR], [450, 160 + lm.BOX_CLEAR], [450, 160]]
+        self.assertEqual(lm.measure(boxes_view(under)).box_overlaps, 0)
+
+    def test_an_arrow_touches_its_own_boxes(self) -> None:
+        self.assertEqual(lm.measure(boxes_view([[100, 130], [200, 130]])).box_overlaps, 0)
+
+    def test_it_is_a_line_rule(self) -> None:
+        problems = lm.view_problems("_root", "wide", "compact", boxes_view([[100, 130], [400, 130]]))
+        self.assertEqual([(p.measure, p.value, p.limit) for p in problems], [("box_overlaps", 1, 0)])
+
+
+class BandCrossingTest(unittest.TestCase):
+    """An arrow that passes through a band holding neither of its boxes crosses it; it is scored
+    and reported, never a line-rule failure."""
+
+    @staticmethod
+    def through_right() -> dict:
+        """a (band "left") up, across above the bands and down through band "right", 10 px right
+        of c, into box d below, which no band holds."""
+        crossing = boxes_view([[50, 100], [50, 40], [510, 40], [510, 300]])
+        crossing["nodes"]["d"] = {"x": 460, "y": 300, "width": 100, "height": 60}
+        return crossing
+
+    def test_crossing_a_band_it_doesnt_feed_counts(self) -> None:
+        found = lm.measure(self.through_right())
+        self.assertEqual((found.band_crossings, found.box_overlaps), (1, 0))
+
+    def test_its_own_band_is_not_crossed(self) -> None:
+        self.assertEqual(lm.measure(boxes_view([[100, 130], [200, 130]])).band_crossings, 0)
+
+    def test_it_is_scored_never_a_line_rule(self) -> None:
+        self.assertEqual(lm.view_problems("_root", "wide", "compact", self.through_right()), [])
+        scored = lm.view_problems("_root", "wide", "compact", self.through_right(), lm.SCORED)
+        self.assertEqual([p.measure for p in scored], ["band_crossings"])
+
+
+def hover_map() -> dict:
+    """A map whose spanning box "rules" has two arrows, and whose boxes a and b one each way."""
+    return {"groups": [{"id": "rules-g", "spans": "all"}, {"id": "main"}],
+            "nodes": [{"id": "rules", "group": "rules-g"}, {"id": "a", "group": "main"}, {"id": "b", "group": "main"}],
+            "edges": [{"from": "a", "to": "b"}, {"from": "b", "to": "a"}, {"from": "rules", "to": "a"},
+                      {"from": "rules", "to": "b"}]}
+
+
+class HoverViewTest(unittest.TestCase):
+    """Each box's hover view holds the arrows the page shows at full strength for it, and the
+    line checks measure it on its own."""
+
+    def test_a_box_shows_its_own_arrows_and_a_spanning_box_its_reveal_routes(self) -> None:
+        self.assertEqual(lm.focus_sets(hover_map()), {"rules": [2, 3], "a": [0, 1], "b": [0, 1]})
+
+    def test_a_hover_view_draws_reveal_routes(self) -> None:
+        layout_view = {"edges": [{"index": 0, "points": [[0, 0], [0, 50]]},
+                                 {"index": 2, "hidden": True, "reveal": [[9, 0], [9, 90]], "label": None}]}
+        shown = lm.hover_view(layout_view, [2])
+        self.assertEqual(shown["edges"], [{"index": 2, "points": [[9, 0], [9, 90]], "label": None}])
+
+    def test_crossings_are_limited_by_the_arrows_a_hover_view_shows(self) -> None:
+        # four arrows and one crossing (between 0 and 1) are fine on the view, but box a shows
+        # only arrows 0 and 1, so that crossing is over its limit
+        crossing = view(([[0, 50], [100, 50]], None), ([[50, 0], [50, 100]], None),
+                        ([[300, 0], [300, 100]], None), ([[340, 0], [340, 100]], None))
+        layout = {"screens": {"_root": {width: {"compact": crossing} for width in ("wide", "narrow")}}}
+        self.assertEqual(lm.layout_problems(layout), [])
+        problems = lm.layout_problems(layout, hover_map())
+        self.assertEqual({(p.width, p.focus, p.measure) for p in problems},
+                         {(width, box, "crossings") for width in ("wide", "narrow") for box in ("a", "b")})
+        self.assertIn("top screen, wide, Overview, a hovered: crossings 1, limit 0", str(problems[0]))
+
+    def test_a_layout_with_a_screen_the_map_lacks_is_refused(self) -> None:
+        layout = {"screens": {"_root": {w: {"compact": view()} for w in ("wide", "narrow")},
+                              "kit": {w: {"compact": view()} for w in ("wide", "narrow")}}}
+        with self.assertRaises(lm.LineCheckError):
+            lm.layout_problems(layout, hover_map())
 
 
 def plus(count: int) -> dict:

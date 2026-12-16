@@ -12,19 +12,29 @@ For one view (one screen at one width and level) it counts:
   of arrows) side by side that are not exactly LANE_SPACING apart;
 - labels: a label further than LABEL_SLACK from its own arrow, or nearer another arrow than
   LABEL_GAP, or than LABEL_CLEAR more than its own;
+- box overlaps: arrows that pass through a box they don't connect to, or come closer to it than
+  BOX_CLEAR (so they never run along its edge);
+- band crossings: arrows that pass through a group band holding neither of their boxes;
 - balance: rows (bands side by side, at one height) that stick out past the widest row, and
   rows whose centre is more than CENTRE_TOLERANCE from the widest row's centre with no straight
   arrow holding them there (one running straight down to or from a row that is centred, or held
   in turn).
 
+An arrow's boxes are the ones its ends sit on. Given the map, the checks also measure each
+hover view: for each box, the arrows the page shows at full strength while that box is hovered,
+focused or open in the card (map.js's focusArrows): its own drawn arrows, or for a box in a
+spanning group, the reveal routes of its arrows. Those are measured on their own, with the
+limits for that many arrows, against every box and band of the view.
+
 Arrow ends along one side of a box are not measured for even spacing: layout.mjs spreads them
 evenly, then may move an end by up to 32 px (its PORT_SHIFT) so its arrow runs straight. Only the
 LANE_SPACING minimum between lines holds there.
 
-Every limit is in LIMITS, with its reason, and the balance limits in BALANCE; no map or repo has
-settings of its own. `trailhead render` draws nothing while a LIMITS measure is over; balance is
-reported, never fatal (layout.mjs ranks it below the line rules and the bends). The rules, with
-the two exceptions, are written out in docs/DESIGN.md, "Line rules".
+Every limit is in LIMITS, with its reason, and the scored ones in SCORED (band crossings and
+balance); no map or repo has settings of its own. `trailhead render` draws nothing while a
+LIMITS measure is over, in any view or hover view; SCORED measures are reported, never fatal
+(layout.mjs ranks band crossings below the line rules, and balance below the bends). The rules,
+with the two exceptions, are written out in docs/DESIGN.md, "Line rules".
 """
 from __future__ import annotations
 
@@ -43,6 +53,7 @@ LABEL_CLEAR = 3  # px further from every other arrow than from its own, at least
 LABEL_GAP = 8  # px from every other arrow, at least, so no line runs along a label's edge
 EPS = 0.5  # px of rounding slack
 CENTRE_TOLERANCE = 48  # px a row's centre may sit off the widest row's centre, held or not
+BOX_CLEAR = 8  # px an arrow keeps from every box it doesn't connect to: half a band's side padding
 
 ROOT = "_root"
 LEVEL_NAMES = {"compact": "Overview", "details": "Details", "sources": "Sources"}
@@ -88,6 +99,17 @@ LIMITS = {
     "labels_near_other": Limit(
         "labels nearer another arrow", 0, None,
         "a label keeps 8 px from every other arrow, and is nearer its own"),
+    "box_overlaps": Limit(
+        "arrows through or along a box", 0, None,
+        "an arrow never passes through a box it doesn't connect to, nor within 8 px of one"),
+}
+
+# Band crossings rank layouts and routes that tie on the line rules, and are reported, but never
+# stop a map from being drawn: an arrow crosses a band where going around would break a rule.
+BANDS = {
+    "band_crossings": Limit(
+        "band crossings", 0, None,
+        "an arrow goes around a band it doesn't feed, unless that breaks a line rule"),
 }
 
 # Balance ranks layouts that tie on the line rules and is reported, but never stops a map from
@@ -100,6 +122,8 @@ BALANCE = {
         "rows off centre", 0, None,
         "a row sits within 48 px of the centre unless a straight arrow holds it where it is"),
 }
+
+SCORED = {**BANDS, **BALANCE}
 
 
 class LineCheckError(Exception):
@@ -229,6 +253,8 @@ class Measures:
     spacing: int = 0
     labels_off_line: int = 0
     labels_near_other: int = 0
+    box_overlaps: int = 0
+    band_crossings: int = 0
     rows_past_widest: int = 0
     rows_off_centre: int = 0
     # For each measure, the indexes (into the screen's edges) of the arrows it counted; spacing
@@ -243,7 +269,8 @@ class Measures:
         return (f"{self.arrows} arrows, {self.crossings} crossings, bends at most {self.max_bends} "
                 f"({self.over_two_bends} arrows over {MAX_BENDS}), {self.short_jogs} short jogs, "
                 f"{self.spacing} spacing problems, labels: {self.labels_off_line} off their arrow, "
-                f"{self.labels_near_other} nearer another arrow, rows: {self.rows_past_widest} past the "
+                f"{self.labels_near_other} nearer another arrow, {self.box_overlaps} through or along a box, "
+                f"{self.band_crossings} band crossings, rows: {self.rows_past_widest} past the "
                 f"widest, {self.rows_off_centre} off centre")
 
 
@@ -289,8 +316,47 @@ def measure(view: dict[str, Any]) -> Measures:
         if others and min(others) < max(own + LABEL_CLEAR, LABEL_GAP):
             found.labels_near_other += 1
             found.note("labels_near_other", edge["index"])
+    for edge in edges:
+        own = pieces[edge["index"]]
+        ends = ends_of(edge["points"], view.get("nodes", {}))
+        near = sum(min(rect_distance(box, piece) for piece in own) < BOX_CLEAR - EPS
+                   for node_id, box in view.get("nodes", {}).items() if node_id not in ends)
+        if near:
+            found.box_overlaps += near
+            found.note("box_overlaps", edge["index"])
+        fed = [band for band in view.get("groups", {}).values()
+               if any(_inside(_centre(view["nodes"][node_id]), band) for node_id in ends)]
+        crossed = sum(any(_through(piece, band) for piece in own)
+                      for band in view.get("groups", {}).values() if band not in fed)
+        if crossed:
+            found.band_crossings += crossed
+            found.note("band_crossings", edge["index"])
     found.rows_past_widest, found.rows_off_centre = balance(view, edges)
     return found
+
+
+def _centre(box: dict[str, float]) -> tuple[float, float]:
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+
+def _on_border(point: tuple[float, float], box: dict[str, float]) -> bool:
+    x, y = point
+    left, top, right, bottom = box["x"], box["y"], box["x"] + box["width"], box["y"] + box["height"]
+    within = left - EPS <= x <= right + EPS and top - EPS <= y <= bottom + EPS
+    return within and min(abs(x - left), abs(x - right), abs(y - top), abs(y - bottom)) <= EPS
+
+
+def ends_of(points: list[list[float]], nodes: dict[str, dict[str, float]]) -> set[str]:
+    """The ids of the boxes an arrow through `points` connects: those its first or last point
+    sits on the border of."""
+    ends = (float(points[0][0]), float(points[0][1])), (float(points[-1][0]), float(points[-1][1]))
+    return {node_id for node_id, box in nodes.items() if any(_on_border(end, box) for end in ends)}
+
+
+def _through(piece: Segment, band: dict[str, float]) -> bool:
+    """Whether a straight piece runs inside a band (not just along or up to its border)."""
+    return (piece.x1 < band["x"] + band["width"] - EPS and piece.x2 > band["x"] + EPS
+            and piece.y1 < band["y"] + band["height"] - EPS and piece.y2 > band["y"] + EPS)
 
 
 def _inside(point: tuple[float, float], rect: dict[str, float]) -> bool:
@@ -354,30 +420,88 @@ class LineProblem:
     screen: str  # ROOT, or the id of the box that owns the sub-map
     width: str  # "wide" or "narrow"
     level: str  # "compact", "details" or "sources"
-    measure: str  # a key of LIMITS or BALANCE
+    measure: str  # a key of LIMITS or SCORED
     value: int
     limit: int
     arrows: tuple[int, ...] = ()  # indexes into the screen's edges of the arrows involved
+    focus: str | None = None  # the hovered box, for a hover view
 
     def __str__(self) -> str:
         where = "top screen" if self.screen == ROOT else f"sub-map {self.screen}"
-        rule = {**LIMITS, **BALANCE}[self.measure]
-        return (f"{where}, {self.width}, {LEVEL_NAMES.get(self.level, self.level)}: "
+        hovered = f", {self.focus} hovered" if self.focus else ""
+        rule = {**LIMITS, **SCORED}[self.measure]
+        return (f"{where}, {self.width}, {LEVEL_NAMES.get(self.level, self.level)}{hovered}: "
                 f"{rule.name} {self.value}, limit {self.limit}, {self.value - self.limit} over "
                 f"({rule.reason})")
 
 
 def view_problems(screen: str, width: str, level: str, view: dict[str, Any],
-                  rules: dict[str, Limit] = LIMITS) -> list[LineProblem]:
-    """Each measure of one view that is over its limit in `rules` (the line rules, or BALANCE)."""
+                  rules: dict[str, Limit] = LIMITS, focus: str | None = None) -> list[LineProblem]:
+    """Each measure of one view that is over its limit in `rules` (the line rules, or SCORED);
+    `focus` names the hovered box of a hover view."""
     found = measure(view)
     problems = []
     for key, rule in rules.items():
         limit = rule.value(found.arrows)
         if getattr(found, key) > limit:
             problems.append(LineProblem(screen, width, level, key, getattr(found, key), limit,
-                                        tuple(sorted(found.involved.get(key, ())))))
+                                        tuple(sorted(found.involved.get(key, ()))), focus))
     return problems
+
+
+def screens_of(map_data: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Every screen of a map.json, by screen id: ROOT, then each box with a sub-map (layout.mjs's
+    screensOf)."""
+    screens = {ROOT: map_data}
+
+    def walk(screen: dict[str, Any]) -> None:
+        for node in screen.get("nodes", []):
+            children = node.get("children")
+            if isinstance(children, dict) and children.get("nodes"):
+                screens[node["id"]] = children
+                walk(children)
+
+    walk(map_data)
+    return screens
+
+
+def focus_sets(screen: dict[str, Any]) -> dict[str, list[int]]:
+    """For each box of one screen, the indexes of the arrows the page shows at full strength
+    while that box is hovered, focused or open (map.js's focusArrows): every arrow to or from
+    it, except that an arrow to or from a spanning group's box is shown by that box only."""
+    spanning = {group["id"] for group in screen.get("groups", []) if group.get("spans") == "all"}
+    group_of = {node["id"]: node.get("group") for node in screen.get("nodes", [])}
+    sets: dict[str, list[int]] = {node["id"]: [] for node in screen.get("nodes", [])}
+    for index, edge in enumerate(screen.get("edges", [])):
+        ends = list(dict.fromkeys([edge["from"], edge["to"]]))
+        shown_by = [end for end in ends if group_of.get(end) in spanning] or ends
+        for end in shown_by:
+            sets.setdefault(end, []).append(index)
+    return sets
+
+
+def hover_view(view: dict[str, Any], indexes: list[int]) -> dict[str, Any]:
+    """`view` with only the arrows in `indexes`, each on the route the page draws for it (its
+    reveal route, for an arrow drawn only on demand)."""
+    wanted = set(indexes)
+    edges = []
+    for edge in view.get("edges", []):
+        if edge.get("index") in wanted:
+            points = edge.get("reveal") if edge.get("hidden") else edge.get("points")
+            edges.append({"index": edge["index"], "points": points or [], "label": edge.get("label")})
+    return {**view, "edges": edges}
+
+
+def hover_views(layout: dict[str, Any], map_data: dict[str, Any]) -> Iterator[tuple[str, str, str, str, dict[str, Any]]]:
+    """(screen, width, level, box, hover view) for every box with arrows, on every view."""
+    screens = screens_of(map_data)
+    for screen_id, width, level, view in views(layout):
+        screen = screens.get(screen_id)
+        if screen is None:
+            raise LineCheckError(f"layout.json has screen {screen_id}, which the map doesn't")
+        for box, indexes in focus_sets(screen).items():
+            if indexes:
+                yield screen_id, width, level, box, hover_view(view, indexes)
 
 
 def views(layout: dict[str, Any]) -> Iterator[tuple[str, str, str, dict[str, Any]]]:
@@ -396,17 +520,25 @@ def views(layout: dict[str, Any]) -> Iterator[tuple[str, str, str, dict[str, Any
                 yield screen_id, width, level, view
 
 
-def layout_problems(layout: dict[str, Any]) -> list[LineProblem]:
-    """Every line-rule measure over its limit, on every screen, width and level of `layout`."""
+def layout_problems(layout: dict[str, Any], map_data: dict[str, Any] | None = None) -> list[LineProblem]:
+    """Every line-rule measure over its limit, on every screen, width and level of `layout`,
+    and, given the map, on every hover view."""
     problems = []
     for screen_id, width, level, view in views(layout):
         problems += view_problems(screen_id, width, level, view)
+    if map_data is not None:
+        for screen_id, width, level, box, view in hover_views(layout, map_data):
+            problems += view_problems(screen_id, width, level, view, focus=box)
     return problems
 
 
-def balance_problems(layout: dict[str, Any]) -> list[LineProblem]:
-    """Every balance measure over its limit, on every screen, width and level of `layout`."""
+def scored_problems(layout: dict[str, Any], map_data: dict[str, Any] | None = None) -> list[LineProblem]:
+    """Every scored measure over its limit (SCORED: band crossings and balance), on every screen,
+    width and level of `layout`, and band crossings on every hover view, given the map."""
     problems = []
     for screen_id, width, level, view in views(layout):
-        problems += view_problems(screen_id, width, level, view, BALANCE)
+        problems += view_problems(screen_id, width, level, view, SCORED)
+    if map_data is not None:
+        for screen_id, width, level, box, view in hover_views(layout, map_data):
+            problems += view_problems(screen_id, width, level, view, BANDS, box)
     return problems

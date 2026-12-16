@@ -19,8 +19,8 @@
    the left edge when it is "start". "lines": 2 marks a phone lane label wrapped onto two lines.
    An edge is "hidden" at every level when one of its boxes is in a spanning group ("spans":
    "all", see "Spanning groups"): the page draws its "reveal" route only while a box of that
-   group is hovered, focused or open in the card, with its label, and the card lists it. The
-   line checks don't measure reveal routes.
+   group is hovered, focused or open in the card, with its label, and the card lists it (see
+   "Reveal routes"). The line checks measure reveal routes in their hover views.
 
    Wide ("rows and channels", see that section): each group is one row of boxes, rows sit in
    tiers top to bottom as the arrows run (spanning groups on top), and this script orders,
@@ -42,7 +42,7 @@
 
 import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { viewScore } from "./line_checks.mjs";
+import { hoverViews, screensOf, viewScore } from "./line_checks.mjs";
 
 const ROOT = "_root";
 const LEVELS = ["compact", "details", "sources"];
@@ -93,66 +93,382 @@ function hiddenEdges(screen) {
     spanning.has(groupOf[edge.from]) || spanning.has(groupOf[edge.to]) ? [index] : [])));
 }
 
-const REVEAL_INSET = GROUP_PAD.side / 2; // px from the boxes' right edge to a column's reveal route
-const REVEAL_SHIFT = 6; // px between reveal routes that enter one box from above
-
-/** `view` with a reveal route on each hidden arrow: on wide rows, down from the bottom of the
-    spanning box into the channel under its band, across, and down into the top of the other
-    box (a box in the same band is joined under the row); in a column (`column`: phones and the
-    column fallback), out of the box's right side, down the bands' right padding, and into the
-    other box's right side. Reveal routes may pass behind boxes: they show only on demand. */
-function withReveals(screen, view, column) {
-  const groupOf = Object.fromEntries(screen.nodes.map((node) => [node.id, node.group]));
-  const spanning = new Set(screen.groups.filter(spansAll).map((group) => group.id));
-  const entering = {};
-  const edges = view.edges.map((route) => {
-    if (!route.hidden) return route;
-    const edge = screen.edges[route.index];
-    const [a, b] = [view.nodes[edge.from], view.nodes[edge.to]];
-    let points;
-    if (column) {
-      const x = Math.max(a.x + a.width, b.x + b.width) + REVEAL_INSET;
-      points = [[a.x + a.width, a.y + a.height / 2], [x, a.y + a.height / 2], [x, b.y + b.height / 2], [b.x + b.width, b.y + b.height / 2]];
-    } else {
-      const fromSpans = spanning.has(groupOf[edge.from]);
-      const [top, other] = fromSpans ? [a, b] : [b, a];
-      const band = view.groups[groupOf[fromSpans ? edge.from : edge.to]];
-      const channel = band.y + band.height + CHANNEL.empty / 2;
-      const key = fromSpans ? edge.to : edge.from;
-      entering[key] = (entering[key] || 0) + 1;
-      const sameRow = Math.abs(other.y - top.y) < 1;
-      const startX = top.x + top.width / 2;
-      const endX = other.x + other.width / 2 + (entering[key] - 1) * REVEAL_SHIFT;
-      const run = sameRow
-        ? [[startX, top.y + top.height], [startX, band.y + band.height - GROUP_PAD.bottom / 2], [endX, band.y + band.height - GROUP_PAD.bottom / 2], [endX, other.y + other.height]]
-        : [[startX, top.y + top.height], [startX, channel], [endX, channel], [endX, other.y]];
-      points = fromSpans ? run : run.slice().reverse();
-    }
-    return { index: route.index, hidden: true, reveal: points };
-  });
-  /* Each reveal route's label, placed after the drawn arrows' labels and clear of them. */
-  const blocked = [...Object.values(view.nodes), ...view.edges.filter((route) => route.label).map((route) => route.label)];
-  const drawn = view.edges.filter((route) => route.points).flatMap((route) => segments(route.points));
-  const reveals = edges.filter((route) => route.reveal).flatMap((route) => segments(route.reveal).map((line) => ({ index: route.index, line })));
-  for (const route of edges) {
-    if (!route.reveal) continue;
-    const others = reveals.filter((item) => item.index !== route.index).map((item) => item.line);
-    route.label = revealLabel(route.reveal, edgeLabelWidth(screen.edges[route.index].label), view.width, blocked, drawn, others);
-    blocked.push(route.label);
-  }
-  return { ...view, edges };
-}
-
 const segments = (points) => points.slice(1).map((point, i) => [points[i], point]);
 
+/* --- Reveal routes ------------------------------------------------------------
+   A spanning group's arrows are drawn only on demand: while one of its boxes is hovered,
+   focused or open, the page shows that box's reveal routes at full strength and fades every
+   other arrow (map.js's focusArrows). Those routes make a view of their own for the line
+   checks (line_checks.py's hover views). Each route is tried in every shape with at most two
+   corners, between any side of one of its boxes and any side of the other, and the first of
+   these wins, in order:
+   1. it never passes through, or within BOX_CLEAR of, a box it doesn't connect to;
+   2. it keeps the line rules with the routes shown with it (no crossings, lines a lane apart,
+      no short jogs, clear of their labels), keeps a lane from every drawn (faded) arrow
+      running alongside it, and its ends a lane from other ends on the same side;
+   3. it crosses the fewest bands that hold neither of its boxes: it goes around through empty
+      space, or through a gap between boxes where it must cross;
+   4. it passes under the fewest labels (the drawn arrows' and the bands'; a band's label is
+      drawn over the arrows) and runs along the fewest band borders closer than BOX_CLEAR;
+   5. then it takes fewer corners, crosses fewer drawn arrows, stays inside the view and is
+      shorter; and its label finds a clear spot (ROUTE_TRIES routes are tried for one).
+   In a column (phones, and the column fallback) a route may take a lane outside the drawn
+   ones, on either side, while the view stays within its widest (a phone's 328 px); the view
+   grows to hold it. Routes for different boxes are never shown together, so they may share
+   lanes. */
+
+const BOX_CLEAR = 8; // px a line keeps from every box it doesn't connect to (line_checks.py's BOX_CLEAR)
+const PORT_MARGIN = 10; // px between a reveal route's end and its box's corner
+const OUTSIDE_LANES = 8; // lane places tried outside the bands, on each side
+const ROUTE_TRIES = 400; // most routes tried for one arrow while looking for a clear label spot
+const PHONE_WIDTH = NARROW_ROOM + 4; // the widest a phone view may grow
+
+/** A box's four sides: where a route may leave or enter it (`at`, between `lo` and `hi`
+    along the side), and whether its first piece runs up and down (`upright`). */
+function sidesOf(box) {
+  const [right, bottom] = [box.x + box.width, box.y + box.height];
+  return [
+    { upright: true, at: box.y, lo: box.x, hi: right, out: -1 },
+    { upright: true, at: bottom, lo: box.x, hi: right, out: 1 },
+    { upright: false, at: box.x, lo: box.y, hi: bottom, out: -1 },
+    { upright: false, at: right, lo: box.y, hi: bottom, out: 1 },
+  ];
+}
+
+/** Where along `side` a route may end: a lane apart from its middle, and at each of `places`
+    (the coordinates tried for lanes) that falls on it, PORT_MARGIN from its corners. */
+function portsOn(side, places) {
+  const [lo, hi] = [side.lo + PORT_MARGIN, side.hi - PORT_MARGIN];
+  const middle = (side.lo + side.hi) / 2;
+  if (lo > hi) return [middle];
+  const ports = new Set();
+  for (let k = 0; middle - k * LANE_SPACING >= lo; k += 1) {
+    ports.add(middle - k * LANE_SPACING);
+    if (middle + k * LANE_SPACING <= hi) ports.add(middle + k * LANE_SPACING);
+  }
+  for (const place of places) if (place >= lo && place <= hi) ports.add(place);
+  return [...ports];
+}
+
+/** Straight pieces of `points` as {a, b, upright, at, lo, hi, interior}. */
+function piecesOf(points) {
+  return points.slice(1).map((b, i) => {
+    const a = points[i];
+    const upright = Math.abs(a[0] - b[0]) < 0.5;
+    return {
+      a, b, upright, at: upright ? a[0] : a[1],
+      lo: upright ? Math.min(a[1], b[1]) : Math.min(a[0], b[0]),
+      hi: upright ? Math.max(a[1], b[1]) : Math.max(a[0], b[0]),
+      interior: i > 0 && i < points.length - 2,
+    };
+  });
+}
+
+/** Whether two pieces cross inside both (line_checks.py's crosses). */
+function piecesCross(p, q) {
+  if (p.upright === q.upright) return false;
+  const [v, h] = p.upright ? [p, q] : [q, p];
+  return h.lo + 0.5 < v.at && v.at < h.hi - 0.5 && v.lo + 0.5 < h.at && h.at < v.hi - 0.5;
+}
+
+/** Whether two parallel pieces run side by side closer than the line rules allow: closer than
+    a lane, or (both between corners) neither one lane nor two or more apart. */
+function tooClose(p, q, lanes) {
+  if (p.upright !== q.upright || Math.min(p.hi, q.hi) - Math.max(p.lo, q.lo) <= 0.5) return false;
+  const gap = Math.abs(p.at - q.at);
+  if (gap >= 2 * LANE_SPACING - 0.5) return false;
+  return gap < LANE_SPACING - 0.5 || (lanes && p.interior && q.interior && gap > LANE_SPACING + 0.5);
+}
+
+/** Whether a piece runs inside `band` (not just along or up to its border). */
+const runsThrough = (piece, band) => {
+  const [x1, x2] = piece.upright ? [piece.at, piece.at] : [piece.lo, piece.hi];
+  const [y1, y2] = piece.upright ? [piece.lo, piece.hi] : [piece.at, piece.at];
+  return x1 < band.x + band.width - 0.5 && x2 > band.x + 0.5 && y1 < band.y + band.height - 0.5 && y2 > band.y + 0.5;
+};
+
+/** Every route from `a` to `b` with at most two corners whose pieces are at least MIN_JOG
+    long, leave `a` and enter `b` square to their sides from outside, and pass no other box
+    (`boxes`: [id, box] pairs; `ends`: the two ids) within BOX_CLEAR; middle pieces at `xs`
+    and `ys`, and every point inside `bounds`. */
+function routesBetween(a, b, ends, boxes, xs, ys, bounds) {
+  const routes = [];
+  const inX = (x) => x >= bounds.x0 && x <= bounds.x1;
+  const inY = (y) => y >= bounds.y0 && y <= bounds.y1;
+  const clear = (p, q, skip) => boxes.every(([id, box]) => skip.includes(id) || rectLineDistance(box, [p, q]) >= BOX_CLEAR - 0.5);
+  /* Where a line across at `at` (`upright`: a line up and down at x = at) may not run: the
+     boxes it passes, widened by BOX_CLEAR. */
+  const blockedAlong = (upright, at) => boxes.map(([, box]) => (upright
+    ? [box.x, box.x + box.width, box.y, box.y + box.height] : [box.y, box.y + box.height, box.x, box.x + box.width]))
+    .filter(([lo, hi]) => lo - BOX_CLEAR < at && at < hi + BOX_CLEAR).map(([, , lo, hi]) => [lo - BOX_CLEAR, hi + BOX_CLEAR]);
+  for (const s of sidesOf(a)) {
+    for (const t of sidesOf(b)) {
+      const from = portsOn(s, s.upright ? xs : ys).filter(s.upright ? inX : inY);
+      const to = portsOn(t, t.upright ? xs : ys).filter(t.upright ? inX : inY);
+      const start = (p) => (s.upright ? [p, s.at] : [s.at, p]);
+      const end = (q) => (t.upright ? [q, t.at] : [t.at, q]);
+      const mid = (p, m) => (s.upright ? [p, m] : [m, p]);
+      if (s.upright === t.upright) {
+        /* Straight across, when the sides face each other. */
+        if ((t.at - s.at) * s.out > 0 && (s.at - t.at) * t.out > 0) {
+          for (const p of from) if (to.some((q) => Math.abs(p - q) < 0.5) && clear(start(p), end(p), ends)) routes.push([start(p), end(p)]);
+        }
+        /* Out, across at m, and in. */
+        for (const m of s.upright ? ys : xs) {
+          if (!(s.upright ? inY(m) : inX(m)) || (m - s.at) * s.out < MIN_JOG - 0.5 || (m - t.at) * t.out < MIN_JOG - 0.5) continue;
+          const outs = from.filter((p) => clear(start(p), mid(p, m), [ends[0]]));
+          if (!outs.length) continue;
+          const ins = to.filter((q) => clear(mid(q, m), end(q), [ends[1]]));
+          const blocked = blockedAlong(!s.upright, m);
+          for (const p of outs) {
+            for (const q of ins) {
+              const [lo, hi] = [Math.min(p, q), Math.max(p, q)];
+              if (hi - lo < MIN_JOG - 0.5 || blocked.some(([l, h]) => lo < h && hi > l)) continue;
+              routes.push([start(p), mid(p, m), mid(q, m), end(q)]);
+            }
+          }
+        }
+      } else {
+        /* Out and into the other box's side, with one corner. */
+        for (const p of from) {
+          for (const q of to) {
+            const corner = s.upright ? [p, q] : [q, p];
+            const [first, second] = s.upright ? [q - s.at, corner[0] - t.at] : [q - s.at, corner[1] - t.at];
+            if (first * s.out < MIN_JOG - 0.5 || second * t.out < MIN_JOG - 0.5) continue;
+            if (clear(start(p), corner, [ends[0]]) && clear(corner, end(q), [ends[1]])) routes.push([start(p), corner, end(q)]);
+          }
+        }
+      }
+    }
+  }
+  return routes;
+}
+
+/** The coordinates tried for a reveal route's middle pieces: lanes outside every band and
+    box, the middle of each band's padding and of each gap between boxes, and a lane either
+    side of every drawn line. */
+function routePlaces(view, drawn) {
+  const xs = new Set();
+  const ys = new Set();
+  for (const band of Object.values(view.groups)) {
+    for (let k = 0; k < OUTSIDE_LANES; k += 1) {
+      xs.add(band.x - TRACK_PAD - k * LANE_SPACING).add(band.x + band.width + TRACK_PAD + k * LANE_SPACING);
+      ys.add(band.y - BOX_CLEAR - k * LANE_SPACING).add(band.y + band.height + BOX_CLEAR + k * LANE_SPACING);
+    }
+    xs.add(band.x + GROUP_PAD.side / 2).add(band.x + band.width - GROUP_PAD.side / 2);
+    ys.add(band.y + band.height - GROUP_PAD.bottom / 2);
+  }
+  const boxes = Object.values(view.nodes);
+  for (const box of boxes) {
+    for (let k = 0; k < 3; k += 1) {
+      xs.add(box.x - BOX_CLEAR - k * LANE_SPACING).add(box.x + box.width + BOX_CLEAR + k * LANE_SPACING);
+      ys.add(box.y - BOX_CLEAR - k * LANE_SPACING).add(box.y + box.height + BOX_CLEAR + k * LANE_SPACING);
+    }
+    for (const other of boxes) {
+      const sideBySide = box.y < other.y + other.height && other.y < box.y + box.height;
+      if (sideBySide && other.x > box.x + box.width) xs.add((box.x + box.width + other.x) / 2);
+      const stacked = box.x < other.x + other.width && other.x < box.x + box.width;
+      if (stacked && other.y > box.y + box.height) ys.add((box.y + box.height + other.y) / 2);
+    }
+  }
+  for (const piece of drawn) {
+    for (const step of [-2, -1, 1, 2]) (piece.upright ? xs : ys).add(piece.at + step * LANE_SPACING);
+  }
+  return { xs: [...xs], ys: [...ys] };
+}
+
+/** Whether a piece runs alongside a border of `band` closer than BOX_CLEAR, so it seems to
+    trace it. */
+function tracesBorder(piece, band) {
+  const [edges, lo, hi] = piece.upright
+    ? [[band.x, band.x + band.width], band.y, band.y + band.height]
+    : [[band.y, band.y + band.height], band.x, band.x + band.width];
+  return edges.some((edge) => Math.abs(edge - piece.at) < BOX_CLEAR - 0.5) && Math.min(hi, piece.hi) - Math.max(lo, piece.lo) > MIN_JOG;
+}
+
+/** The parts of a reveal route's rank that don't depend on the routes shown with it: line
+    rules broken with the drawn arrows (running alongside closer than a lane, ends within a
+    lane of theirs), labels and band borders it passes, bands crossed, corners, drawn arrows
+    crossed, and length. */
+function fixedRank(points, pieces, fixed) {
+  let rules = 0;
+  let labels = 0;
+  for (const piece of pieces) {
+    const line = [piece.a, piece.b];
+    for (const other of fixed.drawn) rules += Number(tooClose(piece, other, false));
+    for (const rect of fixed.labels) labels += Number(rectLineDistance(rect, line) < 2);
+    for (const band of fixed.allBands) labels += Number(tracesBorder(piece, band));
+  }
+  rules += endClashes(points, fixed.ends);
+  const bands = fixed.bands.filter((band) => pieces.some((piece) => runsThrough(piece, band))).length;
+  const crossed = pieces.reduce((sum, piece) => sum + fixed.drawn.filter((other) => piecesCross(piece, other)).length, 0);
+  const length = pieces.reduce((sum, piece) => sum + piece.hi - piece.lo, 0);
+  return { rules, labels, bands, bends: pieces.length - 1, crossed, length };
+}
+
+/** Ends of `points` within a lane of one of `ends` on the same side of a box. */
+const endClashes = (points, ends) => [points[0], points[points.length - 1]].reduce((sum, end) => sum + ends.filter((other) =>
+  (Math.abs(other[0] - end[0]) < 0.5 && Math.abs(other[1] - end[1]) < LANE_SPACING - 0.5)
+  || (Math.abs(other[1] - end[1]) < 0.5 && Math.abs(other[0] - end[0]) < LANE_SPACING - 0.5)).length, 0);
+
+/** How a reveal route ranks (lower first; see the section comment): [line rules broken (with
+    the routes shown with it too: crossings, lines closer than the rules allow, passing their
+    labels, ends within a lane of theirs), bands crossed, labels and band borders passed,
+    corners, drawn arrows crossed, px outside the view, length]. */
+function routeRank(candidate, context) {
+  let rules = candidate.fixed.rules + endClashes(candidate.points, context.ends);
+  for (const piece of candidate.pieces) {
+    const line = [piece.a, piece.b];
+    for (const other of context.shown) rules += Number(piecesCross(piece, other)) + Number(tooClose(piece, other, true));
+    for (const rect of context.shownLabels) rules += Number(rectLineDistance(rect, line) < LABEL_GAP + 0.5);
+  }
+  const outside = Math.max(0, context.extent.lo - candidate.lo) + Math.max(0, candidate.hi - context.extent.hi);
+  const { labels, bands, bends, crossed, length } = candidate.fixed;
+  return [rules, bands, labels, bends, crossed, outside, length];
+}
+
+const ORDER_TRIES = 4; // arrows shown together whose every routing order is tried (4! = 24 orders)
+
+/** Every order of `list` when it has at most ORDER_TRIES items, else as it is and reversed. */
+const routingOrders = (list) => (list.length <= ORDER_TRIES ? reorders(list) : [list, list.slice().reverse()]);
+
+/** {view, broken}: `view` with a reveal route and label on each hidden arrow (see the section
+    comment), and how many of rule 2's counts the routes still break (a label with no clear
+    spot counts one). `column` for a column view, which may grow sideways up to `widest` px. */
+function withReveals(screen, view, column, widest = view.width) {
+  const hiddenRoutes = view.edges.filter((route) => route.hidden);
+  if (!hiddenRoutes.length) return { view, broken: 0 };
+  const groupOf = Object.fromEntries(screen.nodes.map((node) => [node.id, node.group]));
+  const spanning = new Set(screen.groups.filter(spansAll).map((group) => group.id));
+  const boxes = Object.entries(view.nodes);
+  const drawnRoutes = view.edges.filter((route) => route.points);
+  const drawn = drawnRoutes.flatMap((route) => piecesOf(route.points));
+  const drawnLines = drawn.map((piece) => [piece.a, piece.b]);
+  const drawnEnds = drawnRoutes.flatMap((route) => [route.points[0], route.points[route.points.length - 1]]);
+  const bandLabels = screen.groups.filter((group) => view.groups[group.id]).map((group) => bandLabelRect(group, view.groups[group.id]));
+  const drawnLabels = drawnRoutes.filter((route) => route.label).map((route) => route.label);
+  const { xs, ys } = routePlaces(view, drawn);
+  const content = [...Object.values(view.groups), ...drawnLabels];
+  const extent = {
+    lo: Math.min(...content.map((shape) => shape.x), ...drawn.map((piece) => (piece.upright ? piece.at : piece.lo))),
+    hi: Math.max(...content.map((shape) => shape.x + shape.width), ...drawn.map((piece) => (piece.upright ? piece.at : piece.hi))),
+  };
+  const span = widest - 2 * SIDE_MARGIN; // the widest the content may spread, in a column
+  const bounds = column
+    ? { x0: extent.hi - span, x1: extent.lo + span, y0: MARGIN, y1: view.height - MARGIN }
+    : { x0: MARGIN, x1: view.width - MARGIN, y0: MARGIN, y1: view.height - MARGIN };
+
+  const shownBy = (edge) => [edge.from, edge.to].filter((id) => spanning.has(groupOf[id]));
+  const centre = (id) => [view.nodes[id].x + view.nodes[id].width / 2, view.nodes[id].y + view.nodes[id].height / 2];
+  const reach = (edge) => Math.abs(centre(edge.from)[0] - centre(edge.to)[0]) + Math.abs(centre(edge.from)[1] - centre(edge.to)[1]);
+  const candidates = new Map(hiddenRoutes.map((route) => {
+    const edge = screen.edges[route.index];
+    const fed = [groupOf[edge.from], groupOf[edge.to]].map((id) => view.groups[id]);
+    const fixed = {
+      drawn, ends: drawnEnds, labels: [...drawnLabels, ...bandLabels], allBands: Object.values(view.groups),
+      bands: Object.values(view.groups).filter((band) => !fed.includes(band)),
+    };
+    return [route.index, routesBetween(view.nodes[edge.from], view.nodes[edge.to], [edge.from, edge.to], boxes, xs, ys, bounds)
+      .map((points) => {
+        const pieces = piecesOf(points);
+        const xsUsed = points.map((point) => point[0]);
+        return { points, pieces, lo: Math.min(...xsUsed), hi: Math.max(...xsUsed), fixed: fixedRank(points, pieces, fixed) };
+      })];
+  }));
+
+  /* Routes one arrow against those already `placed` that are shown with it; returns its route,
+     label and rank, the rank's first count raised by one when its label found no clear spot. */
+  const routeOne = (index, placed, used) => {
+    const edge = screen.edges[index];
+    const sets = shownBy(edge);
+    const together = [...placed].filter(([other]) => shownBy(screen.edges[other]).some((id) => sets.includes(id))).map(([, route]) => route);
+    const context = {
+      shown: together.flatMap((route) => piecesOf(route.points)),
+      shownLabels: together.map((route) => route.label),
+      ends: together.flatMap((route) => [route.points[0], route.points[route.points.length - 1]]),
+      extent: used,
+    };
+    const fits = (lo, hi) => !column || Math.max(used.hi, hi) - Math.min(used.lo, lo) <= span;
+    const ranked = candidates.get(index).filter((candidate) => fits(candidate.lo, candidate.hi))
+      .map((candidate) => ({ points: candidate.points, rank: routeRank(candidate, context) }))
+      .sort((p, q) => (lexLess(p.rank, q.rank) ? -1 : lexLess(q.rank, p.rank) ? 1 : 0));
+    if (!ranked.length) throw new Error(`no reveal route for the arrow ${edge.from} → ${edge.to}`);
+    const blocked = [...Object.values(view.nodes), ...drawnLabels.map(padded), ...bandLabels, ...together.map((route) => padded(route.label))];
+    const shownLines = context.shown.map((piece) => [piece.a, piece.b]);
+    const allowed = column ? { lo: used.hi - span, hi: used.lo + span } : { lo: bounds.x0, hi: bounds.x1 };
+    for (const { points, rank } of ranked.slice(0, ROUTE_TRIES)) {
+      const label = revealLabel(points, edgeLabelWidth(edge.label), allowed, blocked, shownLines, drawnLines);
+      if (label && fits(label.x, label.x + label.width)) return { points, label, rank };
+    }
+    const { points, rank } = ranked[0];
+    return { points, label: centredLabel(points, edgeLabelWidth(edge.label)), rank: [rank[0] + 1, ...rank.slice(1)] };
+  };
+
+  /* Arrows shown by two boxes first; then each box's arrows, in the routing order whose ranks
+     add up lowest (the first such order, shortest arrows first, on a tie). */
+  const byReach = (list) => list.slice().sort((i, j) => (reach(screen.edges[i]) - reach(screen.edges[j])) || (i - j));
+  const hiddenIndexes = hiddenRoutes.map((route) => route.index);
+  const batches = [byReach(hiddenIndexes.filter((index) => shownBy(screen.edges[index]).length > 1)).map((index) => [index])];
+  for (const node of screen.nodes) {
+    const own = hiddenIndexes.filter((index) => { const ids = shownBy(screen.edges[index]); return ids.length === 1 && ids[0] === node.id; });
+    if (own.length) batches.push([byReach(own)]);
+  }
+  let placed = new Map();
+  let used = { ...extent };
+  for (const batch of batches.flat()) {
+    let best = null;
+    for (const order of batch.length > 1 ? routingOrders(batch) : [batch]) {
+      const trial = new Map(placed);
+      const grown = { ...used };
+      const total = [0, 0, 0, 0, 0, 0, 0];
+      for (const index of order) {
+        const route = routeOne(index, trial, grown);
+        trial.set(index, route);
+        route.rank.forEach((value, k) => { total[k] += value; });
+        for (const x of [...route.points.map((point) => point[0]), route.label.x, route.label.x + route.label.width]) {
+          grown.lo = Math.min(grown.lo, x);
+          grown.hi = Math.max(grown.hi, x);
+        }
+      }
+      if (!best || lexLess(total, best.total)) best = { trial, grown, total };
+    }
+    placed = best.trial;
+    used = best.grown;
+  }
+  const edges = view.edges.map((route) => (route.hidden
+    ? { index: route.index, hidden: true, reveal: placed.get(route.index).points, label: placed.get(route.index).label }
+    : route));
+  const result = { ...view, edges };
+  /* A column grows sideways to hold lanes outside its drawn ones. */
+  if (column) {
+    const dx = used.lo < extent.lo ? Math.max(0, Math.ceil(SIDE_MARGIN - used.lo)) : 0;
+    if (dx) shiftView(result, dx);
+    result.width = Math.max(view.width + dx, Math.ceil(used.hi + dx + SIDE_MARGIN));
+  }
+  return { view: result, broken: [...placed.values()].reduce((sum, route) => sum + route.rank[0], 0) };
+}
+
+const padded = (rect) => ({ x: rect.x - 4, y: rect.y - 4, width: rect.width + 8, height: rect.height + 8 });
+
+/** Moves everything in `view` `dx` px right, in place. */
+function shiftView(view, dx) {
+  for (const shape of [...Object.values(view.groups), ...Object.values(view.nodes)]) shape.x += dx;
+  view.edges = view.edges.map((route) => {
+    const moved = { ...route };
+    for (const key of ["points", "reveal"]) if (route[key]) moved[key] = route[key].map(([x, y]) => [x + dx, y]);
+    if (route.label) moved.label = { ...route.label, x: route.label.x + dx };
+    return moved;
+  });
+}
+
 /** Where a reveal route's `width` px label goes: on the route (labelSpot), or else just beside
-    one of its vertical pieces (a phone's reveal route runs close to the boxes), clear of every
-    rectangle in `blocked` and inside the page's `pageWidth`. Spots clear of the drawn arrows'
-    `lines` come first, then of the other reveal routes in `soft` too where possible; the last
-    resort is centredLabel. */
-function revealLabel(points, width, pageWidth, blocked, lines, soft) {
+    one of its vertical pieces (a phone's lane runs close to the boxes), clear of every
+    rectangle in `blocked`, between `allowed.lo` and `allowed.hi` across, and more than
+    LABEL_GAP from every line in `hard` (the routes shown with it); spots also clear of the
+    drawn arrows' `lines` come first. Null when no spot is clear. */
+function revealLabel(points, width, allowed, blocked, hard, lines) {
   const height = EDGE_LABEL.height;
-  const inside = (spot) => spot && spot.x >= 0 && spot.x + spot.width <= pageWidth;
+  const inside = (spot) => spot && spot.x >= allowed.lo && spot.x + spot.width <= allowed.hi;
   const beside = (clear) => {
     for (const [a, b] of segments(points)) {
       if (a[0] !== b[0]) continue;
@@ -169,13 +485,13 @@ function revealLabel(points, width, pageWidth, blocked, lines, soft) {
     }
     return null;
   };
-  for (const clear of [lines, []]) {
-    const on = labelSpot(points, width, blocked, clear, soft);
+  for (const clear of [hard.concat(lines), hard]) {
+    const on = spotOn(points, width, blocked, clear);
     if (inside(on)) return on;
     const side = beside(clear);
     if (side) return side;
   }
-  return centredLabel(points, width);
+  return null;
 }
 
 /* --- Text estimates ------------------------------------------------------- */
@@ -1668,9 +1984,11 @@ function gapRows(top, height, count, place) {
 const lanesWidth = (count) => (count ? TRACK_PAD + (count - 1) * LANE_SPACING : 0);
 const SIDE_MARGIN = 4; // px outside the outermost lane
 
-/** The narrow box width that leaves room for `left` and `right` side lanes on a phone. */
-function narrowBoxWidth(level, left, right) {
-  const room = NARROW_ROOM - 2 * GROUP_PAD.side - lanesWidth(right) - (left ? lanesWidth(left) + SIDE_MARGIN : 0);
+/** The narrow box width that leaves room for `left` and `right` side lanes on a phone, and
+    for `spare` more lanes (reveal routes'). */
+function narrowBoxWidth(level, left, right, spare = 0) {
+  const room = NARROW_ROOM - 2 * GROUP_PAD.side - lanesWidth(right) - (left ? lanesWidth(left) + SIDE_MARGIN : 0)
+    - spare * LANE_SPACING;
   return Math.min(BOX_WIDTH.narrow[level], room);
 }
 
@@ -1692,8 +2010,9 @@ function narrowLanes(items, position) {
 }
 
 /** The phone layout of `screen` at `level`, boxes in the column order `order`; with `wide`,
-    the same column at wide screens' box width, the wide views' fallback. */
-function narrowLayout(screen, order, level, wide = false) {
+    the same column at wide screens' box width, the wide views' fallback. `spare`: lanes of
+    room kept for reveal routes, by narrower boxes (see phoneWithReveals). */
+function narrowLayout(screen, order, level, wide = false, spare = 0) {
   const column = order.flatMap((group) => group.nodes);
   const position = Object.fromEntries(column.map((id, index) => [id, index]));
   const hidden = hiddenEdges(screen);
@@ -1704,7 +2023,7 @@ function narrowLayout(screen, order, level, wide = false) {
   const sideOf = new Map(laneItems.map(({ index }, k) => [index, sides[k]]));
   const right = narrowLanes(laneItems.filter(({ index }) => sideOf.get(index) === "right"), position);
   const leftLanes = narrowLanes(laneItems.filter(({ index }) => sideOf.get(index) === "left"), position);
-  const boxWidth = wide ? BOX_WIDTH.wide[level] : narrowBoxWidth(level, leftLanes.count, right.count);
+  const boxWidth = wide ? BOX_WIDTH.wide[level] : narrowBoxWidth(level, leftLanes.count, right.count, spare);
   const bandLeft = leftLanes.count ? lanesWidth(leftLanes.count) + SIDE_MARGIN : 0;
   /* A box with lane ends on one side is tall enough to space them a lane apart. */
   const ends = {};
@@ -1922,20 +2241,6 @@ function drawColumn(screen, order, level, plan) {
 /* --- Screens --------------------------------------------------------------- */
 
 /** Every screen of the map, keyed "_root" or by the id of the node that owns the sub-map. */
-export function screensOf(map) {
-  const screens = { [ROOT]: map };
-  const walk = (screen) => {
-    for (const node of screen.nodes) {
-      if (node.children && node.children.nodes && node.children.nodes.length) {
-        screens[node.id] = node.children;
-        walk(node.children);
-      }
-    }
-  };
-  walk(map);
-  return screens;
-}
-
 /* --- One screen -------------------------------------------------------------- */
 
 /** The arrows of `view` that end higher up than they start: flow reads top to bottom, so each
@@ -1945,20 +2250,27 @@ function upArrows(view) {
     && edge.points[edge.points.length - 1][1] < edge.points[0][1] - 1).length;
 }
 
-/** How far a set of views is from the line rules (line_checks.mjs's viewScore, summed), with
-    each arrow that points up added to `raw`, the bends, and how far from balance. */
-function scoreOf(views) {
-  return views.map((view) => {
-    const { over, raw, bends, balance } = viewScore(view);
-    return { over, raw: raw + upArrows(view), bends, balance };
-  }).reduce((sum, one) => ({ over: sum.over + one.over, raw: sum.raw + one.raw, bends: sum.bends + one.bends,
-    balance: sum.balance + one.balance }), { over: 0, raw: 0, bends: 0, balance: 0 });
+/** How far a set of views of `screen` is from the line rules (line_checks.mjs's viewScore,
+    summed), with each arrow that points up added to `raw`, and each line count over its limit
+    in a hover view (a box's own arrows, shown at full strength) added to `over`. Reveal routes
+    come later (see "Reveal routes"), so a spanning group's hover views are empty here. */
+function scoreOf(screen, views) {
+  const total = { over: 0, raw: 0, bands: 0, bends: 0, balance: 0 };
+  for (const view of views) {
+    const one = viewScore(view);
+    total.over += one.over + hoverViews(screen, view).reduce((sum, hover) => sum + viewScore(hover.view).over, 0);
+    total.raw += one.raw + upArrows(view);
+    total.bands += one.bands;
+    total.bends += one.bends;
+    total.balance += one.balance;
+  }
+  return total;
 }
 
 /** Whether score `a` beats `b`: fewer line counts past their limits, then fewer in all, then
-    fewer bends; balance decides only between scores that tie on those, so a row leaves the
-    centre only where that keeps an arrow straighter. */
-const better = (a, b) => lexLess([a.over, a.raw, a.bends, a.balance], [b.over, b.raw, b.bends, b.balance]);
+    fewer band crossings, then fewer bends; balance decides only between scores that tie on
+    those, so a row leaves the centre only where that keeps an arrow straighter. */
+const better = (a, b) => lexLess([a.over, a.raw, a.bands, a.bends, a.balance], [b.over, b.raw, b.bands, b.bends, b.balance]);
 
 /** The screen's groups as a column before any wide layout: spanning groups first, then map
     order, each group its own tier. */
@@ -1982,9 +2294,9 @@ function layoutScreen(screen, fallback) {
     const key = JSON.stringify(order0.map((group) => [group.id, group.nodes]));
     if (!phones.has(key)) {
       const order = columnOrder(screen, order0);
-      const views = Object.fromEntries(LEVELS.map((level) => [level,
-        narrowLayout(screen, wide ? quietBandsInWideOrder(screen, order, wide[level], level) : order, level)]));
-      phones.set(key, { order, views });
+      const orders = Object.fromEntries(LEVELS.map((level) => [level, wide ? quietBandsInWideOrder(screen, order, wide[level], level) : order]));
+      const views = Object.fromEntries(LEVELS.map((level) => [level, narrowLayout(screen, orders[level], level)]));
+      phones.set(key, { order, orders, views });
     }
     return phones.get(key);
   };
@@ -1999,24 +2311,40 @@ function layoutScreen(screen, fallback) {
       tried += 1;
       const wide = Object.fromEntries(LEVELS.map((level) => [level, rowsLayout(plan, screen, level)]));
       const narrow = phone(readingOrder(screen, wide.compact), wide);
-      const score = scoreOf([...Object.values(wide), ...Object.values(narrow.views)]);
+      const score = scoreOf(screen, [...Object.values(wide), ...Object.values(narrow.views)]);
       if (!best || better(score, best.score)) best = { wide, narrow, score, column: false };
       if (score.raw === 0 && score.balance === 0) break;
     }
   }
   if (!best || best.score.over > 0) {
     const narrow = best ? best.narrow : phone(mapOrder(screen), null);
-    const phoneScore = scoreOf(Object.values(narrow.views));
+    const phoneScore = scoreOf(screen, Object.values(narrow.views));
     /* The column at wide box width, or else the phone views themselves: those are checked
        anyway, so the fallback never breaks a rule the phone views keep. */
     for (const wide of [Object.fromEntries(LEVELS.map((level) => [level, narrowLayout(screen, narrow.order, level, true)])), narrow.views]) {
-      const own = scoreOf(Object.values(wide));
-      const score = { over: own.over + phoneScore.over, raw: own.raw + phoneScore.raw, bends: own.bends + phoneScore.bends,
-        balance: own.balance + phoneScore.balance };
+      const own = scoreOf(screen, Object.values(wide));
+      const score = Object.fromEntries(Object.keys(own).map((key) => [key, own[key] + phoneScore[key]]));
       if (!best || score.over < best.score.over) best = { wide, narrow, score, column: true };
     }
   }
   return best;
+}
+
+const SPARE_LANES = 3; // most lanes of room a phone view's boxes give up for its reveal routes
+
+/** A phone view with its reveal routes. When they can't keep the line rules (rule 2 of
+    "Reveal routes") in the room a phone has, the view is drawn again with boxes one lane
+    narrower, up to SPARE_LANES times, while its own arrows keep the line rules as well. */
+function phoneWithReveals(screen, narrow, level) {
+  let best = withReveals(screen, narrow.views[level], true, PHONE_WIDTH);
+  const own = viewScore(narrow.views[level]).over;
+  for (let spare = 1; best.broken && spare <= SPARE_LANES; spare += 1) {
+    const view = narrowLayout(screen, narrow.orders[level], level, false, spare);
+    if (viewScore(view).over > own) continue;
+    const trial = withReveals(screen, view, true, PHONE_WIDTH);
+    if (trial.broken < best.broken) best = trial;
+  }
+  return best.view;
 }
 
 /** layout.json's content for `map`, and a note for each screen whose wide views use the column
@@ -2027,8 +2355,9 @@ export function layoutMap(map, { fallback = false } = {}) {
   for (const [id, screen] of Object.entries(screensOf(map))) {
     const best = layoutScreen(screen, fallback);
     screens[id] = {
-      wide: Object.fromEntries(LEVELS.map((level) => [level, withReveals(screen, best.wide[level], best.column)])),
-      narrow: Object.fromEntries(LEVELS.map((level) => [level, withReveals(screen, best.narrow.views[level], true)])),
+      wide: Object.fromEntries(LEVELS.map((level) => [level, withReveals(screen, best.wide[level], best.column,
+        best.wide[level].width + 2 * lanesWidth(OUTSIDE_LANES)).view])),
+      narrow: Object.fromEntries(LEVELS.map((level) => [level, phoneWithReveals(screen, best.narrow, level)])),
     };
     if (best.column && !fallback) notes.push(`${id === ROOT ? "top screen" : `sub-map ${id}`}: wide views use the column fallback, which meets the line rules better`);
   }

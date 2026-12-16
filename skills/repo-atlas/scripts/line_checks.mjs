@@ -3,8 +3,9 @@
    render` runs; this copy must count exactly the same (tests/test_render.py compares
    the two on every shape fixture), so change both together.
 
-   Usage: node line_checks.mjs <layout.json>
-   prints {"<screen> <width> <level>": {measure: count, ...}, ...} as JSON, for that test. */
+   Usage: node line_checks.mjs <layout.json> [<map.json>]
+   prints {"<screen> <width> <level>": {measure: count, ...}, ...} as JSON, for that test, and
+   with the map, "<screen> <width> <level> <box>" for each hover view too. */
 
 import { readFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -17,6 +18,7 @@ const LABEL_CLEAR = 3;
 const LABEL_GAP = 8;
 const EPS = 0.5;
 const CENTRE_TOLERANCE = 48;
+const BOX_CLEAR = 8;
 
 /** The limit of each measure for a view that draws `arrows` arrows (line_checks.py's LIMITS). */
 export const LIMITS = {
@@ -26,6 +28,12 @@ export const LIMITS = {
   spacing: () => 0,
   labels_off_line: () => 0,
   labels_near_other: () => 0,
+  box_overlaps: () => 0,
+};
+
+/** The limit of band crossings (line_checks.py's BANDS): scored below the line rules. */
+export const BAND_LIMITS = {
+  band_crossings: () => 0,
 };
 
 /** The limits of the balance measures (line_checks.py's rows_past_widest and rows_off_centre):
@@ -119,7 +127,7 @@ const drawnEdges = (view) => (view.edges || []).filter((edge) => (edge.points ||
 export function measure(view) {
   const edges = drawnEdges(view);
   const pieces = new Map(edges.map((edge) => [edge.index, segments(edge.index, edge.points)]));
-  const found = { arrows: edges.length, crossings: 0, over_two_bends: 0, short_jogs: 0, spacing: 0, labels_off_line: 0, labels_near_other: 0, rows_past_widest: 0, rows_off_centre: 0 };
+  const found = { arrows: edges.length, crossings: 0, over_two_bends: 0, short_jogs: 0, spacing: 0, labels_off_line: 0, labels_near_other: 0, box_overlaps: 0, band_crossings: 0, rows_past_widest: 0, rows_off_centre: 0 };
   for (const edge of edges) {
     if (Math.max(0, tidy(edge.points).length - 2) > MAX_BENDS) found.over_two_bends += 1;
     const own = pieces.get(edge.index);
@@ -140,8 +148,66 @@ export function measure(view) {
     if (own > LABEL_SLACK) found.labels_off_line += 1;
     if (others.length && Math.min(...others) < Math.max(own + LABEL_CLEAR, LABEL_GAP)) found.labels_near_other += 1;
   }
+  const nodes = Object.entries(view.nodes || {});
+  const bands = Object.values(view.groups || {});
+  for (const edge of edges) {
+    const own = pieces.get(edge.index);
+    const ends = endsOf(edge.points, nodes);
+    found.box_overlaps += nodes.filter(([id, box]) => !ends.has(id)
+      && Math.min(...own.map((piece) => rectDistance(box, piece))) < BOX_CLEAR - EPS).length;
+    const fed = bands.filter((band) => [...ends].some((id) => inside(centreOf(view.nodes[id]), band)));
+    found.band_crossings += bands.filter((band) => !fed.includes(band) && own.some((piece) => through(piece, band))).length;
+  }
   [found.rows_past_widest, found.rows_off_centre] = balance(view, edges);
   return found;
+}
+
+const centreOf = (box) => [box.x + box.width / 2, box.y + box.height / 2];
+
+function onBorder([x, y], box) {
+  const [left, top, right, bottom] = [box.x, box.y, box.x + box.width, box.y + box.height];
+  const within = left - EPS <= x && x <= right + EPS && top - EPS <= y && y <= bottom + EPS;
+  return within && Math.min(Math.abs(x - left), Math.abs(x - right), Math.abs(y - top), Math.abs(y - bottom)) <= EPS;
+}
+
+/** The ids of the boxes (`nodes`: [id, box] pairs) an arrow through `points` connects: those
+    its first or last point sits on the border of (line_checks.py's ends_of). */
+export function endsOf(points, nodes) {
+  const ends = [points[0], points[points.length - 1]].map((p) => [Number(p[0]), Number(p[1])]);
+  return new Set(nodes.filter(([, box]) => ends.some((end) => onBorder(end, box))).map(([id]) => id));
+}
+
+/** Whether a straight piece runs inside a band, not just along or up to its border. */
+const through = (piece, band) => piece.x1 < band.x + band.width - EPS && piece.x2 > band.x + EPS
+  && piece.y1 < band.y + band.height - EPS && piece.y2 > band.y + EPS;
+
+/** For each box of `screen`, the indexes of the arrows the page shows at full strength while
+    it is hovered (line_checks.py's focus_sets, map.js's focusArrows). */
+export function focusSets(screen) {
+  const spanning = new Set(screen.groups.filter((group) => group.spans === "all").map((group) => group.id));
+  const groupOf = Object.fromEntries(screen.nodes.map((node) => [node.id, node.group]));
+  const sets = Object.fromEntries(screen.nodes.map((node) => [node.id, []]));
+  screen.edges.forEach((edge, index) => {
+    const ends = [...new Set([edge.from, edge.to])];
+    const shownBy = ends.filter((end) => spanning.has(groupOf[end]));
+    for (const end of shownBy.length ? shownBy : ends) (sets[end] ||= []).push(index);
+  });
+  return sets;
+}
+
+/** `view` with only the arrows in `indexes`, each on the route the page draws for it
+    (line_checks.py's hover_view). */
+export function hoverView(view, indexes) {
+  const wanted = new Set(indexes);
+  const edges = view.edges.filter((edge) => wanted.has(edge.index)).map((edge) => (
+    { index: edge.index, points: (edge.hidden ? edge.reveal : edge.points) || [], label: edge.label }));
+  return { ...view, edges };
+}
+
+/** Every hover view of `view`, a view of `screen`: one per box with arrows. */
+export function hoverViews(screen, view) {
+  return Object.entries(focusSets(screen)).filter(([, indexes]) => indexes.length)
+    .map(([box, indexes]) => ({ box, view: hoverView(view, indexes) }));
 }
 
 const inside = (point, rect) => rect.x - EPS <= point[0] && point[0] <= rect.x + rect.width + EPS
@@ -203,9 +269,10 @@ function balance(view, edges) {
 }
 
 /** How far one view is from the line rules: `over`, the counts past their limits, summed, and
-    `raw`, every count summed (crossings within their limit included); `bends`, the corners of
-    every drawn arrow; and `balance`, the balance counts summed (each is over its limit when
-    not 0). The layout ranks them in that order, so balance never costs a bend. */
+    `raw`, every count summed (crossings within their limit included); `bands`, its band
+    crossings; `bends`, the corners of every drawn arrow; and `balance`, the balance counts
+    summed (each is over its limit when not 0). The layout ranks them in that order, so going
+    around a band never breaks a line rule and balance never costs a bend. */
 export function viewScore(view) {
   const found = measure(view);
   let over = 0;
@@ -216,19 +283,39 @@ export function viewScore(view) {
   }
   const bends = drawnEdges(view).reduce((sum, edge) => sum + Math.max(0, tidy(edge.points).length - 2), 0);
   const balance = Object.keys(BALANCE_LIMITS).reduce((sum, key) => sum + found[key], 0);
-  return { over, raw, bends, balance };
+  return { over, raw, bands: found.band_crossings, bends, balance };
+}
+
+/** Every screen of a map by its layout id: "_root", then each box with a sub-map (line_checks.py's
+    screens_of). */
+export function screensOf(map) {
+  const screens = { _root: map };
+  const walk = (screen) => {
+    for (const node of screen.nodes) {
+      if (node.children && node.children.nodes && node.children.nodes.length) {
+        screens[node.id] = node.children;
+        walk(node.children);
+      }
+    }
+  };
+  walk(map);
+  return screens;
 }
 
 function main(argv) {
-  if (argv.length !== 1) {
-    console.error("usage: node line_checks.mjs <layout.json>");
+  if (argv.length !== 1 && argv.length !== 2) {
+    console.error("usage: node line_checks.mjs <layout.json> [<map.json>]");
     return 2;
   }
   const layout = JSON.parse(readFileSync(argv[0], "utf8"));
+  const screens = argv[1] ? screensOf(JSON.parse(readFileSync(argv[1], "utf8"))) : {};
   const out = {};
   for (const [screen, widths] of Object.entries(layout.screens)) {
     for (const [width, levels] of Object.entries(widths)) {
-      for (const [level, view] of Object.entries(levels)) out[`${screen} ${width} ${level}`] = measure(view);
+      for (const [level, view] of Object.entries(levels)) {
+        out[`${screen} ${width} ${level}`] = measure(view);
+        if (screens[screen]) for (const hover of hoverViews(screens[screen], view)) out[`${screen} ${width} ${level} ${hover.box}`] = measure(hover.view);
+      }
     }
   }
   process.stdout.write(JSON.stringify(out) + "\n");

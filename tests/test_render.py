@@ -244,12 +244,12 @@ class LayoutTest(unittest.TestCase):
                             self.assertEqual(a["height"], b["height"], width)
 
     def test_every_view_keeps_within_the_line_limits(self) -> None:
-        """line_checks.py's limits on every screen, width and level: crossings, bends, short
-        jogs, spacing and where labels sit."""
+        """line_checks.py's limits on every screen, width and level, and on every hover view:
+        crossings, bends, short jogs, spacing, where labels sit and boxes kept clear."""
         for name, entry in RESULTS.items():
             layout = json.loads((entry["work"] / "layout.json").read_text("utf-8"))
             with self.subTest(fixture=name):
-                self.assertEqual([str(p) for p in line_checks.layout_problems(layout)], [])
+                self.assertEqual([str(p) for p in line_checks.layout_problems(layout, entry["map"])], [])
 
     def test_narrow_is_one_column_that_fits_a_phone(self) -> None:
         for name, screen_id, screen, width, level, view in self.views():
@@ -599,28 +599,80 @@ class BalanceTest(unittest.TestCase):
                 self.assertLess(view["groups"]["g-box2"]["y"], view["groups"]["g-box3"]["y"])
 
 @NEEDS_NODE
+class RevealRouteTest(unittest.TestCase):
+    """The arrows a spanning group reveals on hover follow the routing rules. skill-run-c is
+    shaped like the first real map: box6 (its privacy guard) and box7 (its tests) reveal
+    arrows to box30 (the public site, bottom left, under a band they don't feed) and to box17
+    (bottom right, under the same band)."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.map = json.loads((SHAPES / "skill-run-c.json").read_text("utf-8"))
+        cls.layout = layout_of(cls.map, "reveal-routes")
+
+    def reveals(self) -> list[tuple[str, str, dict, dict, dict]]:
+        """(width, level, view, map edge, layout edge) for every reveal route on the top screen."""
+        return [(width, level, view, self.map["edges"][edge["index"]], edge)
+                for width, levels in self.layout["screens"]["_root"].items() for level, view in levels.items()
+                for edge in view["edges"] if edge.get("hidden")]
+
+    def test_no_reveal_route_passes_through_or_along_a_box(self) -> None:
+        for width, level, view, spec, edge in self.reveals():
+            pieces = line_checks.segments(edge["index"], edge["reveal"])
+            for node_id, box in view["nodes"].items():
+                if node_id in (spec["from"], spec["to"]):
+                    continue
+                with self.subTest(width=width, level=level, arrow=spec["label"], box=node_id):
+                    self.assertGreaterEqual(min(line_checks.rect_distance(box, piece) for piece in pieces),
+                                            line_checks.BOX_CLEAR - line_checks.EPS)
+
+    def test_arrows_to_the_far_box_go_around_the_band_between(self) -> None:
+        """Like "guards pages" and "pins pages": around the band they don't feed, on every view."""
+        checked = 0
+        for width, level, view, spec, edge in self.reveals():
+            if spec["to"] != "box30" or spec["from"] not in ("box6", "box7"):
+                continue
+            with self.subTest(width=width, level=level, arrow=spec["label"]):
+                shown = {"nodes": view["nodes"], "groups": view["groups"], "edges": [{**edge, "points": edge["reveal"]}]}
+                self.assertEqual(line_checks.measure(shown).band_crossings, 0)
+                checked += 1
+        self.assertEqual(checked, 12)  # two arrows, two widths, three levels
+
+    def test_every_hover_view_keeps_the_line_rules(self) -> None:
+        self.assertEqual([str(p) for p in line_checks.layout_problems(self.layout, self.map)], [])
+
+
+@NEEDS_NODE
 class LineMeasureCopyTest(unittest.TestCase):
     """line_checks.mjs, which the layout search scores by, counts exactly what line_checks.py
-    counts, on every view of every shape fixture's layout."""
+    counts, on every view and every hover view of every shape fixture's layout."""
 
     def test_both_count_the_same(self) -> None:
         script = ROOT / "skills" / "repo-atlas" / "scripts" / "line_checks.mjs"
-        compared = 0
+        compared = hovers = 0
         for name, (folder, map_path) in MAP_FIXTURES.items():
             if folder is not None:
                 continue
-            layout = layout_of(json.loads(map_path.read_text("utf-8")), f"copy-{name}")
-            path = Path(TMP.name) / f"copy-{name}" / "layout.json"
-            result = subprocess.run(["node", str(script), str(path)], capture_output=True, text=True, check=False)
+            map_data = json.loads(map_path.read_text("utf-8"))
+            layout = layout_of(map_data, f"copy-{name}")
+            path = Path(TMP.name) / f"copy-{name}"
+            result = subprocess.run(["node", str(script), str(path / "layout.json"), str(path / "map.json")],
+                                    capture_output=True, text=True, check=False)
             self.assertEqual(result.returncode, 0, result.stderr)
             counted = json.loads(result.stdout)
-            for screen_id, width, level, view in line_checks.views(layout):
+            seen = [(f"{screen_id} {width} {level}", view) for screen_id, width, level, view in line_checks.views(layout)]
+            seen += [(f"{screen_id} {width} {level} {box}", view)
+                     for screen_id, width, level, box, view in line_checks.hover_views(layout, map_data)]
+            for key, view in seen:
                 found = line_checks.measure(view)
-                with self.subTest(shape=name, screen=screen_id, width=width, level=level):
-                    expected = {key: getattr(found, key) for key in counted[f"{screen_id} {width} {level}"]}
-                    self.assertEqual(counted[f"{screen_id} {width} {level}"], expected)
+                with self.subTest(shape=name, view=key):
+                    expected = {measure: getattr(found, measure) for measure in counted[key]}
+                    self.assertEqual(counted[key], expected)
                     compared += 1
+                    hovers += len(key.split()) == 4
+            self.assertEqual(len(counted), len(seen), name)
         self.assertGreater(compared, 50)
+        self.assertGreater(hovers, 200)
 
 
 @NEEDS_NODE
@@ -741,7 +793,8 @@ def render_screens(map_data: dict) -> dict[str, dict]:
 @NEEDS_NODE
 class ShapeFixtureTest(unittest.TestCase):
     """Every made-up shape (tests/fixtures/shapes/) passes the line checks on every screen,
-    wide and narrow, at every level; the tangle shape shows what happens when a map can't."""
+    wide and narrow, at every level and in every hover view; the tangle shape shows what
+    happens when a map can't."""
 
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
@@ -756,17 +809,19 @@ class ShapeFixtureTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertNotIn("lines:", result.stdout)
                 layout = json.loads((work / "layout.json").read_text("utf-8"))
-                self.assertEqual([str(p) for p in line_checks.layout_problems(layout)], [])
+                map_data = json.loads((out / "map.json").read_text("utf-8"))
+                self.assertEqual([str(p) for p in line_checks.layout_problems(layout, map_data)], [])
                 self.assertTrue((out / "map.html").exists())
 
     def test_the_column_fallback_passes_every_shape(self) -> None:
         shapes = [name for name, (folder, _) in MAP_FIXTURES.items() if folder is None and name not in EXPECTED_LINE_PROBLEMS]
         for name in shapes:
             with self.subTest(shape=name):
-                result, work, _ = render_shape(name, Path(self.tmp.name) / name, "--fallback-layout")
+                result, work, out = render_shape(name, Path(self.tmp.name) / name, "--fallback-layout")
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 layout = json.loads((work / "layout.json").read_text("utf-8"))
-                self.assertEqual([str(p) for p in line_checks.layout_problems(layout)], [])
+                map_data = json.loads((out / "map.json").read_text("utf-8"))
+                self.assertEqual([str(p) for p in line_checks.layout_problems(layout, map_data)], [])
                 for screen_id, widths in layout["screens"].items():
                     xs = {box["x"] for box in widths["wide"]["compact"]["nodes"].values()}
                     self.assertEqual(len(xs), 1, f"{name} {screen_id}: one column")

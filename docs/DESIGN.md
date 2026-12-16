@@ -250,9 +250,25 @@ lighter surfaces instead.
   grows by a row when its labels need one. With many lanes, the boxes get narrower.
 
 ### Line rules
-Every screen of every map follows these, on wide screens and phones, at every level (D18, D20).
-`trailhead render` measures them and draws nothing while one fails; the limits, with their
+Every screen of every map follows these, on wide screens and phones, at every level (D18, D20),
+and so does every hover view: for each box, the arrows the page shows at full strength while
+the box is hovered, focused or open in the card (its own arrows; for a box in a spanning group,
+the reveal routes of its arrows), measured on their own with the limits for that many arrows.
+`trailhead render` measures them all and draws nothing while one fails; the limits, with their
 reasons, are in `skills/repo-atlas/scripts/line_checks.py`, the same for every repo.
+
+Arrows are routed by these rules, in this order:
+
+1. **Never through a box.** An arrow never passes through a box it doesn't connect to, nor
+   within 8px of one, so it never runs along a box's edge. A line rule with limit 0, in every
+   view and hover view.
+2. **The line rules below**, unchanged.
+3. **Stay out of bands you don't feed.** An arrow goes around a band that holds neither of its
+   boxes, through empty space, and may enter its box from the side or the bottom when that is
+   cleaner. If it must cross a band (going around would break rule 1 or 2, for example by
+   taking more than 2 bends), it goes through a gap between boxes. Band crossings are scored:
+   the layout search ranks them right below the line rules, and `tools/fixture_maps.py` and
+   `tools/layout_metrics.py` report them, but they never stop a map from being drawn.
 
 - **The pattern (D18).** Each group is one row. Rows sit in tiers, top to bottom, in the order
   the arrows run. An arrow between neighbours in a row runs straight across at mid-height. Any
@@ -273,12 +289,20 @@ reasons, are in `skills/repo-atlas/scripts/line_checks.py`, the same for every r
   breaks a rule the phone keeps): clean lines, though a tall map may no longer fit one screen.
 - **Balance.** The drawing is no wider than its widest row: no row sticks out past it. Each
   row sits under the middle of the widest, within 48px, unless keeping it off the middle keeps
-  an arrow straighter. Among layouts that tie on the line rules, the one with fewer bends wins,
-  and only then the more balanced one, so centring never costs a crossing, a label or a bend.
+  an arrow straighter. Among layouts that tie on the line rules, the one with fewer band
+  crossings wins, then the one with fewer bends, and only then the more balanced one, so
+  centring never costs a crossing, a label or a bend.
   Balance is measured on every view and reported (`tools/fixture_maps.py`,
   `tools/layout_metrics.py`), but it never stops a map from being drawn.
-- **Limits.** The same on every view: the top screen and each sub-map, wide and phone, at every
-  level. Only drawn arrows count (a spanning group's arrows are drawn only on demand).
+- **Reveal routes.** A spanning group's arrows are drawn only on demand, so each is routed
+  after the layout is chosen, against the boxes, the bands and the drawn arrows (faded while it
+  shows): by the rules above, and then keeping a lane from every drawn arrow alongside, passing
+  under as few labels as possible, with fewer bends and shorter. On a phone such a route may
+  take a lane outside the drawn ones, on either side, up to the phone's 328px; when that is not
+  enough room for a box's arrows to keep the rules, the phone view's boxes narrow by one lane at
+  a time (at most three).
+- **Limits.** The same on every view and hover view: the top screen and each sub-map, wide and
+  phone, at every level. A view counts the arrows it draws; a hover view, the arrows it shows.
 
 | Measure | Limit | Why |
 |---|---|---|
@@ -288,6 +312,8 @@ reasons, are in `skills/repo-atlas/scripts/line_checks.py`, the same for every r
 | Lines side by side closer than 14px, or lanes not exactly 14px apart | 0 | One lane apart, never closer. |
 | Labels off their own arrow | 0 | A label names the arrow it sits on. |
 | Labels nearer another arrow (under 8px, or not 3px further from it than from their own) | 0 | No line runs along a label's edge. |
+| Arrows through or within 8px of a box they don't connect to | 0 | Rule 1: never through or along a box. |
+| Band crossings (scored, reported) | none wanted | Rule 3: around bands an arrow doesn't feed, unless that breaks a line rule. |
 
 - **Exception 1: phone lane labels.** A label of a vertical side lane sits 3px beside the lane,
   not on it, because level text can't sit on a vertical line without hiding it. It counts as
