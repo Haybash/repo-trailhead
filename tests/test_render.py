@@ -333,6 +333,78 @@ class NarrowLabelTest(unittest.TestCase):
 
 
 ONE_SCREEN = (1216, 620)  # the map area of a 1280 x 800 screen, below the page header
+MIN_FIT = 0.8  # the page shrinks a wide map to fit, never below this
+
+
+def busy_map() -> dict:
+    """A made-up map shaped like the second real run's top screen: 9 boxes plus 3 outside
+    boxes, a 4-box group with a long arrow label, and 11 arrows (8 side lanes on phones)."""
+    groups = {"notes": ["guide", "agents", "book"], "checks": ["old", "tests"],
+              "make": ["source", "build", "board"], "share": ["site", "kit", "maker", "host"]}
+    outside = {"source", "maker", "host"}
+    edges = [("source", "build", "feeds"), ("build", "board", "renders"), ("build", "site", "builds front page"),
+             ("board", "kit", "feeds snapshot"), ("kit", "maker", "sends prompt"),
+             ("kit", "site", "freezes episode page"), ("site", "host", "deploys to"),
+             ("book", "board", "sets alert rules"), ("guide", "build", "documents"),
+             ("tests", "build", "checks"), ("tests", "kit", "checks")]
+    nodes = []
+    for group, ids in groups.items():
+        for n in ids:
+            box = {"id": n, "label": f"The {n} part of it", "icon": "box", "group": group,
+                   "purpose": f"Does the {n} work", "sources": ["README.md"]}
+            if n in outside:
+                box["outside"] = True
+            else:
+                box["folder"] = f"{n}/"
+            nodes.append(box)
+    return {
+        "schema_version": 2,
+        "repo": {"name": "busy", "purpose": "Test map", "commit": "a" * 40, "generated_on": "2026-12-16"},
+        "layout_type": "layered",
+        "groups": [{"id": g, "label": g.title(), "tone": i + 1} for i, g in enumerate(groups)],
+        "nodes": nodes,
+        "edges": [{"from": a, "to": b, "label": label, "kind": "flow"} for a, b, label in edges],
+        "skipped": [],
+    }
+
+
+def layout_of(map_data: dict, name: str) -> dict:
+    """Run layout.mjs on `map_data` in the module's temp folder; return layout.json's content."""
+    folder = Path(TMP.name) / name
+    folder.mkdir()
+    (folder / "map.json").write_text(json.dumps(map_data), "utf-8")
+    result = subprocess.run(["node", str(LAYOUT), str(folder / "map.json"), str(folder / "layout.json")],
+                            capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        raise AssertionError(result.stderr)
+    return json.loads((folder / "layout.json").read_text("utf-8"))
+
+
+@NEEDS_NODE
+class BusyMapTest(unittest.TestCase):
+    """A full top screen still fits: one screen wide, one row per group, a phone's width."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.map = busy_map()
+        cls.layout = layout_of(cls.map, "busy")["screens"]["_root"]
+
+    def test_groups_stay_one_row_at_every_level(self) -> None:
+        for level, view in self.layout["wide"].items():
+            for group in self.map["groups"]:
+                tops = {view["nodes"][n["id"]]["y"] for n in self.map["nodes"] if n["group"] == group["id"]}
+                with self.subTest(level=level, group=group["id"]):
+                    self.assertEqual(len(tops), 1)
+
+    def test_overview_fits_one_screen_at_the_shrink_floor(self) -> None:
+        view = self.layout["wide"]["compact"]
+        self.assertLessEqual(view["width"] * MIN_FIT, ONE_SCREEN[0])
+        self.assertLessEqual(view["height"] * MIN_FIT, ONE_SCREEN[1])
+
+    def test_phone_layout_fits_a_phone(self) -> None:
+        for level, view in self.layout["narrow"].items():
+            with self.subTest(level=level):
+                self.assertLessEqual(view["width"], NARROW_LIMIT)
 
 
 @NEEDS_NODE

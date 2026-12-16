@@ -215,7 +215,8 @@ lighter surfaces instead.
   straight down; any other arrow takes its own lane to the right of the column, shortest lanes
   nearest the boxes. A lane's label sits just left of its line, in a gap between boxes. It takes
   a gap of its own when one is free. When it has to share a row, it keeps 16 px from the other
-  label, and a straight arrow's label there moves to sit just left of its own line.
+  label, and a straight arrow's label there moves to sit just left of its own line. Up to five
+  lanes fit beside 240px boxes on a 360px phone; with more, the boxes get narrower.
 
 ### Depth switch
 - A pill segmented control (Overview / Details / Sources) built from real radio inputs, so arrow

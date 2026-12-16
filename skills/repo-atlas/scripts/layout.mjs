@@ -51,8 +51,9 @@ const GROUP_PAD = { top: 34, side: 16, bottom: 16 };
 const BAND_LABEL_CHAR = 8.4; // 11 px bold capitals with 0.09em letter spacing
 
 /* Narrow stacking: 272 px bands plus up to five side lanes fit the 328 px a 360 px phone
-   leaves after the page's 16 px side padding. */
+   leaves after the page's 16 px side padding; with more lanes the boxes get narrower. */
 const STACK = { nodeGap: 36, groupGap: 28, laneStart: 12, laneStep: 10 };
+const NARROW_ROOM = 328 - 4; // the layout adds 4 px to its width
 const LANE_LABEL_GAP = 3;
 const ROW_CLEAR = 16; // px between two labels in one row (over two characters), so they read as two
 
@@ -263,7 +264,9 @@ async function layeredLayout(elk, screen, level) {
    of arrows from making the map either very tall or very wide. */
 
 const BAND = { boxGap: 40, labelPad: 16, lanePad: 18, laneStep: 24 };
-const MAX_BAND_WIDTH = 1200; // wider than this and the fallback layout is used for the screen
+/* The widest row the page can still shrink (never below map.js's MIN_FIT, 0.8) into the
+   1216 px a 1280 px screen leaves for the map. Wider, and the screen uses the fallback. */
+const MAX_BAND_WIDTH = Math.floor(1216 / 0.8);
 const OUTER_OPTIONS = {
   "elk.algorithm": "layered",
   "elk.direction": "DOWN",
@@ -271,6 +274,9 @@ const OUTER_OPTIONS = {
   "elk.json.edgeCoords": "ROOT",
   "elk.edgeLabels.placement": "CENTER",
   "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
+  /* Groups side by side in one layer sit packed and centred. The default placement shifts
+     them apart to straighten arrows, which made a 1300 px wide layer 1800 px wide. */
+  "elk.layered.nodePlacement.strategy": "SIMPLE",
   "elk.layered.spacing.nodeNodeBetweenLayers": "40",
   "elk.layered.spacing.edgeNodeBetweenLayers": "16",
   "elk.spacing.nodeNode": "32",
@@ -531,12 +537,11 @@ function readingOrder(screen, wide) {
     }));
 }
 
-function stackBoxes(screen, order, level) {
-  const width = BOX_WIDTH.narrow[level];
+/** Boxes and bands stacked in one column, `width` px boxes. */
+function stackBoxes(screen, order, level, width) {
   const byId = Object.fromEntries(screen.nodes.map((node) => [node.id, node]));
   const groups = {};
   const nodes = {};
-  const column = [];
   const gaps = [];
   let y = 0;
   order.forEach((group, groupIndex) => {
@@ -547,7 +552,6 @@ function stackBoxes(screen, order, level) {
         gaps.push({ top: y - STACK.nodeGap, bottom: y });
       }
       nodes[id] = { x: GROUP_PAD.side, y, width, height: boxHeight(byId[id], width, level) };
-      column.push(id);
       y += nodes[id].height + STACK.nodeGap;
     });
     y += GROUP_PAD.bottom - STACK.nodeGap;
@@ -557,7 +561,7 @@ function stackBoxes(screen, order, level) {
       y += STACK.groupGap;
     }
   });
-  return { groups, nodes, column, gaps, height: y };
+  return { groups, nodes, gaps, height: y };
 }
 
 /** The unused gap (between boxes or bands) inside [from, to] nearest `middle`, for a
@@ -570,17 +574,25 @@ function pickGap(gaps, used, from, to, middle) {
   return free[0] || null;
 }
 
-function narrowLayout(screen, order, level) {
-  const stack = stackBoxes(screen, order, level);
-  const { nodes, column, gaps } = stack;
-  const position = Object.fromEntries(column.map((id, index) => [id, index]));
-  const bandRight = BOX_WIDTH.narrow[level] + 2 * GROUP_PAD.side;
-  const boxRight = GROUP_PAD.side + BOX_WIDTH.narrow[level];
+/** The narrow box width that leaves room for `lanes` side lanes on a phone. */
+function narrowBoxWidth(level, lanes) {
+  const lanesWidth = lanes ? STACK.laneStart + (lanes - 1) * STACK.laneStep : 0;
+  return Math.min(BOX_WIDTH.narrow[level], NARROW_ROOM - 2 * GROUP_PAD.side - lanesWidth);
+}
 
+function narrowLayout(screen, order, level) {
+  const column = order.flatMap((group) => group.nodes);
+  const position = Object.fromEntries(column.map((id, index) => [id, index]));
   /* Edges to the box directly below go straight down; the rest take a lane to the right. */
   const laneEdges = screen.edges
     .map((edge, index) => ({ edge, index }))
     .filter(({ edge }) => position[edge.to] !== position[edge.from] + 1);
+  const boxWidth = narrowBoxWidth(level, laneEdges.length);
+  const stack = stackBoxes(screen, order, level, boxWidth);
+  const { nodes, gaps } = stack;
+  const bandRight = boxWidth + 2 * GROUP_PAD.side;
+  const boxRight = GROUP_PAD.side + boxWidth;
+
   /* Each lane end gets its own point on the box's right side, spread evenly. */
   const ports = {};
   for (const { edge, index } of laneEdges) {
