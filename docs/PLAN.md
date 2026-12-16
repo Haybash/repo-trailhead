@@ -2,7 +2,7 @@
 
 **Purpose:** build the first repo-trailhead tool, a skill that reads a repository and produces a one-screen visual map of how its parts fit together, with deeper levels a reader opens on demand.
 
-**TL;DR:** Scripts collect plain facts about the repo. The agent running the skill groups those facts into a small map file, where every box cites the files behind it. Checks then verify the map file. A layout step places the boxes with ELK.js, and a renderer pours everything into a pre-designed HTML template. The result is one self-contained page with no ELK code inside it. The first real test is the IBKR repo.
+**TL;DR:** Scripts collect plain facts about the repo. The agent running the skill groups those facts into a small map file, where every box cites the files behind it. Checks then verify the map file. A layout step places the boxes and routes the arrows (D18, with ELK.js as its fallback), and a renderer pours everything into a pre-designed HTML template. The result is one self-contained page with no ELK code inside it. The first real test is the IBKR repo.
 
 | Field | Value |
 |---|---|
@@ -61,8 +61,9 @@ These were settled in the design discussion on 2026-12-15. Don't reopen them wit
 | D13 | Building starts directly from this plan, with no PRD. Bugs are fixed as they turn up during real use. | Speed to a working MVP. |
 | D14 | The skill is the single entry point. Saying "map this repo" makes the agent run the whole process, from scan to finished page. A small `trailhead` command runs the scripted steps (`scan`, `check`, `render`) without AI, and the skill calls that same command for those steps. Grouping is the only step that needs AI. | A person can edit `map.json` by hand and rebuild the page without an AI session. Later automated checks, such as the staleness check, can use it. There is one code path, not two. |
 | D15 | The skill is named `repo-atlas`, and its page goes into the mapped repo's `docs/repo-atlas/`. The repo keeps its name, `repo-trailhead`, and so do the `trailhead` command and the `.trailhead/` working folder. | Decided by the owner during M6 (2026-12-15): the skill's name says what it makes, a map of the repo. Renaming the repo, the command or the working folder would gain nothing. |
-| D16 | On wide screens each group is one row of boxes, and the groups stack top to bottom. ELK places the groups and routes the arrows between them; the arrows inside a group are drawn by `layout.mjs`. The top screen's Overview must fit a 1280 x 800 screen without scrolling, and `tools/screenshots.py` checks that. | Decided during M6 (2026-12-15). The IBKR map's longest chain of arrows has 6 steps: top to bottom it was 1042 px tall, and left to right 2304 px wide. ELK can't give groups their own direction while it routes arrows between them, so those arrows are routed from ports under and over the boxes. |
+| D16 | On wide screens each group is one row of boxes, and the groups stack top to bottom (D18 says how the rows are placed and the arrows routed). The top screen's Overview must fit a 1280 x 800 screen without scrolling, and `tools/screenshots.py` checks that. | Decided during M6 (2026-12-15). The IBKR map's longest chain of arrows has 6 steps: top to bottom it was 1042 px tall, and left to right 2304 px wide. ELK can't give groups their own direction while it routes arrows between them, so those arrows are routed from ports under and over the boxes. |
 | D17 | A box can stand for something outside the repo (`"outside": true`): a data source, a host or a platform the repo's parts depend on or deliver to. It is drawn dashed and marked "outside this repo", and its sources are the repo docs that describe it. Outside boxes don't count toward D3's 9; a screen holds at most 3 of them. | Decided by the owner during M6 (2026-12-15). The IBKR map left out its data source (the IBKR connector) and its destinations (Cloudflare Pages, YouTube), so the main path had no start or end. |
+| D18 | On wide screens `layout.mjs` orders, places and routes the rows itself. Rows sit in tiers that follow the arrows; boxes in each row, and rows in each tier, take the order with the fewest crossings; boxes slide sideways so most arrows run straight down. An arrow leaves the bottom of its box and enters the top of the other, with at most 2 bends; arrows between neighbours in a row run straight across at mid-height; horizontal pieces run on tracks 14 px apart in the gap between tiers. ELK stays only as the fallback for a screen with a row too wide for the page. Phones keep one column, ordered within tiers to cut crossings, with lanes 14 px apart. | Decided during M6 (2026-12-16), after the owner found the IBKR map's lines disorganised: needless bends, uneven gaps, arrows leaving boxes at random points, detours round bands. The cause was ELK routing groups packed as fixed blocks. ELK's documented options can't keep each group as one row while it lays out the whole graph; tried with elkjs 0.12.2: partitioning (`elk.partitioning`) spreads a connected group over several layers, `crossingMinimization.inLayerPredOf` doesn't keep two boxes in one layer, and with `hierarchyHandling: INCLUDE_CHILDREN` a group's own direction is ignored. On the IBKR top screen, wide, with all 11 arrows drawn, this took crossings from 5 to 1, arrows over 2 bends from 6 to 0 and spacing problems from 13 to 0. |
 
 ## How it works
 
@@ -76,7 +77,7 @@ target repo ──► 1. scan.py ──► facts.json          (scripts: certain
                  3. check_map.py ──► pass / list of problems  (loop back to step 2 until it passes)
                                   │
                                   ▼
-                 4. layout.mjs (ELK) ──► layout.json  (wide + narrow positions, every level)
+                 4. layout.mjs ──► layout.json  (wide + narrow positions, every level)
                                   │
                                   ▼
                  5. render.py + template ──► map.html (+ map.svg of level 1)
@@ -117,7 +118,7 @@ repo-trailhead/
 │       ├── SKILL.md           agent instructions: run, group, check, render
 │       ├── scripts/
 │       │   ├── check_map.py   validates map.json against facts.json
-│       │   ├── layout.mjs     ELK layout → layout.json
+│       │   ├── layout.mjs     rows layout (ELK fallback) → layout.json
 │       │   └── render.py      map.json + layout.json + template → map.html, map.svg
 │       └── template/
 │           ├── map.html       page shell with placeholders
@@ -137,7 +138,7 @@ repo-trailhead/
 
 The quiz will later sit in `skills/trailhead-quiz/` and reuse `shared/scan/` and `map.json`. Nothing for it gets built now.
 
-Language split: Python 3 with only the standard library for the scanner, checks, renderer and tests, matching IBKR. A small Node script runs ELK only, because ELK is a JavaScript library. The skill needs Python 3.10+ and Node 18+ on the machine running it. Checked by reading the code (2026-12-15): it uses nothing newer than Python 3.10 or Node 18, and `install.sh` checks both. Only Python 3.11 and Node 26 have been run.
+Language split: Python 3 with only the standard library for the scanner, checks, renderer and tests, matching IBKR. A small Node script does the layout, because its fallback, ELK, is a JavaScript library. The skill needs Python 3.10+ and Node 18+ on the machine running it. Checked by reading the code (2026-12-15): it uses nothing newer than Python 3.10 or Node 18, and `install.sh` checks both. Only Python 3.11 and Node 26 have been run.
 
 ## Milestones
 
@@ -264,7 +265,7 @@ Requirements for the template:
 - wide: direction `DOWN`, so the flow runs top to bottom like the reference image and fits a screen about 1200 px wide
 - narrow: about 360 px wide. Direction `DOWN` won't do here, because boxes in the same layer sit side by side. The first thing to try is direction `RIGHT`, which stacks each layer's boxes in a column. Then turn on graph wrapping (`org.eclipse.elk.layered.wrapping.strategy`, which is `OFF` by default, set to `MULTI_EDGE`) and use a tall aspect ratio, so the left-to-right chain folds downward. Confirm this on the fixtures. If it looks poor, fall back to stacking the groups top to bottom, one column per group. Result on the fixtures (2026-12-15): wrapping does nothing once groups are compound nodes (the mixed fixture came out 1086 px wide), so the narrow layout uses the fallback.
 
-Groups become ELK compound nodes, so each group's boxes sit together inside a band. Box heights follow rows: boxes side by side in one row share a height, set by the tallest of them once its text is estimated, and a box alone in its row (as on phones, where boxes stack) takes its own height. Short boxes then never leave big gaps. The M3 mock used a simpler rule (the tallest box on the screen), which left gaps on phones. The script writes box positions, sizes, group bands and edge routes to `layout.json`.
+Groups become ELK compound nodes, so each group's boxes sit together inside a band. Box heights follow rows: boxes side by side in one row share a height, set by the tallest of them once its text is estimated, and a box alone in its row (as on phones, where boxes stack) takes its own height. Short boxes then never leave big gaps. The M3 mock used a simpler rule (the tallest box on the screen), which left gaps on phones. The script writes box positions, sizes, group bands and edge routes to `layout.json`. During M6 the wide layout moved to `layout.mjs`'s own rows-and-channels code, with ELK as its fallback (D16, D18).
 
 **`render.py`** puts `map.json`, `layout.json` and the needed Lucide SVGs into the template and writes one `map.html`. It also writes `map.svg`, the wide level-1 view as a static image for READMEs. Links point to GitHub blob URLs at the recorded commit when the repo is on GitHub, and to relative paths otherwise. Add `trailhead render <repo>`, which runs `layout.mjs` and then `render.py`.
 

@@ -111,7 +111,7 @@ and toy styling (PRODUCT.md, anti-references).
 - Three depth levels by one switch; every box opens a side card.
 - System fonts, monospace only for paths.
 - Light and dark from the system setting; offline, no external requests.
-- Positions are computed per repo by ELK; the look never changes.
+- Positions are computed per repo when the page is made; the look never changes.
 
 ## 2. Colors
 
@@ -208,17 +208,26 @@ lighter surfaces instead.
 - Thin (1.5px) right-angled routes with 8px rounded bends and a small filled head. Flow arrows
   use Trail Line; "uses" arrows Trail Line Soft; optional arrows are dashed (5 4). Labels are
   0.75rem text on a paper chip, sitting on the line.
-- **Wide screens:** each group is one row of boxes, ordered so its own arrows run left to right,
-  and the groups stack top to bottom. An arrow between neighbours in a group runs straight
-  across; any other arrow inside a group runs in a lane under the row. Arrows between groups
-  leave from under a box and enter from above. The map shrinks to fit the screen (never below
-  80%), so the top screen's Overview fits 1280 x 800 without scrolling.
-- **Phones:** boxes stack in one column, group by group. An arrow to the box just below runs
-  straight down; any other arrow takes its own lane to the right of the column, shortest lanes
-  nearest the boxes. A lane's label sits just left of its line, in a gap between boxes. It takes
-  a gap of its own when one is free. When it has to share a row, it keeps 16 px from the other
-  label, and a straight arrow's label there moves to sit just left of its own line. Up to five
-  lanes fit beside 240px boxes on a 360px phone; with more, the boxes get narrower.
+- **Wide screens:** each group is one row of boxes, and rows sit in tiers top to bottom, each
+  below the rows its arrows come from; rows with no arrows between them share a tier. Boxes are
+  ordered for the fewest crossings, each near the boxes it connects to, and slid sideways so
+  most arrows run straight down. An arrow between neighbours in a row runs straight across at
+  mid-height. Any other arrow leaves the bottom of its box and enters the top of the other,
+  with at most 2 bends; ends sharing a side are spread evenly along it and ordered so they
+  don't cross. Horizontal pieces run on tracks 14px apart in the gap between tiers, and the gap
+  grows to fit its tracks. An arrow that skips a tier runs down a corridor beside the rows in
+  between. The map shrinks to fit the screen (never below 80%), so the top screen's Overview
+  fits 1280 x 800 without scrolling.
+- **Labels** sit centred on the longest straight piece of their own arrow, or slide along it,
+  never closer to another line than to their own and clear of band edges where they can.
+- **Phones:** boxes stack in one column, group by group, tiers in the wide order. An arrow to the
+  box just below runs straight down; any other arrow takes a lane to the right of the column,
+  14px apart, shortest lanes nearest the boxes. Arrows whose boxes are apart share a lane, and
+  boxes and groups within a tier are reordered to cut crossings. A lane's label sits just left
+  of its line, in a gap between boxes. It takes a gap of its own when one is free. When it has
+  to share a row, it keeps 16 px from the other label, and a straight arrow's label there moves
+  to sit just left of its own line. Up to three lanes fit beside 240px boxes on a 360px phone;
+  with more, the boxes get narrower.
 
 ### Depth switch
 - A pill segmented control (Overview / Details / Sources) built from real radio inputs, so arrow

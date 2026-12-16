@@ -15,7 +15,7 @@ replaces the first hour a newcomer spends reading markdown files that link to ea
 overview. It's a starting point that leads into the real docs, not a replacement for them.
 
 The template is designed once and reused for every repo, like a slide theme: every page looks
-alike, while each repo's layout differs (computed by ELK at generation time).
+alike, while each repo's layout differs (computed at generation time).
 
 ## Users
 
