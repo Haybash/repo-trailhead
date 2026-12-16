@@ -16,8 +16,8 @@ work and don't reopen a decision without new information.
 - `tests/`: stdlib `unittest`, with sample repos in `tests/fixtures/` and made-up map shapes in
   `tests/fixtures/shapes/`. Run all tests with
   `python3 -m unittest discover -s tests` from the repo root.
-- Node is used only for the layout (`layout.mjs`, with ELK as its fallback). `npm ci` installs
-  the pinned packages.
+- Node is used for the layout (`layout.mjs`, which scores its candidates with
+  `line_checks.mjs`, a copy of `line_checks.py`'s measures). `npm ci` installs the pinned icons.
 - `install.sh`: links the skills into `~/.claude/skills` and `~/.copilot/skills` and runs `npm ci`;
   `--check` reports without changing anything. `.claude-plugin/` holds the plugin manifests.
 - `tools/screenshots.py`: developer script that screenshots a rendered map page. It needs
@@ -92,8 +92,8 @@ Adapted from AI Guidance Toolkit 2.8.0 (core layer). Ledger: README, "Agent guid
   (D10). `check_map.py` enforces the patterns it can.
 - **Tracked files only.** The scanner reads only files `git ls-files` lists in the target repo,
   so ignored secrets and data are never read.
-- **No ELK in the page.** ELK runs at generation time only; generated pages hold computed
-  positions, never ELK code (D5).
+- **No layout code in the page.** The layout runs at generation time only; generated pages hold
+  computed positions (D5).
 - **Screenshots after look changes.** Any change to the template, layout or renderer ends with
   `python3 tools/screenshots.py <map.html> --out <scratch folder>`: 1280 x 800 and 390 px, light
   and dark, a card open and every sub-map open, at every depth. Review every screenshot, fix the

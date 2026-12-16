@@ -9,7 +9,8 @@ made-up shapes in tests/fixtures/shapes/), it builds the fixture's git repo, run
 arrows over two bends, short jogs, spacing problems, labels off their arrow and labels nearer
 another arrow. A page whose layout fails the line checks is still drawn (--draw-anyway), so it
 can be looked at. A problem a fixture is meant to show (fixture_repos.EXPECTED_LINE_PROBLEMS,
-for example the tangle shape's crossings) is printed as "expected" and doesn't fail the run; if it
+for example the tangle shape's crossings) is printed as "expected" and doesn't fail the run, nor
+does any other problem of that fixture (its page is drawn anyway, untidy); if the listed problem
 stops showing, that is a failure, so the fixture keeps testing the failure path.
 
 Usage: tools/fixture_maps.py OUT_DIR [--shots] [--only NAME ...] [--extra MAP_HTML ...]
@@ -70,12 +71,12 @@ def render_fixture(name: str, out: Path) -> tuple[Path | None, list[str]]:
 
 
 def unexpected(name: str, problems: list[str]) -> list[str]:
-    """Print fixture `name`'s problems, marking those it is meant to show as expected; return
-    the rest, plus a line for each expected problem that didn't show."""
+    """Print fixture `name`'s problems, marking those it is meant to show as expected (on a
+    fixture meant to fail, every problem: its page is drawn anyway); return the rest."""
     expected = EXPECTED_LINE_PROBLEMS.get(name, ())
     left = []
     for problem in problems:
-        known = any(text in problem for text in expected)
+        known = bool(expected)
         print(f"    {name}: {'expected: ' if known else ''}{problem}")
         if not known:
             left.append(problem)

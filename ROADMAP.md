@@ -21,5 +21,8 @@ Future tools and features, listed only. None of these are built in the MVP, whic
   every pair joined) needs at least 9 crossings in a phone column, over the limit of 5 for its
   21 arrows. `render` refuses it; the fix is content: group the parts, or move detail into a
   sub-map.
+- **Many phone lanes squeeze the boxes.** Each side lane takes 14 px from a phone box's width,
+  with no floor: the tangle shape's 10 lanes leave boxes about 50 px wide. Real maps have
+  far fewer lanes; such a map fails its line checks anyway.
 - **Box heights are estimates.** Text height is estimated from character widths set
   generously for fallback fonts, so some boxes keep about one spare line.

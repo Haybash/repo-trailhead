@@ -8,14 +8,14 @@
 # What it sets up:
 #   ~/.claude/skills/<skill>    a link per skill in skills/ (Claude Code)
 #   ~/.copilot/skills/<skill>   the same links for GitHub Copilot (VS Code agent mode, Copilot CLI)
-#   node_modules/               `npm ci` here, once, for the layout (elkjs) and icons (lucide-static)
+#   node_modules/               `npm ci` here, once, for the page's icons (lucide-static)
 # It never overwrites a real folder, or a link it didn't make; it reports them instead.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 CLAUDE_SKILLS="${TRAILHEAD_CLAUDE_SKILLS:-$HOME/.claude/skills}"
 COPILOT_SKILLS="${TRAILHEAD_COPILOT_SKILLS:-$HOME/.copilot/skills}"
-PACKAGES="elkjs lucide-static"
+PACKAGES="lucide-static"
 
 check=0
 case "${1:-}" in

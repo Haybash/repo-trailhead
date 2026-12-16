@@ -17,7 +17,7 @@ connecting them, in `map.json`. Run every step yourself, from scan to finished p
   shell's `cd` doesn't: to work in the tool's folder, use `cd -P "$SKILL_DIR/../.."`. Lucide icon
   names are the file names in its `node_modules/lucide-static/icons/`.
 - **Needs** Python 3.10+, Node 18+ and git. If a `trailhead` command says to run `npm ci`
-  (lucide-static or elkjs missing, as after a plugin install), run `npm ci --ignore-scripts` once
+  (lucide-static missing, as after a plugin install), run `npm ci --ignore-scripts` once
   in `$SKILL_DIR/../..`.
 - **The repo** is the root of the git repo the user wants mapped (`REPO` below), usually the
   current workspace.
@@ -76,26 +76,31 @@ suggest the change. Every `map.json` starts with the `note` field from the forma
 
 `render` measures the arrows of every screen, wide and narrow, at every level, against fixed
 limits: crossings, arrows with more than 2 bends, short jogs, lines closer than 14 px, labels off
-their arrow or nearer another arrow. When one fails, it prints a `lines:` line for each, naming
-the screen, width, level, measure and how far over the limit it is, and draws nothing (exit 1).
+their arrow or nearer another arrow. Before it reports anything, the layout step has already
+tried the row orders and a column layout by itself. When a check still fails, it prints a
+`lines:` line for each, naming the screen, width, level, measure, how far over the limit it is
+and the arrows involved, and draws nothing (exit 1).
 
-1. Never edit positions, routes or `layout.json`. Read each `lines:` line: it names the
-   screen, the level and the arrows involved. Fix only `map.json`'s content. What usually helps:
-   - Arrows that cross near one box that several main-path boxes use (a shared check, helper
-     or library): that box is not a step on the main path. Move it into the spanning group of
-     rules and checks, or into the sub-map of the part that uses it most; keep its arrows.
+The map must stay true: never trade truth for tidy lines.
+
+1. Never edit positions, routes or `layout.json`. Read each `lines:` line and ask whether the
+   content is actually wrong. Change `map.json` only where it is. What is often wrong:
+   - A box that several main-path boxes use (a shared check, helper or library) drawn as a step
+     on the main path: it isn't one. Move it into the spanning group of rules and checks, or
+     into the sub-map of the part that uses it most; keep its arrows.
    - A group of more than 4 boxes (outside boxes count: they share its row): split it, or move
      detail into a sub-map.
    - Rules, guides or tests on the main path: mark their group `"spans": "all"`.
-   - An arrow the facts barely support: drop it.
 
-   Then run `trailhead check REPO` and `trailhead render REPO` again. On a
-   rerun, change only parts whose files changed; if no such fix helps, go to step 2.
-2. Make that one retry only. If it still fails, run `trailhead render REPO --fallback-layout`
-   (ELK's layout, checked the same way).
-3. If that fails too, run `trailhead render REPO --draw-anyway`. It draws the page and warns.
-   Tell the user plainly which checks failed and that the lines are untidy. Never leave a
-   failure out of the report.
+   Never drop a real arrow, one the facts or a doc support, just to pass a check. If you drop an
+   arrow, it is because it was wrong: say in your summary which one and why.
+   Then run `trailhead check REPO` and `trailhead render REPO` again, once.
+2. **On a rerun,** don't change boxes, groups or arrows the repo didn't change just to pass:
+   if passing would need that, stop and ask the user, saying which checks fail and what you
+   would change.
+3. If the content is right and a check still fails, run `trailhead render REPO --draw-anyway`.
+   It draws the page and warns. Tell the user plainly which checks failed and that the lines
+   are untidy. Never leave a failure out of the report.
 
 ## Rerunning
 

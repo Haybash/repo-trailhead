@@ -257,6 +257,14 @@ reasons, are in `skills/repo-atlas/scripts/line_checks.py`, the same for every r
   tiers on a track, into the top of the other box. An arrow that skips a tier runs down a
   corridor beside the rows between, or through a gate between two boxes. Phones stack one
   column with side lanes.
+- **Flow in a row.** Arrows inside a row point right. A box with only arrows out (a data
+  source) starts its row; a box with only arrows in (a host, a platform) ends it. A lane under a
+  row leaves and enters its boxes on the side facing its other end, so it passes under none of
+  their other arrows.
+- **Search, then fallback.** The layout tries the layerings and orders itself and keeps the
+  one that best meets these rules at every level and both widths together. If even that breaks
+  a rule, the wide views use the phone column at wide box width when it breaks fewer: clean
+  lines, though a tall map may no longer fit one screen.
 - **Limits.** The same on every view: the top screen and each sub-map, wide and phone, at every
   level. Only drawn arrows count (a spanning group's arrows are drawn only on demand).
 
@@ -279,9 +287,10 @@ reasons, are in `skills/repo-atlas/scripts/line_checks.py`, the same for every r
   layout, template or renderer passes the line checks on every fixture, the made-up shapes in
   `tests/fixtures/shapes/` included, and `tools/screenshots.py`. A change that helps one map
   and hurts another fixture is the wrong change.
-- **When a map fails.** The fix is content, never positions: regroup, move detail into a
-  sub-map, mark a group of rules, guides or tests `"spans": "all"`, or drop a weak arrow. Then
-  `--fallback-layout`, then `--draw-anyway` with a warning (SKILL.md).
+- **When a map still fails.** The fix is content, never positions, and only where the content
+  is wrong: regroup a shared helper with the rules and checks, move detail into a sub-map, mark
+  a group of rules, guides or tests `"spans": "all"`. A real arrow is never dropped to pass. If
+  the content is right, `--draw-anyway` draws it with a warning (SKILL.md).
 
 ### Depth switch
 - A pill segmented control (Overview / Details / Sources) built from real radio inputs, so arrow

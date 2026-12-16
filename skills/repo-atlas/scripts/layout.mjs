@@ -3,8 +3,8 @@
    screen of a map.json (sub-maps included), at two widths and three depth levels.
 
    Usage: node layout.mjs [--fallback] <map.json> <layout.json>
-   --fallback lays out every screen's wide views with the ELK fallback (one ELK graph, top to
-   bottom), for a map whose rows-and-channels layout fails the line checks (line_checks.py).
+   --fallback lays out every screen's wide views with the column fallback (the phone column
+   at wide box width) instead of the searched rows layout.
 
    Output (layout.json):
      {"screens": {"_root" | <node id with a sub-map>: {"wide" | "narrow": {
@@ -24,22 +24,25 @@
 
    Wide ("rows and channels", see that section): each group is one row of boxes, rows sit in
    tiers top to bottom as the arrows run (spanning groups on top), and this script orders,
-   places and routes them itself. A screen with a row too wide for the page even with its
-   arrows in lanes falls back to one ELK graph, top to bottom, with groups as compound nodes.
+   places and routes them itself. The order is searched (see "Search"): candidates are drawn
+   at every level, with their phone views, and scored with the line checks (line_checks.mjs,
+   the same counts as line_checks.py). When the best still breaks a line rule, or a row is too
+   wide for the page even with its arrows in lanes, the wide views use the column fallback
+   (see "One screen") if it breaks fewer; a note on stderr says so.
    Narrow (328 px or less, to fit a 360 px phone): the groups stacked top to bottom in the
    wide layout's tier order, one column of boxes each, reordered within tiers to cut
    crossings; an arrow to anything but the box just below takes a side lane, LANE_SPACING
-   apart. ELK's own wrapping can't fold a graph with groups, so it isn't used.
+   apart.
 
    Box heights follow rows: boxes side by side in one row share the tallest one's height, and
    a box alone in its row (every box on narrow) keeps its own. Heights come from estimated text
    lines, so the numbers below mirror map.css; change both together.
 
-   Exit codes: 0 written, 2 can't run (bad input or ELK failure), with the reason on stderr. */
+   Exit codes: 0 written, 2 can't run (bad input), with the reason on stderr. */
 
 import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import ELK from "elkjs/lib/elk.bundled.js";
+import { viewScore } from "./line_checks.mjs";
 
 const ROOT = "_root";
 const LEVELS = ["compact", "details", "sources"];
@@ -70,30 +73,6 @@ const NARROW_ROOM = 328 - 4; // the layout adds 4 px to its width
 const LANE_LABEL_GAP = 3;
 const ROW_CLEAR = 16; // px between two labels in one row (over two characters), so they read as two
 const JOINT_LIMIT = 5000; // most box orders improveColumn tries at once (about 0.02 ms each)
-
-const ELK_OPTIONS = {
-  "elk.algorithm": "layered",
-  "elk.direction": "DOWN",
-  "elk.hierarchyHandling": "INCLUDE_CHILDREN",
-  "elk.edgeRouting": "ORTHOGONAL",
-  "elk.json.shapeCoords": "ROOT",
-  "elk.json.edgeCoords": "ROOT",
-  "elk.edgeLabels.placement": "CENTER",
-  "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
-  "elk.layered.spacing.nodeNodeBetweenLayers": "48",
-  "elk.layered.spacing.edgeNodeBetweenLayers": "20",
-  "elk.spacing.nodeNode": "40",
-  "elk.spacing.edgeNode": "20",
-  "elk.spacing.edgeEdge": "14",
-  "elk.spacing.edgeLabel": "4",
-  "elk.padding": "[top=4,left=4,bottom=4,right=4]",
-};
-/* A spanning group's band takes a first layer of its own, so it sits on top though it draws
-   no arrows. */
-const groupOptions = (group) => ({
-  "elk.padding": `[top=${bandTop(group)},left=${GROUP_PAD.side},bottom=${GROUP_PAD.bottom},right=${GROUP_PAD.side}]`,
-  ...(spansAll(group) ? { "elk.layered.layering.layerConstraint": "FIRST_SEPARATE" } : {}),
-});
 
 /* --- Spanning groups -------------------------------------------------------
    A group marked "spans": "all" applies to most of its screen (rules, guides, tests). Its band
@@ -240,149 +219,13 @@ function wrappedLabelWidth(text) {
   return Math.ceil(best * EDGE_LABEL.charWidth + EDGE_LABEL.padX);
 }
 
-/* --- Wide: ELK fallback ---------------------------------------------------
-   For a screen with a row too wide for the page even with its arrows in lanes: one ELK
-   graph, top to bottom, with groups as compound nodes. */
-
-const groupKey = (id) => `group:${id}`;
-const nodeKey = (id) => `node:${id}`;
-
-/** The ELK graph of `screen`, without the arrows in `hidden`. */
-function elkGraph(screen, sizes, hidden) {
-  return {
-    id: "root",
-    layoutOptions: ELK_OPTIONS,
-    children: screen.groups
-      .map((group) => ({
-        id: groupKey(group.id),
-        layoutOptions: groupOptions(group),
-        children: screen.nodes
-          .filter((node) => node.group === group.id)
-          .map((node) => ({ id: nodeKey(node.id), width: sizes[node.id].width, height: sizes[node.id].height })),
-      }))
-      .filter((group) => group.children.length),
-    edges: screen.edges.flatMap((edge, index) => (hidden.has(index) ? [] : [{
-      id: `edge:${index}`,
-      sources: [nodeKey(edge.from)],
-      targets: [nodeKey(edge.to)],
-      labels: [{ text: edge.label, width: edgeLabelWidth(edge.label), height: EDGE_LABEL.height }],
-    }])),
-  };
-}
-
-const rect = (shape) => ({ x: shape.x, y: shape.y, width: shape.width, height: shape.height });
-
-function readElk(result, screen, hidden) {
-  const groups = {};
-  const nodes = {};
-  for (const group of result.children) {
-    groups[group.id.slice("group:".length)] = rect(group);
-    for (const node of group.children) nodes[node.id.slice("node:".length)] = rect(node);
-  }
-  /* Labels must stay clear of boxes, band labels and each other. */
-  const taken = Object.values(nodes).concat(screen.groups
-    .filter((group) => groups[group.id])
-    .map((group) => bandLabelRect(group, groups[group.id])));
-  const routes = result.edges.map((edge) => {
-    const points = [];
-    for (const section of edge.sections || []) {
-      for (const point of [section.startPoint, ...(section.bendPoints || []), section.endPoint]) {
-        const last = points[points.length - 1];
-        if (!last || last[0] !== point.x || last[1] !== point.y) points.push([point.x, point.y]);
-      }
-    }
-    return points;
-  });
-  const edges = result.edges.map((edge, i) => {
-    /* A chip on its own line must not sit on another arrow's line either. */
-    const otherLines = routes.filter((_, j) => j !== i).flatMap(lineBoxes);
-    const label = placeLabel(rect(edge.labels[0]), routes[i], taken, otherLines);
-    taken.push(label);
-    return { index: Number(edge.id.slice("edge:".length)), points: routes[i], label };
-  });
-  for (const index of hidden) edges.push({ index, hidden: true });
-  edges.sort((a, b) => a.index - b.index);
-  return { width: result.width, height: result.height, groups, nodes, edges };
-}
-
-/** Thin boxes around each segment of a route, for clash tests. */
-const lineBoxes = (points) => points.slice(1).map((point, i) => {
-  const [a, b] = [points[i], point];
-  return { x: Math.min(a[0], b[0]) - 1, y: Math.min(a[1], b[1]) - 1,
-    width: Math.abs(a[0] - b[0]) + 2, height: Math.abs(a[1] - b[1]) + 2 };
-});
-
-const clashes = (box, others) => others.some((other) => box.x < other.x + other.width && other.x < box.x + box.width
-  && box.y < other.y + other.height && other.y < box.y + box.height);
-
-/** Where an arrow's label goes. ELK places labels beside their arrow; the page draws them as
-    a chip on the line. So: centred on the segment level with ELK's spot, then slid along that
-    segment, until it clears everything `taken` and every other arrow's line (`lines`). If
-    nothing on the line is clear, ELK's own spot beside the line, which ELK keeps clear. */
-export function placeLabel(label, points, taken, lines = []) {
-  const cx = label.x + label.width / 2;
-  const cy = label.y + label.height / 2;
-  const segments = points.slice(1).map((point, i) => [points[i], point]);
-  const candidates = [];
-  const vertical = segments.find(([a, b]) => a[0] === b[0] && Math.min(a[1], b[1]) <= cy && cy <= Math.max(a[1], b[1]));
-  const horizontal = segments.find(([a, b]) => a[1] === b[1] && Math.min(a[0], b[0]) <= cx && cx <= Math.max(a[0], b[0]));
-  if (vertical) {
-    const [low, high] = [Math.min(vertical[0][1], vertical[1][1]), Math.max(vertical[0][1], vertical[1][1])];
-    for (const y of slides(cy, label.height, low, high)) candidates.push({ ...label, x: vertical[0][0] - label.width / 2, y: y - label.height / 2 });
-  } else if (horizontal) {
-    const [low, high] = [Math.min(horizontal[0][0], horizontal[1][0]), Math.max(horizontal[0][0], horizontal[1][0])];
-    for (const x of slides(cx, label.width, low, high)) candidates.push({ ...label, x: x - label.width / 2, y: horizontal[0][1] - label.height / 2 });
-  }
-  return candidates.find((candidate) => !clashes(candidate, taken) && !clashes(candidate, lines)) || label;
-}
-
-/** Centre positions along a segment from `low` to `high`, nearest `start` first, a label's
-    size plus 4 px apart, keeping a label of that size inside the segment. */
-function slides(start, size, low, high) {
-  const step = size + 4;
-  const found = [];
-  for (let k = 0; k <= 8; k += 1) {
-    for (const centre of k === 0 ? [start] : [start + k * step, start - k * step]) {
-      if (centre - size / 2 >= low && centre + size / 2 <= high) found.push(centre);
-    }
-  }
-  return found;
-}
-
-/** Sets of node ids whose boxes overlap vertically: the rows of a top-to-bottom layout. */
-export function rowsOf(nodes) {
-  const ids = Object.keys(nodes).sort((a, b) => nodes[a].y - nodes[b].y);
-  const rows = [];
-  for (const id of ids) {
-    const box = nodes[id];
-    const row = rows.find((r) => r.some((other) => box.y < nodes[other].y + nodes[other].height && nodes[other].y < box.y + box.height));
-    if (row) row.push(id);
-    else rows.push([id]);
-  }
-  return rows;
-}
-
-/** The fallback wide layout of `screen` at `level`. */
-async function layeredLayout(elk, screen, level) {
-  const width = BOX_WIDTH.wide[level];
-  const sizes = {};
-  for (const node of screen.nodes) sizes[node.id] = { width, height: boxHeight(node, width, level) };
-  const hidden = hiddenEdges(screen);
-  const first = readElk(await elk.layout(elkGraph(screen, sizes, hidden)), screen, hidden);
-  for (const row of rowsOf(first.nodes)) {
-    const tallest = Math.max(...row.map((id) => sizes[id].height));
-    for (const id of row) sizes[id].height = tallest;
-  }
-  return readElk(await elk.layout(elkGraph(screen, sizes, hidden)), screen, hidden);
-}
-
 /* --- Wide: rows and channels ----------------------------------------------
    Each group is one row of boxes (a band). Bands sit in tiers, top to bottom: a band sits
    below the bands its arrows come from, and bands with no arrows between them share a tier
    when they fit side by side. ELK can't keep a group in one row while it lays out and routes
    the whole graph (PLAN D18), so this code lays the rows out itself, in four steps:
-   1. Order (orderTiers): the boxes in each row, and the bands and corridors in each tier,
-      take the order with the fewest crossings, each box near the boxes it connects to.
+   1. Order (see "Search"): the layering of the bands, the boxes in each row and the bands
+      and corridors in each tier: the candidate that best meets the line rules.
    2. Place (placeTiers): boxes slide sideways, never closer than their gaps, until as many
       arrows as possible run straight down.
    3. Route (drawRows): an arrow between neighbours in a row runs straight across at
@@ -405,7 +248,7 @@ const PORT_SHIFT = 32; // px an arrow end may move from its evenly spaced spot t
 const MARGIN = 4; // px around the layout
 /* The widest row the page can still shrink (never below map.js's MIN_FIT, 0.8) into the
    1216 px a 1280 px screen leaves for the map. A wider row moves its arrows to lanes, and
-   a screen with a row still too wide uses the ELK fallback. */
+   a screen with a row still too wide uses the column fallback. */
 const MAX_ROW_WIDTH = Math.floor(1216 / 0.8);
 const PACK_PULL = { row: 0.3, tier: 0.15 }; // how hard neighbours pull together; an arrow pulls 1
 const CORRIDOR_PULL = 1000; // a corridor sits under its arrow's upper end: the bands beside it make room
@@ -423,7 +266,7 @@ const bandLabelRect = (group, band) => ({
 const rowGap = (edge) => (edge ? Math.max(BOX_GAP, edgeLabelWidth(edge.label) + 2 * LABEL_PAD) : BOX_GAP);
 
 /** `ids` (in map order) sorted so that arrows inside the row run left to right where they
-    can; ties keep map order. orderTiers starts from this order. */
+    can; ties keep map order. */
 function rowOrder(ids, inside) {
   const incoming = Object.fromEntries(ids.map((id) => [id, 0]));
   for (const edge of inside) if (edge.from !== edge.to) incoming[edge.to] += 1;
@@ -642,22 +485,9 @@ function reorders(list) {
   return out;
 }
 
-/** Orders the boxes of each row and the items of each tier, tier by tier, down then up,
-    keeping a change only when it lowers orderCost, until nothing improves. Then tries the
-    whole layout mirrored, which no single-tier change can reach, and improves that too. */
-function orderTiers(plan) {
-  improveOrder(plan);
-  const kept = { tiers: plan.tiers, orders: plan.orders, cost: orderCost(plan) };
-  plan.tiers = plan.tiers.map((items) => items.slice().reverse());
-  plan.orders = plan.orders.map((order) => order.slice().reverse());
-  plan.bands.forEach((_, b) => refreshStraight(plan, b));
-  improveOrder(plan);
-  if (orderCost(plan) < kept.cost - 1e-9) return;
-  plan.tiers = kept.tiers;
-  plan.orders = kept.orders;
-  plan.bands.forEach((_, b) => refreshStraight(plan, b));
-}
-
+/** Improves `plan`'s orders, tier by tier, down then up: each row takes the allowed order
+    (plan.rowOptions) and each tier the order of its items with the lowest orderCost, until
+    nothing improves. For a screen with too many orders to try them all (see wideCandidates). */
 function improveOrder(plan) {
   let best = orderCost(plan);
   const pick = (options, apply) => {
@@ -680,7 +510,7 @@ function improveOrder(plan) {
     for (const t of sweep) {
       for (const item of plan.tiers[t]) {
         if (item.dummy) continue;
-        changed = pick(reorders(plan.orders[item.band]), (order) => {
+        changed = pick([plan.orders[item.band], ...plan.rowOptions[item.band]], (order) => {
           plan.orders[item.band] = order;
           refreshStraight(plan, item.band);
         }) || changed;
@@ -691,13 +521,52 @@ function improveOrder(plan) {
   }
 }
 
-/** How a screen's rows are arranged at every level: bands, tiers, orders and corridors.
-    Spanning bands take the top tiers, and the other bands are layered below them by their
-    own arrows. Widths are judged at the Overview's box width, the level that must fit one
-    screen; the deeper levels' wider boxes may make the map wider. Null when a row can't fit
-    MAX_ROW_WIDTH even with its arrows moved to lanes: the screen then uses the ELK
-    fallback. */
-function planScreen(screen) {
+/* --- Search ------------------------------------------------------------------
+   A screen is small (at most 9 boxes, plus 3 outside), so the wide layout is searched, not
+   guessed. The candidates: every layering of the bands into layers (the one the arrows give,
+   and each band moved to each other layer), and for each, every order of the boxes in each
+   row and of the items in each tier, when there are at most ORDER_LIMIT; past that, the best
+   order a local search finds. Each is ranked by orderCost, and the first SEARCH_BUDGET are
+   drawn at every level, with the phone views that follow from them, and measured with the line
+   checks (line_checks.mjs): the one with the fewest counts past their limits wins, then the
+   fewest counts in all, then the lowest orderCost. The budget counts candidates, not time, so
+   one map.json always gives one layout.
+
+   Row orders follow the flow: an arrow inside a row runs left to right, a box with only
+   arrows out (a source, such as a data feed) starts its row and a box with only arrows in (a
+   sink, such as a host) ends it. Only when no order does all that (a loop inside the row) is
+   the rule relaxed. */
+
+const ORDER_LIMIT = 2000; // most orders ranked by orderCost for one layering
+const SEARCH_BUDGET = 60; // most candidates drawn and measured for one screen
+
+/** The orders band `ids` may take in its row: the flow orders (see "Search"), or only the map
+    order for a band no drawn arrow touches. `inside` are the drawn arrows inside the band,
+    `edges` every drawn arrow on the screen. */
+function flowOrders(ids, inside, edges) {
+  const into = Object.fromEntries(ids.map((id) => [id, 0]));
+  const out = Object.fromEntries(ids.map((id) => [id, 0]));
+  for (const edge of edges) {
+    if (edge.from === edge.to) continue;
+    if (edge.to in into) into[edge.to] += 1;
+    if (edge.from in out) out[edge.from] += 1;
+  }
+  if (ids.every((id) => !into[id] && !out[id])) return [ids];
+  const rank = (id) => (out[id] && !into[id] ? 0 : into[id] && !out[id] ? 2 : 1);
+  const ranked = (order) => order.every((id, k) => k === 0 || rank(order[k - 1]) <= rank(id));
+  const forward = (order) => inside.every((edge) => edge.from === edge.to || order.indexOf(edge.from) < order.indexOf(edge.to));
+  const canonical = rowOrder(ids.slice().sort((a, b) => rank(a) - rank(b)), inside);
+  const all = [canonical, ...reorders(ids).filter((order) => order.join() !== canonical.join())];
+  for (const keep of [(o) => ranked(o) && forward(o), ranked]) {
+    const options = all.filter(keep);
+    if (options.length) return options;
+  }
+  return all;
+}
+
+/** What every wide candidate of `screen` shares: its bands (groups with boxes, in map order),
+    the arrows it draws, those inside each band, each band's row options and whether it spans. */
+function screenBase(screen) {
   const bands = screen.groups
     .map((group) => ({ group, ids: screen.nodes.filter((node) => node.group === group.id).map((node) => node.id) }))
     .filter((band) => band.ids.length);
@@ -705,19 +574,31 @@ function planScreen(screen) {
   bands.forEach((band, b) => { for (const id of band.ids) bandOf[id] = b; });
   const hidden = hiddenEdges(screen);
   const edges = screen.edges.map((edge, index) => ({ ...edge, index })).filter((edge) => !hidden.has(edge.index));
-  const plan = { screen, bands, bandOf, edges, lanes: new Set(), straight: [], straightSet: new Set(), gates: new Map() };
-  plan.inside = bands.map((_, b) => edges.filter((edge) => bandOf[edge.from] === b && bandOf[edge.to] === b));
-  plan.orders = bands.map((band, b) => rowOrder(band.ids, plan.inside[b]));
-  bands.forEach((_, b) => refreshStraight(plan, b));
-  const overview = BOX_WIDTH.wide.compact;
-  const widths = bands.map((_, b) => rowWidth(plan, b, overview));
-  const spanning = bands.map((band) => spansAll(band.group));
-  const layers = bandLayers(edges, bandOf, bands.length, widths).map((layer, b) => (spanning[b] ? 0 : layer + 1));
+  const inside = bands.map((_, b) => edges.filter((edge) => bandOf[edge.from] === b && bandOf[edge.to] === b));
+  return {
+    screen, bands, bandOf, edges, inside,
+    rowOptions: bands.map((band, b) => flowOrders(band.ids, inside[b], edges)),
+    spanning: bands.map((band) => spansAll(band.group)),
+  };
+}
+
+/** A plan with each band in `orders` and no tiers yet. */
+function newPlan(base, orders) {
+  const plan = { ...base, orders: orders.map((order) => order.slice()), lanes: new Set(), straight: [], straightSet: new Set(), gates: new Map() };
+  base.bands.forEach((_, b) => refreshStraight(plan, b));
+  return plan;
+}
+
+/** `plan` with its bands in tiers by `layers` (spanning bands in layer 0), each tier's bands
+    in map order, and a corridor for each arrow that skips a tier. */
+function withTiers(plan, layers, widths) {
+  plan.layers = layers;
+  plan.widths = widths;
   plan.tiers = tiersOf(layers, widths).map((tier) => tier.map((b) => ({ band: b })));
   plan.tierOf = {};
-  plan.tiers.forEach((items, t) => { for (const { band } of items) for (const id of bands[band].ids) plan.tierOf[id] = t; });
+  plan.tiers.forEach((items, t) => { for (const { band } of items) for (const id of plan.bands[band].ids) plan.tierOf[id] = t; });
   plan.dummies = {};
-  for (const edge of edges) {
+  for (const edge of plan.edges) {
     const [a, b] = [plan.tierOf[edge.from], plan.tierOf[edge.to]].sort((p, q) => p - q);
     plan.dummies[edge.index] = [];
     for (let t = a + 1; t < b; t += 1) {
@@ -726,8 +607,90 @@ function planScreen(screen) {
       plan.tiers[t].push({ dummy: key, edge: edge.index });
     }
   }
-  orderTiers(plan);
-  for (let b = 0; b < bands.length; b += 1) {
+  return plan;
+}
+
+/** The layerings to try: the one bandLayers gives (spanning bands on top), then each other band
+    moved to each other layer, numbered from the top with no empty layer between. */
+function layeringsOf(base, widths) {
+  const { bands, bandOf, edges, spanning } = base;
+  const first = bandLayers(edges, bandOf, bands.length, widths).map((layer, b) => (spanning[b] ? 0 : layer + 1));
+  const top = Math.max(...first);
+  const found = new Map();
+  const add = (layers) => {
+    const used = [...new Set(layers.filter((_, b) => !spanning[b]))].sort((p, q) => p - q);
+    const packed = layers.map((l, b) => (spanning[b] ? 0 : used.indexOf(l) + 1));
+    const key = packed.join();
+    if (!found.has(key)) found.set(key, packed);
+  };
+  add(first);
+  bands.forEach((_, b) => {
+    if (spanning[b]) return;
+    for (let l = 1; l <= top + 1; l += 1) if (l !== first[b]) add(first.map((m, k) => (k === b ? l : m)));
+  });
+  return [...found.values()];
+}
+
+/** Every combination of row orders and tier orders for `plan`, each with its orderCost, or
+    null when there are more than ORDER_LIMIT. */
+function allOrders(plan) {
+  const choices = [
+    ...plan.bands.map((_, b) => ({ band: b, options: plan.rowOptions[b] })),
+    ...plan.tiers.map((items, t) => ({ tier: t, options: reorders(items) })),
+  ];
+  if (choices.reduce((n, choice) => n * choice.options.length, 1) > ORDER_LIMIT) return null;
+  const out = [];
+  const walk = (k) => {
+    if (k === choices.length) {
+      out.push({ orders: plan.orders.map((o) => o.slice()), tiers: plan.tiers.map((items) => items.slice()), cost: orderCost(plan) });
+      return;
+    }
+    const choice = choices[k];
+    for (const option of choice.options) {
+      if (choice.tier === undefined) {
+        plan.orders[choice.band] = option;
+        refreshStraight(plan, choice.band);
+      } else plan.tiers[choice.tier] = option;
+      walk(k + 1);
+    }
+  };
+  walk(0);
+  return out;
+}
+
+/** The wide candidates of a screen, best orderCost first (see "Search"): {layers, widths,
+    orders, tiers, cost}. */
+function wideCandidates(base) {
+  const start = newPlan(base, base.rowOptions.map((options) => options[0]));
+  const widths = base.bands.map((_, b) => rowWidth(start, b, BOX_WIDTH.wide.compact));
+  const found = [];
+  layeringsOf(base, widths).forEach((layers, rank) => {
+    const plan = withTiers(newPlan(base, start.orders), layers, widths);
+    let orders = allOrders(plan);
+    if (!orders) {
+      improveOrder(plan);
+      orders = [{ orders: plan.orders.map((o) => o.slice()), tiers: plan.tiers.map((items) => items.slice()), cost: orderCost(plan) }];
+    }
+    for (const option of orders) found.push({ layers, widths, rank, ...option });
+  });
+  /* Layerings that split into the same tiers give the same candidates: keep the first. */
+  const seen = new Set();
+  return found.sort((a, b) => (a.cost - b.cost) || (a.rank - b.rank)).filter((candidate) => {
+    const key = JSON.stringify([candidate.orders, candidate.tiers.map((items) => items.map((item) => item.dummy || item.band))]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** The plan of one candidate, ready to draw: arrows between neighbours moved to lanes while a
+    row is too wide for MAX_ROW_WIDTH, and gates opened. Null when a row is too wide even with
+    every arrow in a lane. */
+function candidatePlan(base, candidate) {
+  const plan = withTiers(newPlan(base, candidate.orders), candidate.layers, candidate.widths);
+  plan.tiers = candidate.tiers.map((items) => items.slice());
+  const overview = BOX_WIDTH.wide.compact;
+  for (let b = 0; b < plan.bands.length; b += 1) {
     while (rowWidth(plan, b, overview) > MAX_ROW_WIDTH) {
       const pairs = [...plan.straight[b].values()];
       if (!pairs.length) return null;
@@ -860,8 +823,12 @@ function slotsOf(plan, items, width, shown) {
 
 /** Where each arrow end meets its box: "<index>:from" or "<index>:to" → {id, side, offset}
     (px from the box's left edge). The ends on one side of a box are spread evenly along it,
-    ordered by where their arrows head so they don't cross. A lane's ends are ordered the
-    other way round, so the longer of two lanes runs outside the shorter. */
+    ordered by where their arrows head so they don't cross. A lane's end sits on the side of
+    its box that faces the lane's other end, beyond the box's other ends, so the lane's track
+    passes under none of them; of two lanes there, the longer sits further in, so it runs
+    outside the shorter. */
+const LANE_END_FAR = 1e6; // sorts a lane's end past every other end on its box's side
+
 function portsOf(plan, x, width, visible) {
   const sides = {};
   const add = (id, side, key, toward, index) => {
@@ -872,8 +839,10 @@ function portsOf(plan, x, width, visible) {
   for (const edge of visible) {
     const kind = arrowKind(plan, edge);
     if (kind === "lane") {
-      add(edge.from, "bottom", `${edge.index}:from`, 2 * centre(edge.from) - centre(edge.to), edge.index);
-      add(edge.to, "bottom", `${edge.index}:to`, 2 * centre(edge.to) - centre(edge.from), edge.index);
+      const reach = Math.abs(centre(edge.to) - centre(edge.from));
+      const facing = (id, other) => (centre(other) > centre(id) ? LANE_END_FAR - reach : reach - LANE_END_FAR);
+      add(edge.from, "bottom", `${edge.index}:from`, facing(edge.from, edge.to), edge.index);
+      add(edge.to, "bottom", `${edge.index}:to`, facing(edge.to, edge.from), edge.index);
     } else if (kind !== "row") {
       const chain = chainOf(plan, edge);
       const at = (point) => (point.dummy ? x[point.dummy] : centre(point.node));
@@ -1081,6 +1050,10 @@ function assignTracks(runs) {
   }
   return count;
 }
+
+/** Whether `box` overlaps any of `others`. */
+const clashes = (box, others) => others.some((other) => box.x < other.x + other.width && other.x < box.x + box.width
+  && box.y < other.y + other.height && other.y < box.y + box.height);
 
 /** Distance between a box and a straight line from `a` to `b`. */
 function rectLineDistance(box, [a, b]) {
@@ -1595,8 +1568,9 @@ function narrowLanes(items, position) {
   return { lanes, count: taken.length };
 }
 
-/** The phone layout of `screen` at `level`, boxes in the column order `order`. */
-function narrowLayout(screen, order, level) {
+/** The phone layout of `screen` at `level`, boxes in the column order `order`; with `wide`,
+    the same column at wide screens' box width, the wide views' fallback. */
+function narrowLayout(screen, order, level, wide = false) {
   const column = order.flatMap((group) => group.nodes);
   const position = Object.fromEntries(column.map((id, index) => [id, index]));
   const hidden = hiddenEdges(screen);
@@ -1607,7 +1581,7 @@ function narrowLayout(screen, order, level) {
   const sideOf = new Map(laneItems.map(({ index }, k) => [index, sides[k]]));
   const right = narrowLanes(laneItems.filter(({ index }) => sideOf.get(index) === "right"), position);
   const leftLanes = narrowLanes(laneItems.filter(({ index }) => sideOf.get(index) === "left"), position);
-  const boxWidth = narrowBoxWidth(level, leftLanes.count, right.count);
+  const boxWidth = wide ? BOX_WIDTH.wide[level] : narrowBoxWidth(level, leftLanes.count, right.count);
   const bandLeft = leftLanes.count ? lanesWidth(leftLanes.count) + SIDE_MARGIN : 0;
   /* A box with lane ends on one side is tall enough to space them a lane apart. */
   const ends = {};
@@ -1834,23 +1808,83 @@ export function screensOf(map) {
   return screens;
 }
 
-/** layout.json's content for `map`; with `fallback`, every wide view comes from ELK. */
-export async function layoutMap(map, { fallback = false } = {}) {
-  const elk = new ELK();
-  const screens = {};
-  for (const [id, screen] of Object.entries(screensOf(map))) {
-    const wide = {};
-    const plan = fallback ? null : planScreen(screen);
-    for (const level of LEVELS) wide[level] = withReveals(screen, plan ? rowsLayout(plan, screen, level) : await layeredLayout(elk, screen, level), false);
-    const order = columnOrder(screen, readingOrder(screen, wide.compact));
-    const narrow = {};
-    for (const level of LEVELS) narrow[level] = withReveals(screen, narrowLayout(screen, quietBandsInWideOrder(screen, order, wide[level], level), level), true);
-    screens[id] = { wide, narrow };
-  }
-  return { screens };
+/* --- One screen -------------------------------------------------------------- */
+
+/** How far a set of views is from the line rules (line_checks.mjs's viewScore, summed). */
+function scoreOf(views) {
+  return views.map(viewScore).reduce((sum, one) => ({ over: sum.over + one.over, raw: sum.raw + one.raw }), { over: 0, raw: 0 });
 }
 
-async function main(argv) {
+const better = (a, b) => a.over < b.over || (a.over === b.over && a.raw < b.raw);
+
+/** The screen's groups as a column before any wide layout: spanning groups first, then map
+    order, each group its own tier. */
+function mapOrder(screen) {
+  const groups = screen.groups.filter((group) => screen.nodes.some((node) => node.group === group.id));
+  return [...groups.filter(spansAll), ...groups.filter((group) => !spansAll(group))].map((group, tier) => ({
+    id: group.id, tier, nodes: screen.nodes.filter((node) => node.group === group.id).map((node) => node.id),
+  }));
+}
+
+/** Every view of one screen, before reveal routes: {wide, narrow, column, score}. Wide views
+    come from the search (see "Search"); when its best still breaks a line rule, or with
+    `fallback`, from the phone column drawn at wide box width, if that breaks fewer. The phone
+    views follow the wide reading order (columnOrder). `column` is true when the wide views
+    are the column fallback. */
+function layoutScreen(screen, fallback) {
+  const phones = new Map();
+  const phone = (order0, wide) => {
+    const key = JSON.stringify(order0.map((group) => [group.id, group.nodes]));
+    if (!phones.has(key)) {
+      const order = columnOrder(screen, order0);
+      const views = Object.fromEntries(LEVELS.map((level) => [level,
+        narrowLayout(screen, wide ? quietBandsInWideOrder(screen, order, wide[level], level) : order, level)]));
+      phones.set(key, { order, views });
+    }
+    return phones.get(key);
+  };
+  let best = null;
+  if (!fallback) {
+    const base = screenBase(screen);
+    let tried = 0;
+    for (const candidate of wideCandidates(base)) {
+      if (tried >= SEARCH_BUDGET) break;
+      const plan = candidatePlan(base, candidate);
+      if (!plan) continue;
+      tried += 1;
+      const wide = Object.fromEntries(LEVELS.map((level) => [level, rowsLayout(plan, screen, level)]));
+      const narrow = phone(readingOrder(screen, wide.compact), wide);
+      const score = scoreOf([...Object.values(wide), ...Object.values(narrow.views)]);
+      if (!best || better(score, best.score)) best = { wide, narrow, score, column: false };
+      if (score.raw === 0) break;
+    }
+  }
+  if (!best || best.score.over > 0) {
+    const narrow = best ? best.narrow : phone(mapOrder(screen), null);
+    const wide = Object.fromEntries(LEVELS.map((level) => [level, narrowLayout(screen, narrow.order, level, true)]));
+    const score = scoreOf([...Object.values(wide), ...Object.values(narrow.views)]);
+    if (!best || score.over < best.score.over) best = { wide, narrow, score, column: true };
+  }
+  return best;
+}
+
+/** layout.json's content for `map`, and a note for each screen whose wide views use the column
+    fallback; with `fallback`, every screen's wide views do. */
+export function layoutMap(map, { fallback = false } = {}) {
+  const screens = {};
+  const notes = [];
+  for (const [id, screen] of Object.entries(screensOf(map))) {
+    const best = layoutScreen(screen, fallback);
+    screens[id] = {
+      wide: Object.fromEntries(LEVELS.map((level) => [level, withReveals(screen, best.wide[level], best.column)])),
+      narrow: Object.fromEntries(LEVELS.map((level) => [level, withReveals(screen, best.narrow.views[level], true)])),
+    };
+    if (best.column && !fallback) notes.push(`${id === ROOT ? "top screen" : `sub-map ${id}`}: wide views use the column fallback, which meets the line rules better`);
+  }
+  return { layout: { screens }, notes };
+}
+
+function main(argv) {
   const fallback = argv[0] === "--fallback";
   const paths = fallback ? argv.slice(1) : argv;
   if (paths.length !== 2) {
@@ -1865,19 +1899,20 @@ async function main(argv) {
     console.error(`layout: can't read ${mapPath}: ${err.message}`);
     return 2;
   }
-  let layout;
+  let result;
   try {
-    layout = await layoutMap(map, { fallback });
+    result = layoutMap(map, { fallback });
   } catch (err) {
-    console.error(`layout: ELK could not lay out ${mapPath}: ${err.message || err}`);
+    console.error(`layout: can't lay out ${mapPath}: ${err.message || err}`);
     return 2;
   }
-  writeFileSync(outPath, JSON.stringify(layout, null, 1) + "\n");
-  const count = Object.keys(layout.screens).length;
-  console.error(`layout: ${count} screen(s), wide and narrow${fallback ? " (ELK fallback)" : ""} → ${outPath}`);
+  writeFileSync(outPath, JSON.stringify(result.layout, null, 1) + "\n");
+  for (const note of result.notes) console.error(`layout: ${note}`);
+  const count = Object.keys(result.layout.screens).length;
+  console.error(`layout: ${count} screen(s), wide and narrow${fallback ? " (column fallback)" : ""} → ${outPath}`);
   return 0;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
-  process.exitCode = await main(process.argv.slice(2));
+  process.exitCode = main(process.argv.slice(2));
 }

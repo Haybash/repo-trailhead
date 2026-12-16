@@ -21,7 +21,7 @@ Status: in development. The build plan is [docs/PLAN.md](docs/PLAN.md), and futu
 1. Clone this repo anywhere.
 2. From the repo root, run `./install.sh`. It links the `repo-atlas` skill into
    `~/.claude/skills/` (Claude Code) and `~/.copilot/skills/` (GitHub Copilot), and runs `npm ci`
-   once for the two pinned packages: elkjs for the layout and lucide-static for the icons.
+   once for its one pinned package, lucide-static, for the icons.
 3. Run `./install.sh --check` at any time to see what is missing or stale. It changes nothing.
 
 The installer never overwrites a folder or a link it didn't make; it reports them instead.
@@ -78,9 +78,10 @@ this repo's root:
 
 `render` draws nothing while `check` reports problems, and nothing while the layout's lines
 break the line rules ([docs/DESIGN.md](docs/DESIGN.md), "Line rules"): it prints each failed
-check and how far over its limit it is. The skill then fixes the content and renders again
-(SKILL.md); without it, `--fallback-layout` tries ELK's layout, and `--draw-anyway` draws the
-page with a warning. `render` also sets `generated_on` in `map.json` to the day it draws. Exit codes: 0
+check and how far over its limit it is. Before that, the layout step has already searched the
+row orders and tried a column fallback by itself. The skill then fixes the content only where it
+is wrong and renders again (SKILL.md); without it, `--fallback-layout` puts every screen in the
+column layout, and `--draw-anyway` draws the page with a warning. `render` also sets `generated_on` in `map.json` to the day it draws. Exit codes: 0
 done, 1 the map or its lines have problems, 2 the command couldn't run.
 
 ## Development
@@ -153,11 +154,11 @@ is copied here.
   boundary, the target repo (tracked files only, never run its code). R19: scripts print to
   stderr; no logging framework.
 - **R08:** standard library only for Python, stronger than the toolkit. Approved Node packages:
-  elkjs 0.12.2 (EPL-2.0 OR GPL-3.0-or-later) and lucide-static 1.92.0 (ISC), both checked against
-  the npm registry on 2026-12-15 and pinned in `package-lock.json`.
+  lucide-static 1.92.0 (ISC), checked against the npm registry on 2026-12-15 and pinned in
+  `package-lock.json`. elkjs was removed on 2026-12-16, when the layout stopped using it (D18).
 - **R15, R16:** a short "Docs and agent files" section.
 - Local rules outside the toolkit's numbering: structure, never values (D10); tracked files only;
-  no ELK code in generated pages (D5).
+  no layout code in generated pages (D5).
 
 **Pending**
 

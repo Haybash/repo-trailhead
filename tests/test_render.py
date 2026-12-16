@@ -29,8 +29,8 @@ import render
 TRAILHEAD = ROOT / "trailhead"
 LAYOUT = ROOT / "skills" / "repo-atlas" / "scripts" / "layout.mjs"
 LUCIDE = ROOT / "node_modules" / "lucide-static"
-HAS_NODE = shutil.which("node") is not None and (ROOT / "node_modules" / "elkjs").is_dir()
-NEEDS_NODE = unittest.skipUnless(HAS_NODE, "the layout step needs Node.js and `npm ci`")
+HAS_NODE = shutil.which("node") is not None and LUCIDE.is_dir()
+NEEDS_NODE = unittest.skipUnless(HAS_NODE, "the layout step needs Node.js, and the page `npm ci`")
 # Fixture repo and map for each render. "code-only-session" is the map a fresh Claude Code
 # session wrote in M5; its two parallel arrows once hid one label under the other.
 RENDERS = {"code-only": "code-only", "docs-only": "docs-only", "mixed": "mixed",
@@ -477,10 +477,10 @@ class SpanningGroupTest(unittest.TestCase):
         self.assertLessEqual(view["width"] * MIN_FIT, ONE_SCREEN[0])
         self.assertLessEqual(view["height"] * MIN_FIT, ONE_SCREEN[1])
 
-    def test_the_elk_fallback_keeps_a_spanning_band_on_top(self) -> None:
+    def test_the_column_fallback_keeps_a_spanning_band_on_top(self) -> None:
         """Six boxes in one group, joined by long-labelled arrows, are too wide for one row even
-        with the arrows in lanes, so ELK lays the screen out; the spanning band stays on top
-        though it draws no arrow."""
+        with the arrows in lanes, so the column fallback lays the screen out; the spanning band
+        stays on top though it draws no arrow."""
         ids = ["a", "b", "c", "d", "e", "f"]
         data = one_box_map()
         data["groups"] = [{"id": "main", "label": "Main", "tone": 1},
@@ -494,7 +494,7 @@ class SpanningGroupTest(unittest.TestCase):
         data["edges"].append({"from": "book", "to": "c", "label": "governs", "kind": "uses"})
         for level, view in layout_of(data, "spans-fallback")["screens"]["_root"]["wide"].items():
             with self.subTest(level=level):
-                self.assertGreater(len({view["nodes"][n]["y"] for n in ids}), 1)  # ELK, not one row
+                self.assertEqual(len({view["nodes"][n]["x"] for n in ids}), 1)  # one column, not one row
                 rules, main = view["groups"]["rules"], view["groups"]["main"]
                 self.assertLessEqual(rules["y"] + rules["height"], main["y"])
                 hidden = [edge["index"] for edge in view["edges"] if edge.get("hidden")]
@@ -524,6 +524,56 @@ def one_box_map(**fields: str) -> dict:
         "groups": [{"id": "g", "label": "Group", "tone": 1}],
         "nodes": [box], "edges": [], "skipped": [],
     }
+
+
+@NEEDS_NODE
+class FlowOrderTest(unittest.TestCase):
+    """Flow runs left to right in a row: a source (only arrows out) starts it, a sink (only
+    arrows in) ends it, and arrows inside the row point right, whatever the map order."""
+
+    def test_sources_start_and_sinks_end_their_row(self) -> None:
+        """Shaped like a skill-made map: the old layout put the feed at the right end of its
+        row, its arrow looping back under the row."""
+        data = one_box_map()
+        data["groups"] = [{"id": g, "label": g.title(), "tone": k + 1} for k, g in enumerate(("work", "show", "site"))]
+        boxes = [("step", "work"), ("board", "work"), ("feed", "work"), ("film", "show"), ("channel", "show"),
+                 ("pages", "site"), ("host", "site")]
+        data["nodes"] = [{"id": n, "label": f"Box {n}", "icon": "box", "group": g, "purpose": "Does it",
+                          "sources": ["README.md"]} for n, g in boxes]
+        data["edges"] = [{"from": a, "to": b, "label": label, "kind": "flow"} for a, b, label in (
+            ("feed", "step", "feeds data"), ("step", "board", "renders"), ("step", "pages", "rebuilds front page"),
+            ("board", "film", "feeds episode data"), ("film", "pages", "freezes episode page"),
+            ("pages", "host", "deployed to"), ("film", "channel", "uploaded to"))]
+        for level, view in layout_of(data, "flow")["screens"]["_root"]["wide"].items():
+            for row in (("feed", "step", "board"), ("film", "channel"), ("pages", "host")):
+                with self.subTest(level=level, row=row):
+                    xs = [view["nodes"][n]["x"] for n in row]
+                    self.assertEqual(xs, sorted(xs))
+
+
+@NEEDS_NODE
+class LineMeasureCopyTest(unittest.TestCase):
+    """line_checks.mjs, which the layout search scores by, counts exactly what line_checks.py
+    counts, on every view of every shape fixture's layout."""
+
+    def test_both_count_the_same(self) -> None:
+        script = ROOT / "skills" / "repo-atlas" / "scripts" / "line_checks.mjs"
+        compared = 0
+        for name, (folder, map_path) in MAP_FIXTURES.items():
+            if folder is not None:
+                continue
+            layout = layout_of(json.loads(map_path.read_text("utf-8")), f"copy-{name}")
+            path = Path(TMP.name) / f"copy-{name}" / "layout.json"
+            result = subprocess.run(["node", str(script), str(path)], capture_output=True, text=True, check=False)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            counted = json.loads(result.stdout)
+            for screen_id, width, level, view in line_checks.views(layout):
+                found = line_checks.measure(view)
+                with self.subTest(shape=name, screen=screen_id, width=width, level=level):
+                    expected = {key: getattr(found, key) for key in counted[f"{screen_id} {width} {level}"]}
+                    self.assertEqual(counted[f"{screen_id} {width} {level}"], expected)
+                    compared += 1
+        self.assertGreater(compared, 50)
 
 
 @NEEDS_NODE
@@ -662,6 +712,18 @@ class ShapeFixtureTest(unittest.TestCase):
                 self.assertEqual([str(p) for p in line_checks.layout_problems(layout)], [])
                 self.assertTrue((out / "map.html").exists())
 
+    def test_the_column_fallback_passes_every_shape(self) -> None:
+        shapes = [name for name, (folder, _) in MAP_FIXTURES.items() if folder is None and name not in EXPECTED_LINE_PROBLEMS]
+        for name in shapes:
+            with self.subTest(shape=name):
+                result, work, _ = render_shape(name, Path(self.tmp.name) / name, "--fallback-layout")
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                layout = json.loads((work / "layout.json").read_text("utf-8"))
+                self.assertEqual([str(p) for p in line_checks.layout_problems(layout)], [])
+                for screen_id, widths in layout["screens"].items():
+                    xs = {box["x"] for box in widths["wide"]["compact"]["nodes"].values()}
+                    self.assertEqual(len(xs), 1, f"{name} {screen_id}: one column")
+
     def test_a_band_with_no_arrows_keeps_the_wide_order_on_phones(self) -> None:
         # real-shape's rules band spans the map: at the Overview it draws no arrows
         map_data = json.loads((SHAPES / "real-shape.json").read_text("utf-8"))
@@ -698,7 +760,9 @@ class ShapeFixtureTest(unittest.TestCase):
         self.assertRegex(crossing[0], r'arrows: ([a-z-]+ → [a-z-]+ \("[^"]+"\), )+[a-z-]+ → [a-z-]+ \("[^"]+"\)$')
         self.assertIn(f"{len(lines)} line check(s) failed (above); nothing was drawn", result.stderr)
         self.assertIn("move detail into a sub-map", result.stderr)
-        self.assertIn("--fallback-layout", result.stderr)
+        self.assertIn("Never drop a real, sourced arrow just to pass a check", result.stderr)
+        self.assertIn("--draw-anyway", result.stderr)
+        self.assertIn("top screen: wide views use the column fallback", result.stderr)  # tried by itself
         self.assertFalse((out / "map.html").exists())
 
     def test_the_fallback_layout_is_checked_too(self) -> None:

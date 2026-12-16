@@ -15,10 +15,11 @@ output folder is <repo>/docs/repo-atlas. Pass --work and --out to use other fold
 example a scratch folder; map.json is read from (and written back to) the output folder.
 
 check (and render) hold a rerun to the previous map: a box whose files didn't change keeps
-its id, place and wording. render sets map.json's repo.generated_on to today. When the layout fails the line checks
-(line_checks.py), render prints each failed check and draws nothing; --fallback-layout lays
-the wide views out with ELK instead, and --draw-anyway draws the page despite the problems,
-with a warning.
+its id, place and wording. render sets map.json's repo.generated_on to today. The layout step
+searches the row orders itself and falls back to a column layout where that meets the line rules
+better. When the layout still fails the line checks (line_checks.py), render prints each failed
+check and draws nothing; --fallback-layout uses the column layout on every screen, and
+--draw-anyway draws the page despite the problems, with a warning.
 
 Exit codes: 0 success, 1 the map has problems, 2 the command couldn't run.
 """
@@ -44,7 +45,6 @@ import render
 import scan
 
 LUCIDE_DIR = HOME / "node_modules" / "lucide-static"
-ELK_DIR = HOME / "node_modules" / "elkjs"
 LAYOUT_SCRIPT = HOME / "skills" / "repo-atlas" / "scripts" / "layout.mjs"
 
 
@@ -153,14 +153,11 @@ def cmd_check(args: argparse.Namespace) -> int:
 
 
 def run_layout(map_path: Path, layout_path: Path, fallback: bool = False) -> dict:
-    """Run layout.mjs on map.json (with --fallback, the ELK layout for wide views), write
-    layout.json and return its content."""
+    """Run layout.mjs on map.json (with `fallback`, the column layout for every wide view),
+    pass on its notes, write layout.json and return its content."""
     node = shutil.which("node")
     if node is None:
-        raise CommandError("Node.js 18 or later is needed for the layout step; install it, then run `npm ci` "
-                           f"in {HOME}")
-    if not ELK_DIR.is_dir():
-        raise CommandError(f"elkjs is not installed; run `npm ci` in {HOME}")
+        raise CommandError("Node.js 18 or later is needed for the layout step; install it")
     layout_path.parent.mkdir(parents=True, exist_ok=True)
     try:
         command = [node, str(LAYOUT_SCRIPT), *(["--fallback"] if fallback else []), str(map_path), str(layout_path)]
@@ -170,15 +167,20 @@ def run_layout(map_path: Path, layout_path: Path, fallback: bool = False) -> dic
         raise CommandError("the layout step took over 5 minutes and was stopped") from err
     if result.returncode != 0:
         raise CommandError(f"the layout step failed: {result.stderr.strip() or 'no message'}")
+    for line in result.stderr.splitlines():
+        if line.startswith("layout: ") and " screen(s), " not in line:
+            print(f"trailhead render: {line[len('layout: '):]}", file=sys.stderr)
     return _read_json(layout_path, "the layout step wrote nothing")
 
 
 LINE_FIXES = (
-    "change map.json's content, never positions: regroup boxes (a helper several boxes use goes "
-    "with the rules and checks, or into a sub-map), move detail into a sub-map, "
-    "mark a group of rules, guides or tests \"spans\": \"all\", or drop a weak arrow; then run "
-    "`trailhead check` and `trailhead render` again. If it still fails, add --fallback-layout; "
-    "if that fails too, add --draw-anyway"
+    "the layout step already tried the row orders and the column fallback. Change map.json's content "
+    "only where it is wrong, never positions: a helper several boxes use goes with the rules and checks, "
+    "or into a sub-map; move detail into a sub-map; mark a group of rules, guides or tests "
+    "\"spans\": \"all\". Never drop a real, sourced arrow just to pass a check (if you drop one, say "
+    "which and why). On a rerun, don't change parts the repo didn't change: ask the user. Then run "
+    "`trailhead check` and `trailhead render` again; if the content is right and it still fails, "
+    "add --draw-anyway and say so"
 )
 
 
@@ -298,7 +300,8 @@ def build_parser() -> argparse.ArgumentParser:
     render_command = add("render", "check the map, lay it out, run the line checks and write map.html "
                          "and map.svg", cmd_render, with_out=True)
     render_command.add_argument("--fallback-layout", action="store_true",
-                                help="lay the wide views out with ELK, for a map whose layout fails the line checks")
+                                help="lay every screen's wide views out as one column (render tries it by itself "
+                                "where it meets the line rules better)")
     render_command.add_argument("--draw-anyway", action="store_true",
                                 help="draw the page even when the line checks fail, with a warning")
     add("upgrade", "bring an older map.json up to the current format version", cmd_upgrade, with_out=True)
