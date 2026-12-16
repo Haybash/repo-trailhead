@@ -1,0 +1,312 @@
+{
+  "schema_version": 1,
+  "kit_id": "ai-guidance-toolkit",
+  "release": "2.8.0",
+  "checksums_sha256": "a715a963671fc39f5d5a7339d6fa0d6272eff98919471b6b32a3f6dc63d809dc",
+  "rules": {
+    "R01": {
+      "revision": 1,
+      "source_sha256": "4a5e14a26fec0e1d38e0e0989cba253b6c6f460994602c8a54affcd22486a501",
+      "disposition": "adapted",
+      "layer": "core",
+      "owners": [
+        {
+          "path": "AGENTS.md",
+          "section": "Working rules",
+          "sha256": "6a0b41c99374e524540f9af08c0accdd0bb499a77e172f5bde297a132081d21a"
+        }
+      ],
+      "checked_on": "2026-12-15"
+    },
+    "R02": {
+      "revision": 3,
+      "source_sha256": "990e539665045e88c22812a76a29453c16781c5b42305db4b69036524c8cbc5e",
+      "disposition": "adapted",
+      "layer": "core",
+      "owners": [
+        {
+          "path": "AGENTS.md",
+          "section": "Working rules",
+          "sha256": "6a0b41c99374e524540f9af08c0accdd0bb499a77e172f5bde297a132081d21a"
+        }
+      ],
+      "checked_on": "2026-12-15"
+    },
+    "R03": {
+      "revision": 3,
+      "source_sha256": "c045859bf84f743d0f9d78aeaa1774c9238359b188aca061194703d1eebe07b3",
+      "disposition": "adapted",
+      "layer": "core",
+      "owners": [
+        {
+          "path": "AGENTS.md",
+          "section": "Working rules",
+          "sha256": "6a0b41c99374e524540f9af08c0accdd0bb499a77e172f5bde297a132081d21a"
+        },
+        {
+          "path": "AGENTS.md",
+          "section": "Python and tests",
+          "sha256": "cb423ed6158eeaf6f7efa616e37a6ccb61478d4633ec00a7ca6583031e9b3b2d"
+        }
+      ],
+      "checked_on": "2026-12-15"
+    },
+    "R04": {
+      "revision": 6,
+      "source_sha256": "8dea9372e15fd9352115979097f482dc8cc5bfb15e2a177699ecf7900762d6ed",
+      "disposition": "adapted",
+      "layer": "core",
+      "owners": [
+        {
+          "path": "AGENTS.md",
+          "section": "Working rules",
+          "sha256": "6a0b41c99374e524540f9af08c0accdd0bb499a77e172f5bde297a132081d21a"
+        },
+        {
+          "path": "AGENTS.md",
+          "section": "Python and tests",
+          "sha256": "cb423ed6158eeaf6f7efa616e37a6ccb61478d4633ec00a7ca6583031e9b3b2d"
+        }
+      ],
+      "checked_on": "2026-12-15"
+    },
+    "R05": {
+      "revision": 2,
+      "source_sha256": "96790b1d40ac2c2c3d42dbe3c1af61d48a2cfb325c1aa01aca358b5cbe2fb94d",
+      "disposition": "adapted",
+      "layer": "core",
+      "owners": [
+        {
+          "path": "AGENTS.md",
+          "section": "Python and tests",
+          "sha256": "cb423ed6158eeaf6f7efa616e37a6ccb61478d4633ec00a7ca6583031e9b3b2d"
+        }
+      ],
+      "checked_on": "2026-12-15"
+    },
+    "R06": {
+      "revision": 2,
+      "source_sha256": "405fc7213c1f8d079fdd9f512c888f2cbd1cc4122668aeddc919a64de99b1052",
+      "disposition": "adapted",
+      "layer": "core",
+      "owners": [
+        {
+          "path": "AGENTS.md",
+          "section": "Python and tests",
+          "sha256": "cb423ed6158eeaf6f7efa616e37a6ccb61478d4633ec00a7ca6583031e9b3b2d"
+        }
+      ],
+      "checked_on": "2026-12-15"
+    },
+    "R07": {
+      "revision": 1,
+      "source_sha256": "7efe2da8dcb67217650c32f0ceb69882949f139f5e8ce0615c4c7841e3695810",
+      "disposition": "adapted",
+      "layer": "core",
+      "owners": [
+        {
+          "path": "AGENTS.md",
+          "section": "Python and tests",
+          "sha256": "cb423ed6158eeaf6f7efa616e37a6ccb61478d4633ec00a7ca6583031e9b3b2d"
+        }
+      ],
+      "checked_on": "2026-12-15"
+    },
+    "R08": {
+      "revision": 2,
+      "source_sha256": "2d84ca5466032afff2e8fd40a0d372b55a2b0953180e6b7cdd3eeb20e831a158",
+      "disposition": "adapted",
+      "layer": "core",
+      "owners": [
+        {
+          "path": "AGENTS.md",
+          "section": "Working rules",
+          "sha256": "6a0b41c99374e524540f9af08c0accdd0bb499a77e172f5bde297a132081d21a"
+        },
+        {
+          "path": "AGENTS.md",
+          "section": "Python and tests",
+          "sha256": "cb423ed6158eeaf6f7efa616e37a6ccb61478d4633ec00a7ca6583031e9b3b2d"
+        }
+      ],
+      "checked_on": "2026-12-15"
+    },
+    "R09": {
+      "revision": 3,
+      "source_sha256": "157d5efda1f93718736ea8bd56ea82ebee2d8e96546d11284b8cc24753916883",
+      "disposition": "adapted",
+      "layer": "core",
+      "owners": [
+        {
+          "path": "AGENTS.md",
+          "section": "Working rules",
+          "sha256": "6a0b41c99374e524540f9af08c0accdd0bb499a77e172f5bde297a132081d21a"
+        },
+        {
+          "path": "AGENTS.md",
+          "section": "Python and tests",
+          "sha256": "cb423ed6158eeaf6f7efa616e37a6ccb61478d4633ec00a7ca6583031e9b3b2d"
+        }
+      ],
+      "checked_on": "2026-12-15"
+    },
+    "R10": {
+      "revision": 3,
+      "source_sha256": "85b48d2fbc5f20cf455399c3f21042016d2dbc36e5ba9294021d3ba5a482dea4",
+      "disposition": "adapted",
+      "layer": "core",
+      "owners": [
+        {
+          "path": "AGENTS.md",
+          "section": "Working rules",
+          "sha256": "6a0b41c99374e524540f9af08c0accdd0bb499a77e172f5bde297a132081d21a"
+        }
+      ],
+      "checked_on": "2026-12-15"
+    },
+    "R11": {
+      "revision": 2,
+      "source_sha256": "d2ebe115d34c32a9f6c76cc22312d3679aa063f5446845c977f9d457944f7af2",
+      "disposition": "adapted",
+      "layer": "core",
+      "owners": [
+        {
+          "path": "AGENTS.md",
+          "section": "Working rules",
+          "sha256": "6a0b41c99374e524540f9af08c0accdd0bb499a77e172f5bde297a132081d21a"
+        }
+      ],
+      "checked_on": "2026-12-15"
+    },
+    "R12": {
+      "revision": 2,
+      "source_sha256": "2504c968f7a013849521f6bdf6993877c70ef17677c068b5dcdca791cb5293bb",
+      "disposition": "adapted",
+      "layer": "core",
+      "owners": [
+        {
+          "path": "AGENTS.md",
+          "section": "Working rules",
+          "sha256": "6a0b41c99374e524540f9af08c0accdd0bb499a77e172f5bde297a132081d21a"
+        }
+      ],
+      "checked_on": "2026-12-15"
+    },
+    "R13": {
+      "revision": 2,
+      "source_sha256": "6b69f715b9e4bdf76d0babbc1c517ef1d45160cf492fde2a7a24178bf0eb2e74",
+      "disposition": "adapted",
+      "layer": "core",
+      "owners": [
+        {
+          "path": "AGENTS.md",
+          "section": "Working rules",
+          "sha256": "6a0b41c99374e524540f9af08c0accdd0bb499a77e172f5bde297a132081d21a"
+        }
+      ],
+      "checked_on": "2026-12-15"
+    },
+    "R14": {
+      "revision": 2,
+      "source_sha256": "a79e01e2719398af067b4c317c9d273a62fcc902ebf6daaa4a53c5b71c9029c3",
+      "disposition": "adapted",
+      "layer": "core",
+      "owners": [
+        {
+          "path": "AGENTS.md",
+          "section": "Working rules",
+          "sha256": "6a0b41c99374e524540f9af08c0accdd0bb499a77e172f5bde297a132081d21a"
+        },
+        {
+          "path": "AGENTS.md",
+          "section": "Docs and agent files",
+          "sha256": "0a1d3abc9d8bb05731de94b1c836981c40538ce21791cf6442a97a2d292591ca"
+        }
+      ],
+      "checked_on": "2026-12-15"
+    },
+    "R15": {
+      "revision": 2,
+      "source_sha256": "b88e983a83124e2730cae47d19ca11f20ea8d147ff4a46195c17d7ff0d377137",
+      "disposition": "adapted",
+      "layer": "core",
+      "owners": [
+        {
+          "path": "AGENTS.md",
+          "section": "Docs and agent files",
+          "sha256": "0a1d3abc9d8bb05731de94b1c836981c40538ce21791cf6442a97a2d292591ca"
+        }
+      ],
+      "checked_on": "2026-12-15"
+    },
+    "R16": {
+      "revision": 2,
+      "source_sha256": "0dad8fc3753bbe1ec7460c9405fdefb1d9e3d6bc32d31d3925ed3c3b0aa82d2e",
+      "disposition": "adapted",
+      "layer": "core",
+      "owners": [
+        {
+          "path": "AGENTS.md",
+          "section": "Docs and agent files",
+          "sha256": "0a1d3abc9d8bb05731de94b1c836981c40538ce21791cf6442a97a2d292591ca"
+        },
+        {
+          "path": "CLAUDE.md",
+          "section": null,
+          "sha256": "336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49"
+        }
+      ],
+      "checked_on": "2026-12-15"
+    },
+    "R17": {
+      "revision": 2,
+      "source_sha256": "b14661960daad678cbaffab75dac7cc71632186ba914af6d090b2f1489848994",
+      "disposition": "adapted",
+      "layer": "core",
+      "owners": [
+        {
+          "path": "AGENTS.md",
+          "section": "Working rules",
+          "sha256": "6a0b41c99374e524540f9af08c0accdd0bb499a77e172f5bde297a132081d21a"
+        }
+      ],
+      "checked_on": "2026-12-15"
+    },
+    "R18": {
+      "revision": 3,
+      "source_sha256": "2241940e2f420c565e1d9f60990b022a2c97da9fb94f59a9152cec5c62fc8a1a",
+      "disposition": "adapted",
+      "layer": "core",
+      "owners": [
+        {
+          "path": "AGENTS.md",
+          "section": "Working rules",
+          "sha256": "6a0b41c99374e524540f9af08c0accdd0bb499a77e172f5bde297a132081d21a"
+        }
+      ],
+      "checked_on": "2026-12-15"
+    },
+    "R19": {
+      "revision": 1,
+      "source_sha256": "6aedb6be6a471d4e80bf41b5c0857b45b028427ed335dc57c4a5982bc8be7d99",
+      "disposition": "adapted",
+      "layer": "core",
+      "owners": [
+        {
+          "path": "AGENTS.md",
+          "section": "Python and tests",
+          "sha256": "cb423ed6158eeaf6f7efa616e37a6ccb61478d4633ec00a7ca6583031e9b3b2d"
+        }
+      ],
+      "checked_on": "2026-12-15"
+    },
+    "R20": {
+      "revision": null,
+      "source_sha256": null,
+      "disposition": "pending",
+      "layer": null,
+      "owners": [],
+      "checked_on": "2026-12-15"
+    }
+  }
+}
