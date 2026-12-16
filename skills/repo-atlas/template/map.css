@@ -1,4 +1,4 @@
-/* trailhead-map page. The look is fixed for every repo; positions come from layout data. */
+/* repo-atlas page. The look is fixed for every repo; positions come from layout data. */
 
 :root {
   --font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;

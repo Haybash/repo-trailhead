@@ -1,9 +1,9 @@
 # map.json format
 
 `map.json` is the map of one repository: its boxes, how they group and how they connect. The
-agent writes it by following `skills/trailhead-map/SKILL.md`, or a person edits it by hand.
+agent writes it by following `skills/repo-atlas/SKILL.md`, or a person edits it by hand.
 `trailhead check` validates it against `facts.json`, and `trailhead render` turns it into the
-page. It lives with the page in `<repo>/docs/trailhead/map.json`, and later tools (the quiz) read
+page. It lives with the page in `<repo>/docs/repo-atlas/map.json`, and later tools (the quiz) read
 it too.
 
 The map shows structure, never values: no account numbers, amounts, tokens, emails or personal

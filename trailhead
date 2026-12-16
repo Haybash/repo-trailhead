@@ -7,7 +7,7 @@
                               then draw the page       → <out>/map.html and <out>/map.svg
 
 By default the work folder is <repo>/.trailhead (keep it git-ignored in that repo) and the
-output folder is <repo>/docs/trailhead. Pass --work and --out to use other folders, for
+output folder is <repo>/docs/repo-atlas. Pass --work and --out to use other folders, for
 example a scratch folder.
 
 Exit codes: 0 success, 1 the map has problems, 2 the command couldn't run.
@@ -24,7 +24,7 @@ from pathlib import Path
 
 HOME = Path(__file__).resolve().parent
 sys.path.insert(0, str(HOME / "shared" / "scan"))
-sys.path.insert(0, str(HOME / "skills" / "trailhead-map" / "scripts"))
+sys.path.insert(0, str(HOME / "skills" / "repo-atlas" / "scripts"))
 
 import check_map
 import render
@@ -32,7 +32,7 @@ import scan
 
 LUCIDE_DIR = HOME / "node_modules" / "lucide-static"
 ELK_DIR = HOME / "node_modules" / "elkjs"
-LAYOUT_SCRIPT = HOME / "skills" / "trailhead-map" / "scripts" / "layout.mjs"
+LAYOUT_SCRIPT = HOME / "skills" / "repo-atlas" / "scripts" / "layout.mjs"
 
 
 class CommandError(Exception):
@@ -44,7 +44,7 @@ def _work_dir(args: argparse.Namespace) -> Path:
 
 
 def _out_dir(args: argparse.Namespace) -> Path:
-    return args.out if args.out is not None else args.repo / "docs" / "trailhead"
+    return args.out if args.out is not None else args.repo / "docs" / "repo-atlas"
 
 
 def _read_json(path: Path, hint: str) -> object:
@@ -73,7 +73,7 @@ def _checked_map(args: argparse.Namespace) -> tuple[dict, dict, list[str]]:
     """Read map.json and facts.json; return the map, the facts and the map's problems."""
     work = _work_dir(args)
     facts = _read_json(work / "facts.json", "run `trailhead scan` first")
-    map_data = _read_json(_out_dir(args) / "map.json", "write the map first (see the trailhead-map skill)")
+    map_data = _read_json(_out_dir(args) / "map.json", "write the map first (see the repo-atlas skill)")
     try:
         icons = check_map.lucide_icon_names(LUCIDE_DIR)
     except FileNotFoundError as err:
@@ -150,7 +150,7 @@ def build_parser() -> argparse.ArgumentParser:
         command.add_argument("repo", type=Path, help="root of the git repo")
         command.add_argument("--work", type=Path, help="work folder (default: <repo>/.trailhead)")
         if with_out:
-            command.add_argument("--out", type=Path, help="output folder (default: <repo>/docs/trailhead)")
+            command.add_argument("--out", type=Path, help="output folder (default: <repo>/docs/repo-atlas)")
         command.set_defaults(func=func, command_name=name)
 
     add("scan", "collect facts about a repo into facts.json", cmd_scan, with_out=False)

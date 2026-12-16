@@ -13,7 +13,7 @@ from pathlib import Path
 from fixture_repos import FIXTURES, ROOT, make_fixture_repo
 
 sys.path.insert(0, str(ROOT / "shared" / "scan"))
-sys.path.insert(0, str(ROOT / "skills" / "trailhead-map" / "scripts"))
+sys.path.insert(0, str(ROOT / "skills" / "repo-atlas" / "scripts"))
 import check_map
 import scan
 

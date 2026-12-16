@@ -1,7 +1,7 @@
 # Roadmap
 
 Future tools and features, listed only. None of these are built in the MVP, which is the
-`trailhead-map` skill ([docs/PLAN.md](docs/PLAN.md)).
+`repo-atlas` skill ([docs/PLAN.md](docs/PLAN.md)).
 
 | Tool or feature | Idea | Reuses |
 |---|---|---|

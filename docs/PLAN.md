@@ -26,7 +26,7 @@ The reader is someone new to the repo who wants its shape before its details. Th
 
 Goals for the MVP:
 
-- One skill, `trailhead-map`, that any agent able to run shell commands can use. That includes Claude Code and GitHub Copilot.
+- One skill, `repo-atlas`, that any agent able to run shell commands can use. That includes Claude Code and GitHub Copilot.
 - A single self-contained HTML page per repo that works offline and has three depth levels.
 - A map grounded in facts, where every box points to real files and a check rejects any box that doesn't.
 - The same polished look on every run, whatever the repo.
@@ -60,6 +60,7 @@ These were settled in the design discussion on 2026-12-15. Don't reopen them wit
 | D12 | The repo adopts only the core of AI Guidance Toolkit 2.8.0 for now. | Essentials first. More rules can come later. |
 | D13 | Building starts directly from this plan, with no PRD. Bugs are fixed as they turn up during real use. | Speed to a working MVP. |
 | D14 | The skill is the single entry point. Saying "map this repo" makes the agent run the whole process, from scan to finished page. A small `trailhead` command runs the scripted steps (`scan`, `check`, `render`) without AI, and the skill calls that same command for those steps. Grouping is the only step that needs AI. | A person can edit `map.json` by hand and rebuild the page without an AI session. Later automated checks, such as the staleness check, can use it. There is one code path, not two. |
+| D15 | The skill is named `repo-atlas`, and its page goes into the mapped repo's `docs/repo-atlas/`. The repo keeps its name, `repo-trailhead`, and so do the `trailhead` command and the `.trailhead/` working folder. | Decided by the owner during M6 (2026-12-15): the skill's name says what it makes, a map of the repo. Renaming the repo, the command or the working folder would gain nothing. |
 
 ## How it works
 
@@ -79,7 +80,7 @@ target repo ──► 1. scan.py ──► facts.json          (scripts: certain
                  5. render.py + template ──► map.html (+ map.svg of level 1)
 ```
 
-The output goes into the target repo under `docs/trailhead/`. That folder holds `map.html` and `map.json`, which the quiz will reuse later, plus an optional `map.svg` that a README can embed. The files `facts.json` and `layout.json` are intermediate and go in `.trailhead/`, which should be git-ignored in the target repo.
+The output goes into the target repo under `docs/repo-atlas/`. That folder holds `map.html` and `map.json`, which the quiz will reuse later, plus an optional `map.svg` that a README can embed. The files `facts.json` and `layout.json` are intermediate and go in `.trailhead/`, which should be git-ignored in the target repo.
 
 ### The three depth levels
 
@@ -110,7 +111,7 @@ repo-trailhead/
 │       ├── facts.schema.md    the facts.json format
 │       └── map.schema.md      the map.json format (the quiz reads this too)
 ├── skills/
-│   └── trailhead-map/
+│   └── repo-atlas/
 │       ├── SKILL.md           agent instructions: run, group, check, render
 │       ├── scripts/
 │       │   ├── check_map.py   validates map.json against facts.json
@@ -210,7 +211,7 @@ This is the heart of the tool. Spend the most care here.
 
 `quote` and `children` are optional. A `children` sub-map has the same shape and the same limits. `tone` is a whole number from 1 to 6 and picks one of the template's six group colours.
 
-**`skills/trailhead-map/SKILL.md`** tells the agent how to run the steps and how to group:
+**`skills/repo-atlas/SKILL.md`** tells the agent how to run the steps and how to group:
 
 1. Run `trailhead scan`, then read `facts.json` and the top README before anything else.
 2. Find the repo's purpose in one line, using the README's own words where possible.
@@ -274,7 +275,7 @@ Judge the narrow layout from the 390 px screenshots, not from the layout numbers
 
 ### M5: Install for Claude Code and Copilot
 
-1. `install.sh` links `skills/trailhead-map` into `~/.claude/skills/` and `~/.copilot/skills/`, runs `npm ci` once, and has a `--check` mode. Copy the approach of `~/.claude/lenses/copilot.sh`.
+1. `install.sh` links `skills/repo-atlas` into `~/.claude/skills/` and `~/.copilot/skills/`, runs `npm ci` once, and has a `--check` mode. Copy the approach of `~/.claude/lenses/copilot.sh`.
 2. Add `.claude-plugin/plugin.json` and `marketplace.json`, following the lenses repo.
 3. README sections: install; run ("map this repo" in Claude Code or Copilot, the main way); where the output goes; how to embed `map.svg` and link `map.html` from a README; and "Edit and rebuild without AI" (change `map.json` by hand, then run `trailhead check` and `trailhead render`).
 
@@ -317,4 +318,4 @@ Listed only. None of these are built in the MVP.
 
 ## Open questions
 
-- When IBKR's generated map goes into IBKR's `docs/trailhead/`. The owner approves the timing during M6.
+- When IBKR's generated map goes into IBKR's `docs/repo-atlas/`. The owner approves the timing during M6.

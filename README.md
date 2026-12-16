@@ -2,7 +2,7 @@
 
 Tools that help someone new to a repository see its shape before its details.
 
-The first tool is **trailhead-map**, a skill for coding agents. Ask your agent to "map this
+The first tool is **repo-atlas**, a skill for coding agents. Ask your agent to "map this
 repo" and it produces one self-contained web page: a calm map of how the repo's parts fit
 together, where every box links to the real files and docs behind it. The page works offline and
 has three depth levels: Overview, Details and Sources.
@@ -19,7 +19,7 @@ Status: in development. The build plan is [docs/PLAN.md](docs/PLAN.md), and futu
 ## Install
 
 1. Clone this repo anywhere.
-2. From the repo root, run `./install.sh`. It links the `trailhead-map` skill into
+2. From the repo root, run `./install.sh`. It links the `repo-atlas` skill into
    `~/.claude/skills/` (Claude Code) and `~/.copilot/skills/` (GitHub Copilot), and runs `npm ci`
    once for the two pinned packages: elkjs for the layout and lucide-static for the icons.
 3. Run `./install.sh --check` at any time to see what is missing or stale. It changes nothing.
@@ -42,9 +42,9 @@ In the mapped repo:
 
 | Path | What it is | Commit it? |
 |---|---|---|
-| `docs/trailhead/map.html` | The page. One file, works offline. | Yes |
-| `docs/trailhead/map.json` | The map itself: boxes, groups, arrows, quotes, sources. | Yes |
-| `docs/trailhead/map.svg` | A still image of the top screen, for READMEs. | Yes, if you embed it |
+| `docs/repo-atlas/map.html` | The page. One file, works offline. | Yes |
+| `docs/repo-atlas/map.json` | The map itself: boxes, groups, arrows, quotes, sources. | Yes |
+| `docs/repo-atlas/map.svg` | A still image of the top screen, for READMEs. | Yes, if you embed it |
 | `.trailhead/` | Working files (`facts.json`, `layout.json`). | No: add it to `.gitignore` |
 
 To put the output somewhere else first, for example a scratch folder to review, ask the agent to
@@ -53,7 +53,7 @@ use one, or pass `--work <folder> --out <folder>` to the commands below.
 ## Show the map in a README
 
 ```markdown
-[![Map of this repo](docs/trailhead/map.svg)](docs/trailhead/map.html)
+[![Map of this repo](docs/repo-atlas/map.svg)](docs/repo-atlas/map.html)
 ```
 
 The image follows the reader's light or dark mode. GitHub shows `map.html` as source code, not

@@ -8,7 +8,7 @@ and don't reopen a decision without new information.
 
 - `shared/`: code every tool uses. `shared/scan/scan.py` collects facts about a target repo;
   `shared/schema/` holds the `facts.json` and `map.json` formats.
-- `skills/trailhead-map/`: the map skill. `SKILL.md` (agent steps), `scripts/` (check, layout,
+- `skills/repo-atlas/`: the map skill. `SKILL.md` (agent steps), `scripts/` (check, layout,
   render) and `template/` (the page look).
 - `trailhead`: the command for the scripted steps (`scan`, `check`, `render`), with no AI.
 - `tests/`: stdlib `unittest`, with sample repos in `tests/fixtures/`. Run all tests with

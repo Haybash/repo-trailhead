@@ -1,4 +1,4 @@
-/* trailhead-map page: draws the current screen from precomputed positions and handles the
+/* repo-atlas page: draws the current screen from precomputed positions and handles the
    depth switch, side card, breadcrumb and URL hash (#[screen/]level[/box]). No libraries.
    All repo text is set with textContent, never parsed as HTML. */
 (function () {

@@ -2,14 +2,14 @@
 register: product
 ---
 
-# Product: trailhead-map pages
+# Product: repo-atlas pages
 
 Context for the impeccable design skill. It covers the page `trailhead render` produces, not
 this repo's README or docs.
 
 ## Product purpose
 
-trailhead-map turns a repository into one self-contained web page: a calm visual map of how the
+repo-atlas turns a repository into one self-contained web page: a calm visual map of how the
 repo's parts fit together. Every box links to the real files and docs behind it. The page
 replaces the first hour a newcomer spends reading markdown files that link to each other with no
 overview. It's a starting point that leads into the real docs, not a replacement for them.

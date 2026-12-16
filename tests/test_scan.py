@@ -50,7 +50,7 @@ class TrackedFilesOnlyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             repo = make_repo(Path(tmp) / "r", {
                 "README.md": "# R\n\nA repo.\n",
-                "docs/trailhead/map.json": "{}\n",
+                "docs/repo-atlas/map.json": "{}\n",
                 ".trailhead/facts.json": "{}\n",
             })
             paths = [f["path"] for f in scan.scan_repo(repo)["files"]]

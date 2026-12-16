@@ -1,5 +1,5 @@
 ---
-name: trailhead-map
+name: repo-atlas
 description: One calm, self-contained map page per repository, the same look for every repo.
 colors:
   slate-ink: "oklch(25% 0.035 250)"
@@ -83,9 +83,9 @@ components:
     padding: "24px"
 ---
 
-# Design System: trailhead-map
+# Design System: repo-atlas
 
-The template lives in `skills/trailhead-map/template/` (`map.html`, `map.css`, `map.js`). The
+The template lives in `skills/repo-atlas/template/` (`map.html`, `map.css`, `map.js`). The
 tokens above are the light-mode values in `map.css`; dark mode redefines the same roles there.
 Product context is in [PRODUCT.md](PRODUCT.md).
 

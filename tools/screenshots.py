@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Screenshot a rendered trailhead map page, for people building the tool.
+"""Screenshot a rendered repo-atlas map page, for people building the tool.
 
 Takes up to twelve screenshots: 1280 px and 390 px wide, light and dark, each of the
 Overview, with a card open, and with a sub-map open (when the map has one). While it does that, it collects problems:
@@ -198,7 +198,7 @@ def take_screenshots(sync_playwright: Callable[[], Any], page_path: Path, out: P
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     """Read the command line."""
-    parser = argparse.ArgumentParser(description="Screenshot a rendered trailhead map page.")
+    parser = argparse.ArgumentParser(description="Screenshot a rendered repo-atlas map page.")
     parser.add_argument("page", type=Path, help="the map.html file to screenshot")
     parser.add_argument("--out", type=Path, help="folder for the screenshots (default: a new temp folder)")
     parser.add_argument("--card", help="id of the top-level box to open as a card")

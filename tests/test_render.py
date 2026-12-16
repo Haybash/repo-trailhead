@@ -19,11 +19,11 @@ from pathlib import Path
 
 from fixture_repos import FIXTURES, ROOT, make_fixture_repo
 
-sys.path.insert(0, str(ROOT / "skills" / "trailhead-map" / "scripts"))
+sys.path.insert(0, str(ROOT / "skills" / "repo-atlas" / "scripts"))
 import render
 
 TRAILHEAD = ROOT / "trailhead"
-LAYOUT = ROOT / "skills" / "trailhead-map" / "scripts" / "layout.mjs"
+LAYOUT = ROOT / "skills" / "repo-atlas" / "scripts" / "layout.mjs"
 LUCIDE = ROOT / "node_modules" / "lucide-static"
 HAS_NODE = shutil.which("node") is not None and (ROOT / "node_modules" / "elkjs").is_dir()
 NEEDS_NODE = unittest.skipUnless(HAS_NODE, "the layout step needs Node.js and `npm ci`")
@@ -383,7 +383,7 @@ class RenderUnitTest(unittest.TestCase):
         tricky = "Ends </script><b>here</b> and says __CSS__ & __DATA__"
         self.map["nodes"][0]["purpose"] = tricky
         self.map["repo"]["purpose"] = tricky
-        links = render.link_targets(self.map, self.facts, Path("/repo"), Path("/repo/docs/trailhead"))
+        links = render.link_targets(self.map, self.facts, Path("/repo"), Path("/repo/docs/repo-atlas"))
         page = render.render_page(self.map, self.layout, self.facts, links, LUCIDE)
         self.assertNotIn("</script><b>", page)
         self.assertEqual(page.count("</script>"), 2)  # the data block and the page script
@@ -391,14 +391,14 @@ class RenderUnitTest(unittest.TestCase):
         self.assertIn("Ends &lt;/script&gt;&lt;b&gt;here", page)
 
     def test_relative_links_from_the_output_folder(self) -> None:
-        links = render.link_targets(self.map, self.facts, Path("/repo"), Path("/repo/docs/trailhead"))
+        links = render.link_targets(self.map, self.facts, Path("/repo"), Path("/repo/docs/repo-atlas"))
         self.assertEqual(links["README.md"], "../../README.md")
         self.assertEqual(links["docs/reference"], "../reference")
 
     def test_github_links_use_blob_for_files_tree_for_folders_and_keep_anchors(self) -> None:
         self.facts["repo"]["github_url"] = "https://github.com/example-org/handbook"
         self.map["nodes"][1]["quote"]["source"] = "docs/guide.md#safety-talk"
-        links = render.link_targets(self.map, self.facts, Path("/repo"), Path("/repo/docs/trailhead"))
+        links = render.link_targets(self.map, self.facts, Path("/repo"), Path("/repo/docs/repo-atlas"))
         base = "https://github.com/example-org/handbook"
         self.assertEqual(links["README.md"], f"{base}/blob/{'a' * 40}/README.md")
         self.assertEqual(links["docs/reference"], f"{base}/tree/{'a' * 40}/docs/reference")

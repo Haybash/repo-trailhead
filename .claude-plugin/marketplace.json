@@ -10,7 +10,7 @@
     {
       "name": "repo-trailhead",
       "source": "./",
-      "description": "Ask \"map this repo\" and get one calm, offline web page that shows how a repository's parts fit together, with every box linked to the real files and docs behind it."
+      "description": "Its repo-atlas skill: ask \"map this repo\" and get one calm, offline web page that shows how a repository's parts fit together, with every box linked to the real files and docs behind it."
     }
   ]
 }

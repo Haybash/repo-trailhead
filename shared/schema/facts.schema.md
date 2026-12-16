@@ -10,7 +10,7 @@ called. Lists are sorted, so the same commit always gives the same file.
 ## What the scanner reads
 
 - **Only tracked files**, as `git ls-files` lists them. Git-ignored and untracked files are never
-  opened or listed. Files under `.trailhead/` and `docs/trailhead/` (the map's own work and output
+  opened or listed. Files under `.trailhead/` and `docs/repo-atlas/` (the map's own work and output
   folders) are left out too.
 - **Not** files over 1 MB, binary files (a zero byte in the first 8 KB), symlinks or submodules.
   They are listed in `files` with a `skipped` reason, but never read.

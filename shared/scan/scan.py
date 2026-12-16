@@ -25,7 +25,7 @@ MAX_INTRO_CHARS = 600
 MAX_COMMAND_CHARS = 200
 
 # The map's own output and work folders are never part of the facts.
-EXCLUDED_PREFIXES = (".trailhead/", "docs/trailhead/")
+EXCLUDED_PREFIXES = (".trailhead/", "docs/repo-atlas/")
 
 MARKDOWN_EXTS = {".md", ".markdown", ".mdx"}
 PYTHON_EXTS = {".py"}

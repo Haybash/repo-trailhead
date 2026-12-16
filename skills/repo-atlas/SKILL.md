@@ -1,9 +1,9 @@
 ---
-name: trailhead-map
+name: repo-atlas
 description: Builds a one-screen visual map of a repository, a self-contained HTML page showing how its parts fit together, with every box linked to the real files and docs behind it. Use when asked to map, visualise or give an overview of a repository's structure, for example "map this repo".
 ---
 
-# trailhead-map
+# repo-atlas
 
 Make a calm, one-screen map of a repository for someone new to it. Scripts collect the facts and
 draw the page. Your job is the judgment in the middle: choosing the boxes, naming them and
@@ -21,7 +21,7 @@ connecting them, in `map.json`. Run every step yourself, from scan to finished p
   in `$SKILL_DIR/../..`.
 - **The repo** is the root of the git repo the user wants mapped (`REPO` below), usually the
   current workspace.
-- **Folders.** By default facts go to `REPO/.trailhead/` and the page to `REPO/docs/trailhead/`.
+- **Folders.** By default facts go to `REPO/.trailhead/` and the page to `REPO/docs/repo-atlas/`.
   If the user wants the output somewhere else (for example a scratch folder, to review it before
   it goes into the repo), add `--work <folder>` and `--out <folder>` to every command, and write
   `map.json` into the `--out` folder. Suggest adding `.trailhead/` to the repo's `.gitignore`, but
