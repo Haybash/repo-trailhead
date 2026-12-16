@@ -120,7 +120,8 @@ The map must stay true: never trade truth for tidy lines.
 
 When the output folder already holds a `map.json`, `trailhead scan` saves it in the work folder
 as `previous.json`: `map` is the last run's map, `commit` its commit and `changed` the repo paths
-changed since (`null` when that can't be told). Read it before anything else, and start from
+changed since (`null` when that can't be told: `scan` then warns that the old commit isn't in
+the repo, as after a history rewrite). Read it before anything else, and start from
 that map, not from a blank page:
 
 - Keep every group name, box id, order and wording for parts of the repo that haven't changed.

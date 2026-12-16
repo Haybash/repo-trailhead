@@ -132,4 +132,6 @@ It reports every problem, one per line, and fails if there is any:
 - the fields above are present with the right types, node ids and group ids are each unique and
   well formed,
   `repo.commit` matches the `facts.json` commit, and `generated_on` is a real date. (`trailhead
-  render` re-draws a map made at an older commit as it is, with a note; every other rule holds.)
+  render` re-draws a map made at an older commit as it is, with a note; every other rule holds.
+  `scan`, `check` and `render` also warn, without failing, when `repo.commit` isn't on the
+  history of the repo's HEAD or the repo doesn't hold it.)

@@ -588,5 +588,78 @@ class KeepPreviousMapTests(unittest.TestCase):
         self.assertFalse((self.work / "previous.json").exists())
 
 
+
+class CommitHistoryWarningTests(unittest.TestCase):
+    """scan, check and render warn once, without failing for it, when the map's commit isn't
+    on the history of the repo's HEAD: after a history rewrite (same trees, new commit ids)
+    the old commit is left behind here, and a fresh clone doesn't have it at all."""
+
+    WARNING = "warning: map.json's repo.commit"
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.parent = Path(tmp.name)
+        self.repo = make_fixture_repo("mixed", self.parent)
+        self.work, self.out = self.parent / "work", self.parent / "out"
+        self.out.mkdir()
+        self.made = git(self.repo, "rev-parse", "HEAD").strip()
+        data = copy.deepcopy(GOOD_MAP)
+        data["repo"]["commit"] = self.made
+        (self.out / "map.json").write_text(json.dumps(data), encoding="utf-8")
+
+    def run_trailhead(self, command: str, repo: Path | None = None) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, str(ROOT / "trailhead"), command, str(repo or self.repo),
+                               "--work", str(self.work), "--out", str(self.out)], capture_output=True, text=True)
+
+    def rewrite(self) -> None:
+        """Rewrite HEAD with a new author email only; the tree stays the same."""
+        git(self.repo, "commit", "-q", "--amend", "--no-edit", "--author=Fixture <rewritten@example.invalid>")
+        new = git(self.repo, "rev-parse", "HEAD").strip()
+        self.assertNotEqual(new, self.made)
+        self.assertEqual(git(self.repo, "rev-parse", f"{new}^{{tree}}"), git(self.repo, "rev-parse", f"{self.made}^{{tree}}"))
+
+    def assert_warned_once(self, result: subprocess.CompletedProcess, reason: str) -> None:
+        self.assertEqual(result.stderr.count(self.WARNING), 1, result.stderr)
+        self.assertIn(f"repo.commit ({self.made[:7]}) {reason}", result.stderr)
+        self.assertIn("Rerun the skill to record the current commit", result.stderr)
+
+    def record(self) -> dict:
+        return json.loads((self.work / "previous.json").read_text(encoding="utf-8"))
+
+    def test_a_commit_on_the_history_gets_no_warning(self) -> None:
+        for command in ("scan", "check"):
+            with self.subTest(command=command):
+                result = self.run_trailhead(command)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertNotIn(self.WARNING, result.stderr)
+
+    def test_a_rewritten_commit_with_the_same_tree_warns_once_in_each_command(self) -> None:
+        self.rewrite()
+        scanned = self.run_trailhead("scan")
+        self.assertEqual(scanned.returncode, 0, scanned.stderr)
+        self.assert_warned_once(scanned, "isn't on the history of HEAD")
+        self.assertEqual(self.record()["changed"], [])  # this clone still holds the old commit
+        checked = self.run_trailhead("check")
+        self.assert_warned_once(checked, "isn't on the history of HEAD")
+        self.assertIn("doesn't match facts.json", checked.stdout)
+        drawn = self.run_trailhead("render")
+        self.assertEqual(drawn.returncode, 0, drawn.stdout + drawn.stderr)
+        self.assert_warned_once(drawn, "isn't on the history of HEAD")
+        self.assertEqual(json.loads((self.out / "map.json").read_text("utf-8"))["repo"]["commit"], self.made)
+
+    def test_a_commit_missing_from_a_fresh_clone_warns_once_and_scan_says_nothing_is_held(self) -> None:
+        self.rewrite()
+        clone = self.parent / "clone"
+        git(self.parent, "clone", "-q", "--no-local", str(self.repo), str(clone))
+        scanned = self.run_trailhead("scan", clone)
+        self.assertEqual(scanned.returncode, 0, scanned.stderr)
+        self.assert_warned_once(scanned, "isn't in this repo")
+        self.assertIn("can't tell what changed since it, so a rerun holds nothing to this map", scanned.stderr)
+        self.assertNotIn("found a previous map, but", scanned.stderr)
+        self.assertIsNone(self.record()["changed"])
+        self.assert_warned_once(self.run_trailhead("check", clone), "isn't in this repo")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -137,6 +137,31 @@ def changed_since(repo: Path, commit: str) -> list[str] | None:
     return sorted({p for p in since.split("\0") if p})
 
 
+def commit_standing(repo: Path, commit: object) -> str:
+    """Where `commit` stands in `repo`'s history: "ancestor" when it is HEAD or an ancestor of
+    HEAD; "elsewhere" when the repo holds it but HEAD's history doesn't (a rewritten history
+    leaves the old commit behind until git prunes it, on this machine only); "missing" when the
+    repo doesn't hold it or it isn't a commit id. Raises ScanError when `repo` isn't a git repo."""
+    if not isinstance(commit, str) or not COMMIT_ID.fullmatch(commit):
+        return "missing"
+    root = _repo_root(repo)
+    if not _git_succeeds(root, "cat-file", "-e", f"{commit}^{{commit}}"):
+        return "missing"
+    return "ancestor" if _git_succeeds(root, "merge-base", "--is-ancestor", commit, "HEAD") else "elsewhere"
+
+
+def _git_succeeds(root: Path, *args: str) -> bool:
+    """Run a git command that answers yes or no by its exit code (0 yes, 1 no; cat-file -e
+    answers no with any failure). Raises ScanError when merge-base fails outright."""
+    try:
+        code = subprocess.run(["git", "-C", str(root), *args], capture_output=True, check=False).returncode
+    except FileNotFoundError as err:
+        raise ScanError("git is not installed or not on PATH") from err
+    if code > 1 and args[0] == "merge-base":
+        raise ScanError(f"git {' '.join(args)} failed with exit code {code}")
+    return code == 0
+
+
 def _repo_root(repo: Path) -> Path:
     if not repo.is_dir():
         raise ScanError(f"not a folder: {repo}")

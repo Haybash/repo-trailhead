@@ -166,5 +166,58 @@ class ScanCommandTests(unittest.TestCase):
         self.assertIn("not a git repository", result.stderr)
 
 
+
+class CommitStandingTests(unittest.TestCase):
+    """scan.commit_standing says whether a map's commit is on the history of the repo's HEAD,
+    left behind by a history rewrite, or missing (as in a fresh clone after a rewrite)."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.parent = Path(tmp.name)
+        self.repo = make_repo(self.parent / "repo", {"README.md": "# Repo\n"})
+        self.first = git(self.repo, "rev-parse", "HEAD").strip()
+        (self.repo / "notes.md").write_text("Notes\n", encoding="utf-8")
+        git(self.repo, "add", "notes.md")
+        git(self.repo, "commit", "-qm", "Notes")
+        self.head = git(self.repo, "rev-parse", "HEAD").strip()
+
+    def rewrite(self) -> str:
+        """Rewrite HEAD with a new author email only, as a history rewrite does; return the new
+        commit, whose tree is the old one's."""
+        git(self.repo, "commit", "-q", "--amend", "--no-edit", "--author=Fixture <rewritten@example.invalid>")
+        new = git(self.repo, "rev-parse", "HEAD").strip()
+        self.assertNotEqual(new, self.head)
+        self.assertEqual(git(self.repo, "rev-parse", f"{new}^{{tree}}"), git(self.repo, "rev-parse", f"{self.head}^{{tree}}"))
+        return new
+
+    def test_head_and_its_ancestors_are_on_the_history(self) -> None:
+        self.assertEqual(scan.commit_standing(self.repo, self.head), "ancestor")
+        self.assertEqual(scan.commit_standing(self.repo, self.first), "ancestor")
+        self.assertEqual(scan.commit_standing(self.repo, self.first[:7]), "ancestor")
+
+    def test_a_rewritten_commit_with_the_same_tree_is_left_behind(self) -> None:
+        new = self.rewrite()
+        self.assertEqual(scan.commit_standing(self.repo, self.head), "elsewhere")
+        self.assertEqual(scan.commit_standing(self.repo, new), "ancestor")
+        self.assertEqual(scan.commit_standing(self.repo, self.first), "ancestor")
+
+    def test_a_fresh_clone_after_a_rewrite_is_missing_the_old_commit(self) -> None:
+        self.rewrite()
+        clone = self.parent / "clone"
+        git(self.parent, "clone", "-q", "--no-local", str(self.repo), str(clone))
+        self.assertEqual(scan.commit_standing(clone, self.head), "missing")
+        self.assertIsNone(scan.changed_since(clone, self.head))
+
+    def test_an_unknown_commit_or_a_non_id_is_missing(self) -> None:
+        for commit in ("0" * 40, "--output=elsewhere", "", None, 7):
+            with self.subTest(commit=commit):
+                self.assertEqual(scan.commit_standing(self.repo, commit), "missing")
+
+    def test_a_folder_that_is_not_a_repo_fails(self) -> None:
+        with self.assertRaisesRegex(scan.ScanError, "not a git repository"):
+            scan.commit_standing(self.parent, self.head)
+
+
 if __name__ == "__main__":
     unittest.main()

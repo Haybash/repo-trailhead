@@ -90,6 +90,10 @@ couldn't run.
 After a layout or link fix in this repo, re-draw existing maps with `./trailhead scan <repo>` then
 `./trailhead render <repo>`: the `drawn_by` stamp shows which maps were drawn before the fix. A map
 made at an older commit is re-drawn as it is, with a note; `check` still asks for a skill rerun.
+`scan`, `check` and `render` warn, once each, when the map's `repo.commit` isn't on the history of
+the repo's HEAD, or the repo doesn't hold it (after a history rewrite, say): the footer's link to
+that commit breaks, and a clone without that commit can't tell what changed since it, so a rerun
+holds nothing to the old map. Only a skill rerun records the current commit.
 
 ## Development
 

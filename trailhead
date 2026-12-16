@@ -15,11 +15,13 @@ output folder is <repo>/docs/repo-atlas. Pass --work and --out to use other fold
 example a scratch folder; map.json is read from (and written back to) the output folder.
 
 check (and render) hold a rerun to the previous map: a box whose files didn't change keeps
-its id, place and wording. render sets map.json's repo.generated_on to today. The layout step
-searches the row orders itself and falls back to a column layout where that meets the line rules
-better. When the layout still fails the line checks (line_checks.py), render prints each failed
-check and draws nothing; --fallback-layout uses the column layout on every screen, and
---draw-anyway draws the page despite the problems, with a warning.
+its id, place and wording. scan, check and render warn when the map's commit isn't on the
+history of the repo's HEAD (for example after a history rewrite). render sets map.json's
+repo.generated_on to today. The layout step searches the row orders itself and falls back to a
+column layout where that meets the line rules better. When the layout still fails the line checks
+(line_checks.py), render prints each failed check and draws nothing; --fallback-layout uses the
+column layout on every screen, and --draw-anyway draws the page despite the problems, with a
+warning.
 
 Exit codes: 0 success, 1 the map has problems, 2 the command couldn't run.
 """
@@ -94,26 +96,58 @@ def cmd_scan(args: argparse.Namespace) -> int:
 
 def save_previous(args: argparse.Namespace) -> None:
     """Save the map already in the output folder, if any, as <work>/previous.json, with its
-    commit and the paths changed since, so check holds a rerun to the parts that didn't change.
-    With no map there, remove an old record."""
+    commit and the paths changed since, so check holds a rerun to the parts that didn't change;
+    warn when that commit isn't on the history of the repo's HEAD. With no map there, remove an
+    old record."""
     record = _work_dir(args) / "previous.json"
     map_path = _out_dir(args) / "map.json"
     if not map_path.exists():
         record.unlink(missing_ok=True)
         return
     old = _read_json(map_path, "")
-    commit = old.get("repo", {}).get("commit") if isinstance(old, dict) and isinstance(old.get("repo"), dict) else None
+    commit = map_commit(old)
     try:
         changed = scan.changed_since(args.repo, commit)
     except scan.ScanError as err:
         raise CommandError(str(err)) from err
     record.write_text(json.dumps({"commit": commit, "changed": changed, "map": old}, indent=1) + "\n", encoding="utf-8")
-    if changed is None:
-        print(f"trailhead scan: found a previous map, but can't tell what changed since its commit "
-              f"({commit!r}); nothing is held to it", file=sys.stderr)
-    else:
+    warning = commit_warning("scan", args.repo, commit)
+    if changed is not None:
         print(f"trailhead scan: found the previous map ({commit[:7]}); {len(changed)} path(s) changed since. "
               f"check holds every part that didn't change to it → {record}", file=sys.stderr)
+    elif warning is None:
+        print(f"trailhead scan: found a previous map, but can't tell what changed since its commit "
+              f"({commit!r}); nothing is held to it", file=sys.stderr)
+    if warning:
+        print(warning, file=sys.stderr)
+
+
+def map_commit(map_data: object) -> object:
+    """The map's repo.commit, or None when the map has no repo object."""
+    repo = map_data.get("repo") if isinstance(map_data, dict) else None
+    return repo.get("commit") if isinstance(repo, dict) else None
+
+
+def commit_warning(name: str, repo: Path, commit: object) -> str | None:
+    """A warning for command `name` when the map's `commit` isn't on the history of `repo`'s
+    HEAD (scan.commit_standing), or None when it is. Once history is rewritten, the page's
+    link to that commit breaks, and a clone without the old commit can't tell what changed
+    since it, so a rerun would hold nothing to the map. Only a skill rerun records a new commit."""
+    try:
+        standing = scan.commit_standing(repo, commit)
+    except scan.ScanError as err:
+        raise CommandError(str(err)) from err
+    if standing == "ancestor":
+        return None
+    shown = commit[:7] if isinstance(commit, str) else repr(commit)
+    if standing == "missing":
+        found = ("isn't in this repo (was its history rewritten?): the page's link to that commit is "
+                 "broken, and scan can't tell what changed since it, so a rerun holds nothing to this map")
+    else:
+        found = ("isn't on the history of HEAD (was its history rewritten?): the page's link to that "
+                 "commit breaks once the old history is gone, and a fresh clone can't tell what changed "
+                 "since it, so a rerun there holds nothing to this map")
+    return f"trailhead {name}: warning: map.json's repo.commit ({shown}) {found}. Rerun the skill to record the current commit"
 
 
 def _checked_map(args: argparse.Namespace, redraw: bool = False) -> tuple[dict, dict, list[str]]:
@@ -144,9 +178,13 @@ def _report(name: str, map_path: Path, problems: list[str]) -> int:
 
 
 def cmd_check(args: argparse.Namespace) -> int:
-    """Check map.json against facts.json; print each problem; return 1 if there are any."""
+    """Check map.json against facts.json; print each problem; return 1 if there are any. Warns,
+    without failing, when the map's commit isn't on the history of the repo's HEAD."""
     map_path = _out_dir(args) / "map.json"
-    _, _, problems = _checked_map(args)
+    map_data, _, problems = _checked_map(args)
+    warning = commit_warning("check", args.repo, map_commit(map_data))
+    if warning:
+        print(warning, file=sys.stderr)
     if _report("check", map_path, problems):
         return 1
     print(f"trailhead check: {map_path} passes", file=sys.stderr)
@@ -261,10 +299,14 @@ def stamp_drawing(map_path: Path, map_data: dict) -> None:
 def cmd_render(args: argparse.Namespace) -> int:
     """Check the map, lay it out, run the line checks and write map.html and map.svg; return 1
     if the map has problems or (without --draw-anyway) its layout fails the line checks. A map
-    made at an older commit is re-drawn as it is, with a note."""
+    made at an older commit is re-drawn as it is, with a note, and with a warning when that
+    commit isn't on the history of the repo's HEAD (commit_warning)."""
     out = _out_dir(args)
     map_path = out / "map.json"
     map_data, facts, problems = _checked_map(args, redraw=True)
+    warning = commit_warning("render", args.repo, map_commit(map_data))
+    if warning:
+        print(warning, file=sys.stderr)
     if _report("render", map_path, problems):
         print("trailhead render: fix these first; nothing was drawn", file=sys.stderr)
         return 1
