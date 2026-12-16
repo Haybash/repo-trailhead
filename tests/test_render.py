@@ -280,7 +280,7 @@ def lanes_map() -> dict:
              ("site", "guard", "checks with"), ("kit", "guard", "checks with")]
     return {
         "note": check_map.NOTE,
-        "schema_version": 4,
+        "schema_version": check_map.SCHEMA_VERSION,
         "repo": {"name": "lanes", "purpose": "Test map", "commit": "a" * 40, "generated_on": "2026-12-15"},
         "layout_type": "layered",
         "groups": [{"id": g, "label": g.title(), "tone": i + 1} for i, g in enumerate(groups)],
@@ -529,7 +529,7 @@ def one_box_map(**fields: str) -> dict:
            "purpose": "Does one thing", "sources": ["README.md"], **fields}
     return {
         "note": check_map.NOTE,
-        "schema_version": 4,
+        "schema_version": check_map.SCHEMA_VERSION,
         "repo": {"name": "one", "purpose": "Test map", "commit": "a" * 40, "generated_on": "2026-12-16"},
         "layout_type": "layered",
         "groups": [{"id": "g", "label": "Group", "tone": 1}],
@@ -824,6 +824,52 @@ class ShapeFixtureTest(unittest.TestCase):
         self.assertIn(TANGLE_PROBLEM, result.stdout)
         self.assertRegex(result.stderr, r"warning: \d+ line check\(s\) failed")
         self.assertTrue((out / "map.html").exists())
+
+
+def tool_commit() -> str:
+    """This checkout's short commit, with "+changes" when tracked files have changes: what
+    `trailhead render` stamps into repo.drawn_by."""
+    def git(*args: str) -> str:
+        return subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True, check=True).stdout.strip()
+    commit = git("rev-parse", "--short", "HEAD")
+    return f"{commit}+changes" if git("status", "--porcelain", "--untracked-files=no") else commit
+
+
+@NEEDS_NODE
+class DrawnByTest(unittest.TestCase):
+    """`trailhead render` records which repo-trailhead commit drew a map, in map.json and in
+    the page footer, and changes nothing else in the map (D21)."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.repo, self.work, self.out = prepare("docs-only", Path(self.tmp.name))
+        self.path = self.out / "map.json"
+        self.path.write_text(json.dumps(json.loads(self.path.read_text("utf-8")), indent=2), "utf-8")
+
+    def render(self) -> dict:
+        result = run("render", self.repo, "--work", self.work, "--out", self.out)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(self.path.read_text("utf-8"))
+
+    def test_render_stamps_the_map_and_the_footer(self) -> None:
+        before = json.loads(self.path.read_text("utf-8"))
+        after = self.render()
+        self.assertEqual(after["repo"]["drawn_by"], tool_commit())
+        text = self.path.read_text("utf-8")
+        self.assertRegex(text, r'"generated_on": "[0-9-]+",\n    "drawn_by": "[^"]+"')
+        for stamped in (before, after):
+            stamped["repo"].pop("drawn_by", None)
+            stamped["repo"].pop("generated_on")
+        self.assertEqual(after, before)
+        page = (self.out / "map.html").read_text("utf-8")
+        self.assertIn(f"Drawn by repo-atlas at <code>{tool_commit()}</code>.", page)
+
+    def test_a_redraw_replaces_an_old_stamp(self) -> None:
+        self.render()
+        self.path.write_text(self.path.read_text("utf-8").replace(tool_commit(), "0000000"), "utf-8")
+        self.assertEqual(self.render()["repo"]["drawn_by"], tool_commit())
+        self.assertEqual(self.path.read_text("utf-8").count('"drawn_by"'), 1)
 
 
 @NEEDS_NODE

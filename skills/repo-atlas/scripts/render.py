@@ -17,7 +17,7 @@ from pathlib import Path
 from urllib.parse import quote, unquote
 
 TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "template"
-PLACEHOLDER = re.compile(r"__(TITLE|REPO_NAME|REPO_PURPOSE|SNAPSHOT|OUTLINE|ICONS|CSS|JS|DATA)__")
+PLACEHOLDER = re.compile(r"__(TITLE|REPO_NAME|REPO_PURPOSE|SNAPSHOT|GENERATED|OUTLINE|ICONS|CSS|JS|DATA)__")
 ALWAYS_ICONS = {"layers"}  # the "has its own map" badge
 
 
@@ -146,6 +146,14 @@ def snapshot_html(map_data: dict, facts: dict) -> str:
     return f"Snapshot of {shown}{extra}, {when}"
 
 
+def generated_html(map_data: dict) -> str:
+    """The footer line saying which repo-trailhead commit drew the page (`repo.drawn_by`, set
+    by `trailhead render`) and that nobody edits it by hand."""
+    drawn = map_data["repo"].get("drawn_by")
+    by = f"Drawn by repo-atlas at <code>{html.escape(drawn)}</code>." if drawn else "Drawn by repo-atlas."
+    return f"{by} Don't edit this page or its map.json by hand: rerun the skill."
+
+
 def data_json(map_data: dict, layout: dict, links: dict[str, str]) -> str:
     """The page's embedded data. Every `<` is escaped, so no text can end the script."""
     text = json.dumps({"map": map_data, "layout": layout, "links": links},
@@ -199,6 +207,7 @@ def render_page(map_data: dict, layout: dict, facts: dict, links: dict[str, str]
         "REPO_NAME": html.escape(repo["name"]),
         "REPO_PURPOSE": html.escape(repo["purpose"]),
         "SNAPSHOT": snapshot_html(map_data, facts),
+        "GENERATED": generated_html(map_data),
         "OUTLINE": outline_html(map_data, links),
         "ICONS": icon_symbols(icon_names(map_data), lucide_dir),
         "CSS": css,

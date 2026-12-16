@@ -82,8 +82,13 @@ break the line rules ([docs/DESIGN.md](docs/DESIGN.md), "Line rules"): it prints
 check and how far over its limit it is. Before that, the layout step has already searched the
 row orders and tried a column fallback by itself. The skill then fixes the content only where it
 is wrong and renders again (SKILL.md); without it, `--fallback-layout` puts every screen in the
-column layout, and `--draw-anyway` draws the page with a warning. `render` also sets `generated_on` in `map.json` to the day it draws. Exit codes: 0
-done, 1 the map or its lines have problems, 2 the command couldn't run.
+column layout, and `--draw-anyway` draws the page with a warning. `render` also sets `generated_on`
+in `map.json` to the day it draws and `drawn_by` to the repo-trailhead commit that drew it (shown in
+the page footer too). Exit codes: 0 done, 1 the map or its lines have problems, 2 the command
+couldn't run.
+
+After a layout or link fix in this repo, re-draw existing maps with `./trailhead render <repo>`:
+the `drawn_by` stamp shows which maps were drawn before the fix.
 
 ## Development
 

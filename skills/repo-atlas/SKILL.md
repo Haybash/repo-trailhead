@@ -140,7 +140,7 @@ The format, with an example, is `shared/schema/map.schema.md` (in `$SKILL_DIR/..
 before writing the file. Points that are easy to miss:
 
 - `repo.commit` is `facts.json`'s `repo.commit`; `generated_on` is today's date (`render`
-  sets it to the day it draws the page).
+  sets it to the day it draws the page). Leave out `repo.drawn_by`: `render` sets it.
 - Ids are lower-case words joined by hyphens, unique across the whole map, sub-maps included.
 - Groups are coloured bands of related boxes. Use 2 to 4 groups per screen, each with its own
   `tone` from 1 to 6. A group needs at least one box, and at most 4 (outside boxes included)
