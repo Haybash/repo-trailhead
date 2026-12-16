@@ -578,6 +578,30 @@ class FlowOrderTest(unittest.TestCase):
 
 
 @NEEDS_NODE
+class BalanceTest(unittest.TestCase):
+    """The drawing is no wider than its widest row, and each row sits under the middle of it
+    unless a straight arrow holds it where it is."""
+
+    def test_rows_are_centred_under_the_map(self) -> None:
+        """skill-run-c is shaped like the IBKR map: the search once put its episode and publish
+        rows under the right half, and their sub-maps' rows out past the widest row."""
+        data = json.loads((SHAPES / "skill-run-c.json").read_text("utf-8"))
+        layout = layout_of(data, "balance")
+        for screen_id, width, level, view in line_checks.views(layout):
+            found = line_checks.measure(view)
+            with self.subTest(screen=screen_id, width=width, level=level):
+                self.assertEqual((found.rows_past_widest, found.rows_off_centre), (0, 0))
+
+    def test_side_by_side_bands_read_in_arrow_order_on_a_phone(self) -> None:
+        """Where skill-run-c's episode and publish bands share a row, the phone column puts
+        the episode band, which feeds the publish band, first."""
+        data = json.loads((SHAPES / "skill-run-c.json").read_text("utf-8"))
+        screen = layout_of(data, "phone-order")["screens"]["_root"]
+        for level, view in screen["narrow"].items():
+            with self.subTest(level=level):
+                self.assertLess(view["groups"]["g-box2"]["y"], view["groups"]["g-box3"]["y"])
+
+@NEEDS_NODE
 class LineMeasureCopyTest(unittest.TestCase):
     """line_checks.mjs, which the layout search scores by, counts exactly what line_checks.py
     counts, on every view of every shape fixture's layout."""

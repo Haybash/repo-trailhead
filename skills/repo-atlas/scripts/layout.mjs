@@ -574,8 +574,9 @@ function improveOrder(plan) {
    order a local search finds. Each is ranked by orderCost, and the first SEARCH_BUDGET are
    drawn at every level, with the phone views that follow from them, and measured with the line
    checks (line_checks.mjs): the one with the fewest counts past their limits wins, then the
-   fewest counts in all, an arrow that points up counted with them, then the lowest orderCost. The budget counts candidates, not time, so
-   one map.json always gives one layout.
+   fewest counts in all (an arrow that points up counted with them), then the fewest bends,
+   then the best balance (rows past the widest row or off centre), then the lowest orderCost.
+   The budget counts candidates, not time, so one map.json always gives one layout.
 
    Row orders follow the flow: an arrow inside a row runs left to right, a box with only
    arrows out (a source, such as a data feed) starts its row and a box with only arrows in (a
@@ -986,15 +987,15 @@ function settle(slots, pulls, x, frame) {
 }
 
 /** x of every box's left edge and every corridor, at `width` px boxes: tiers packed and
-    centred, then settled tier by tier, down and up, until nothing moves. Settling keeps
-    every tier inside a frame as wide as the widest tier or MAX_ROW_WIDTH, whichever is
-    wider, so lining arrows up never makes the map too wide for one screen. */
+    centred, then settled tier by tier, down and up, until nothing moves, then balanced
+    (balanceTiers). Settling keeps every tier inside the widest tier, so lining arrows up
+    never makes the drawing wider than its widest row. */
 function placeTiers(plan, width, visible) {
   const shown = new Set(visible.map((edge) => edge.index));
   const tiers = plan.tiers.map((items) => slotsOf(plan, items, width, shown));
   const spans = tiers.map((slots) => slots.lead + slots.reduce((sum, slot) => sum + slot.width + slot.gap, 0));
   const widest = Math.max(...spans);
-  const frame = Math.max(widest, MAX_ROW_WIDTH - 2 * MARGIN);
+  const frame = widest;
   const x = {};
   tiers.forEach((slots, t) => {
     let cursor = Math.round((widest - spans[t]) / 2) + slots.lead;
@@ -1016,7 +1017,69 @@ function placeTiers(plan, width, visible) {
     }
     if (moved < 0.5) break;
   }
-  return x;
+  return balanceTiers(plan, tiers, x, widest, width, visible);
+}
+
+const CENTRE_SLACK = 8; // px a tier may sit off the centre and still count as centred
+const BALANCE_TIERS = 6; // most off-centre tiers whose every centring is tried
+
+/** `x` with tiers moved back to the centre of the widest tier wherever that bends no more
+    arrow pieces. Every combination of off-centre tiers is tried, each tier centred on its own
+    and, so tiers an arrow runs straight between can keep it straight, all of them moved by one
+    shift that centres them together. The fewest bent pieces win, then the fewest tiers
+    left off centre, then the least offset. */
+function balanceTiers(plan, tiers, x, widest, width, visible) {
+  const extent = (t) => {
+    const slots = tiers[t];
+    const last = slots[slots.length - 1];
+    return [x[slots[0].key] - slots.lead, x[last.key] + last.width + last.gap];
+  };
+  const centring = (lo, hi) => Math.max(-lo, Math.min(widest - hi, Math.round(widest / 2 - (lo + hi) / 2)));
+  const offCentre = (t) => Math.abs(centring(...extent(t))) > CENTRE_SLACK;
+  const off = tiers.map((_, t) => t).filter((t) => tiers[t].length && offCentre(t));
+  if (!off.length || off.length > BALANCE_TIERS) return x;
+  let best = null;
+  const consider = (shifts) => {
+    const at = { ...x };
+    off.forEach((t, i) => { for (const slot of tiers[t]) at[slot.key] += shifts[i]; });
+    const left = off.filter((t, i) => Math.abs(centring(extent(t)[0] + shifts[i], extent(t)[1] + shifts[i])) > CENTRE_SLACK);
+    const score = [bentPieces(plan, at, width, visible), left.length, left.reduce((sum, t) => sum + Math.abs(centring(...extent(t))), 0)];
+    if (!best || lexLess(score, best.score)) best = { at, score };
+  };
+  for (let mask = 0; mask < 1 << off.length; mask += 1) {
+    const chosen = off.map((_, i) => Boolean(mask & (1 << i)));
+    consider(off.map((t, i) => (chosen[i] ? centring(...extent(t)) : 0)));
+    if (chosen.filter(Boolean).length > 1) {
+      const spans = off.filter((_, i) => chosen[i]).map(extent);
+      const together = centring(Math.min(...spans.map(([lo]) => lo)), Math.max(...spans.map(([, hi]) => hi)));
+      consider(chosen.map((on) => (on ? together : 0)));
+    }
+  }
+  return best.at;
+}
+
+/** Whether number list `a` comes before `b`, comparing from the first entry. */
+function lexLess(a, b) {
+  const k = a.findIndex((value, i) => value !== b[i]);
+  return k >= 0 && a[k] < b[k];
+}
+
+/** The pieces of the arrows that run between tiers whose ends don't line up, once arrow ends
+    are moved along their sides as rowsLayout moves them (straightenEnds). Pieces, not arrows:
+    a corridor (an arrow that skips a tier) moves with the tier it passes, so centring that
+    tier can add jogs to an arrow that bends anyway, and they count. */
+function bentPieces(plan, x, width, visible) {
+  const ports = portsOf(plan, x, width, visible);
+  straightenEnds(plan, visible, x, ports, width);
+  const at = (point) => (point.dummy ? x[point.dummy] : x[point.node] + ports[point.key].offset);
+  let bent = 0;
+  for (const edge of visible) {
+    const kind = arrowKind(plan, edge);
+    if (kind !== "down" && kind !== "up") continue;
+    const chain = chainOf(plan, edge);
+    for (let k = 0; k + 1 < chain.length; k += 1) if (Math.abs(at(chain[k]) - at(chain[k + 1])) > 0.5) bent += 1;
+  }
+  return bent;
 }
 
 /** Moves an arrow's end along its box side, by up to PORT_SHIFT, when that makes a bent
@@ -1310,20 +1373,35 @@ function drawRows(plan, { width, visible, x, portX, chains, runs, passes, tracks
 /* --- Narrow: stacked groups ---------------------------------------------- */
 
 /** Groups in reading order (top to bottom, then left to right, in `wide`), each with its
-    node ids in the same order and its tier (the top of its band in `wide`). */
+    node ids in the same order and its tier (the top of its band in `wide`). Bands side by
+    side in one tier read in the order of the arrows between them, so an arrow from one to
+    the other points down on a phone; left to right where no arrow decides. */
 function readingOrder(screen, wide) {
   const byPosition = (a, b) => (a.y - b.y) || (a.x - b.x);
-  return screen.groups
+  const groupOf = Object.fromEntries(screen.nodes.map((node) => [node.id, node.group]));
+  const hidden = hiddenEdges(screen);
+  const feeds = new Set(screen.edges.flatMap((edge, index) => (
+    hidden.has(index) || groupOf[edge.from] === groupOf[edge.to] ? [] : [`${groupOf[edge.from]} ${groupOf[edge.to]}`])));
+  const placed = screen.groups
     .filter((group) => wide.groups[group.id])
-    .sort((a, b) => byPosition(wide.groups[a.id], wide.groups[b.id]))
-    .map((group) => ({
-      id: group.id,
-      tier: wide.groups[group.id].y,
-      nodes: screen.nodes
-        .filter((node) => node.group === group.id)
-        .sort((a, b) => byPosition(wide.nodes[a.id], wide.nodes[b.id]))
-        .map((node) => node.id),
-    }));
+    .sort((a, b) => byPosition(wide.groups[a.id], wide.groups[b.id]));
+  const ordered = [];
+  while (placed.length) {
+    const tier = placed.filter((group) => wide.groups[group.id].y === wide.groups[placed[0].id].y);
+    const fed = (group) => tier.some((other) => other !== group && feeds.has(`${other.id} ${group.id}`)
+      && !feeds.has(`${group.id} ${other.id}`));
+    const next = tier.find((group) => !fed(group)) || tier[0];
+    ordered.push(next);
+    placed.splice(placed.indexOf(next), 1);
+  }
+  return ordered.map((group) => ({
+    id: group.id,
+    tier: wide.groups[group.id].y,
+    nodes: screen.nodes
+      .filter((node) => node.group === group.id)
+      .sort((a, b) => byPosition(wide.nodes[a.id], wide.nodes[b.id]))
+      .map((node) => node.id),
+  }));
 }
 
 /* --- Narrow: one column ---------------------------------------------------
@@ -1868,15 +1946,19 @@ function upArrows(view) {
 }
 
 /** How far a set of views is from the line rules (line_checks.mjs's viewScore, summed), with
-    each arrow that points up added to `raw`. */
+    each arrow that points up added to `raw`, the bends, and how far from balance. */
 function scoreOf(views) {
   return views.map((view) => {
-    const { over, raw } = viewScore(view);
-    return { over, raw: raw + upArrows(view) };
-  }).reduce((sum, one) => ({ over: sum.over + one.over, raw: sum.raw + one.raw }), { over: 0, raw: 0 });
+    const { over, raw, bends, balance } = viewScore(view);
+    return { over, raw: raw + upArrows(view), bends, balance };
+  }).reduce((sum, one) => ({ over: sum.over + one.over, raw: sum.raw + one.raw, bends: sum.bends + one.bends,
+    balance: sum.balance + one.balance }), { over: 0, raw: 0, bends: 0, balance: 0 });
 }
 
-const better = (a, b) => a.over < b.over || (a.over === b.over && a.raw < b.raw);
+/** Whether score `a` beats `b`: fewer line counts past their limits, then fewer in all, then
+    fewer bends; balance decides only between scores that tie on those, so a row leaves the
+    centre only where that keeps an arrow straighter. */
+const better = (a, b) => lexLess([a.over, a.raw, a.bends, a.balance], [b.over, b.raw, b.bends, b.balance]);
 
 /** The screen's groups as a column before any wide layout: spanning groups first, then map
     order, each group its own tier. */
@@ -1890,7 +1972,8 @@ function mapOrder(screen) {
 /** Every view of one screen, before reveal routes: {wide, narrow, column, score}. Wide views
     come from the search (see "Search"); when its best still breaks a line rule, or with
     `fallback`, from the column fallback, if that breaks fewer: the phone column drawn at wide
-    box width, or the phone views themselves when that breaks fewer still. The phone views
+    box width, or the phone views themselves when that breaks fewer still. Balance never
+    calls the fallback: it only ranks layouts that tie on the line rules. The phone views
     follow the wide reading order (columnOrder). `column` is true when the wide views are the
     column fallback. */
 function layoutScreen(screen, fallback) {
@@ -1918,7 +2001,7 @@ function layoutScreen(screen, fallback) {
       const narrow = phone(readingOrder(screen, wide.compact), wide);
       const score = scoreOf([...Object.values(wide), ...Object.values(narrow.views)]);
       if (!best || better(score, best.score)) best = { wide, narrow, score, column: false };
-      if (score.raw === 0) break;
+      if (score.raw === 0 && score.balance === 0) break;
     }
   }
   if (!best || best.score.over > 0) {
@@ -1927,7 +2010,9 @@ function layoutScreen(screen, fallback) {
     /* The column at wide box width, or else the phone views themselves: those are checked
        anyway, so the fallback never breaks a rule the phone views keep. */
     for (const wide of [Object.fromEntries(LEVELS.map((level) => [level, narrowLayout(screen, narrow.order, level, true)])), narrow.views]) {
-      const score = { over: scoreOf(Object.values(wide)).over + phoneScore.over, raw: scoreOf(Object.values(wide)).raw + phoneScore.raw };
+      const own = scoreOf(Object.values(wide));
+      const score = { over: own.over + phoneScore.over, raw: own.raw + phoneScore.raw, bends: own.bends + phoneScore.bends,
+        balance: own.balance + phoneScore.balance };
       if (!best || score.over < best.score.over) best = { wide, narrow, score, column: true };
     }
   }

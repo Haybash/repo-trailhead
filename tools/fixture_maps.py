@@ -6,8 +6,8 @@ layout, template or renderer (AGENTS.md).
 For each fixture (tests/fixture_repos.py's MAP_FIXTURES: the fixture folders' maps and the
 made-up shapes in tests/fixtures/shapes/), it builds the fixture's git repo, runs
 `trailhead scan` and `trailhead render`, and prints one line of measures per view: crossings,
-arrows over two bends, short jogs, spacing problems, labels off their arrow and labels nearer
-another arrow. A page whose layout fails the line checks is still drawn (--draw-anyway), so it
+arrows over two bends, short jogs, spacing problems, labels off their arrow, labels nearer
+another arrow, rows past the widest row and rows off centre. A page whose layout fails the line checks is still drawn (--draw-anyway), so it
 can be looked at. A problem a fixture is meant to show (fixture_repos.EXPECTED_LINE_PROBLEMS,
 for example the tangle shape's crossings) is printed as "expected" and doesn't fail the run, nor
 does any other problem of that fixture (its page is drawn anyway, untidy); if the listed problem
@@ -34,7 +34,8 @@ from fixture_repos import EXPECTED_LINE_PROBLEMS, MAP_FIXTURES, make_map_fixture
 
 TRAILHEAD = ROOT / "trailhead"
 SCREENSHOTS = ROOT / "tools" / "screenshots.py"
-COLUMNS = ("crossings", "over_two_bends", "short_jogs", "spacing", "labels_off_line", "labels_near_other")
+COLUMNS = ("crossings", "over_two_bends", "short_jogs", "spacing", "labels_off_line", "labels_near_other",
+           "rows_past_widest", "rows_off_centre")
 
 
 def trailhead(*args: object) -> subprocess.CompletedProcess:

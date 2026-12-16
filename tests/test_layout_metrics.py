@@ -136,6 +136,56 @@ class LabelTest(unittest.TestCase):
         self.assertEqual((found.labels_off_line, found.labels_near_other), (0, 0))
 
 
+def rows(*bands: tuple[float, float], arrows: tuple[list[list[float]], ...] = ()) -> dict:
+    """A view with one band and one box per row, top to bottom, each band given as (x, width),
+    and the arrows given as point lists."""
+    groups, nodes = {}, {}
+    for k, (x, width) in enumerate(bands):
+        groups[f"g{k}"] = {"x": x, "y": k * 200, "width": width, "height": 100}
+        nodes[f"n{k}"] = {"x": x + 10, "y": k * 200 + 30, "width": width - 20, "height": 60}
+    return {**view(*((points, None) for points in arrows)), "groups": groups, "nodes": nodes}
+
+
+class BalanceTest(unittest.TestCase):
+    def test_rows_centred_under_the_widest_are_fine(self) -> None:
+        found = lm.measure(rows((0, 1000), (300, 400), (250, 500)))
+        self.assertEqual((found.rows_past_widest, found.rows_off_centre), (0, 0))
+
+    def test_a_row_sticking_out_past_the_widest_is_a_problem(self) -> None:
+        found = lm.measure(rows((0, 1000), (700, 400)))
+        self.assertEqual(found.rows_past_widest, 1)
+        problems = lm.view_problems("_root", "wide", "compact", rows((0, 1000), (700, 400)), lm.BALANCE)
+        self.assertIn("rows_past_widest", [p.measure for p in problems])
+
+    def test_a_row_under_one_half_is_off_centre(self) -> None:
+        lopsided = rows((0, 1000), (550, 400))  # centre 750, the widest's 500
+        self.assertEqual((lm.measure(lopsided).rows_past_widest, lm.measure(lopsided).rows_off_centre), (0, 1))
+        problems = lm.view_problems("_root", "wide", "compact", lopsided, lm.BALANCE)
+        self.assertEqual([(p.measure, p.value) for p in problems], [("rows_off_centre", 1)])
+        self.assertIn("rows off centre 1, limit 0", str(problems[0]))
+
+    def test_balance_never_fails_the_line_checks(self) -> None:
+        """A row may sit off centre where that keeps an arrow straighter, so `trailhead render`
+        reports balance but still draws the map."""
+        lopsided = rows((0, 1000), (550, 400), (700, 400))
+        layout = {"screens": {"_root": {width: {"compact": lopsided} for width in ("wide", "narrow")}}}
+        self.assertEqual(lm.layout_problems(layout), [])
+        self.assertEqual(len(lm.balance_problems(layout)), 4)  # 2 measures on each width
+
+    def test_a_row_a_little_off_centre_is_fine(self) -> None:
+        found = lm.measure(rows((0, 1000), (300 + lm.CENTRE_TOLERANCE, 400)))
+        self.assertEqual(found.rows_off_centre, 0)
+
+    def test_a_straight_arrow_holds_a_row_off_centre(self) -> None:
+        # the arrow runs straight down from the centred row's box (x 10-110) to the lower one
+        held = rows((0, 1000), (0, 400), (0, 1000), arrows=([[60, 90], [60, 230]],))
+        self.assertEqual(lm.measure(held).rows_off_centre, 0)
+
+    def test_a_bent_arrow_does_not_hold_a_row(self) -> None:
+        bent = rows((0, 1000), (0, 400), arrows=([[500, 90], [500, 150], [60, 150], [60, 230]],))
+        self.assertEqual(lm.measure(bent).rows_off_centre, 1)
+
+
 def plus(count: int) -> dict:
     """A view of `count` short level arrows, each crossed by one vertical arrow: `count`
     crossings among 2 * count arrows."""

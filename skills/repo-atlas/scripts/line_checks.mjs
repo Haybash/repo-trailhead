@@ -16,6 +16,7 @@ const LABEL_SLACK = 4;
 const LABEL_CLEAR = 3;
 const LABEL_GAP = 8;
 const EPS = 0.5;
+const CENTRE_TOLERANCE = 48;
 
 /** The limit of each measure for a view that draws `arrows` arrows (line_checks.py's LIMITS). */
 export const LIMITS = {
@@ -25,6 +26,13 @@ export const LIMITS = {
   spacing: () => 0,
   labels_off_line: () => 0,
   labels_near_other: () => 0,
+};
+
+/** The limits of the balance measures (line_checks.py's rows_past_widest and rows_off_centre):
+    kept apart, since the search weighs them only between layouts the line rules tie on. */
+export const BALANCE_LIMITS = {
+  rows_past_widest: () => 0,
+  rows_off_centre: () => 0,
 };
 
 /** `points` without repeats and without points in the middle of a straight run. */
@@ -111,7 +119,7 @@ const drawnEdges = (view) => (view.edges || []).filter((edge) => (edge.points ||
 export function measure(view) {
   const edges = drawnEdges(view);
   const pieces = new Map(edges.map((edge) => [edge.index, segments(edge.index, edge.points)]));
-  const found = { arrows: edges.length, crossings: 0, over_two_bends: 0, short_jogs: 0, spacing: 0, labels_off_line: 0, labels_near_other: 0 };
+  const found = { arrows: edges.length, crossings: 0, over_two_bends: 0, short_jogs: 0, spacing: 0, labels_off_line: 0, labels_near_other: 0, rows_past_widest: 0, rows_off_centre: 0 };
   for (const edge of edges) {
     if (Math.max(0, tidy(edge.points).length - 2) > MAX_BENDS) found.over_two_bends += 1;
     const own = pieces.get(edge.index);
@@ -132,11 +140,72 @@ export function measure(view) {
     if (own > LABEL_SLACK) found.labels_off_line += 1;
     if (others.length && Math.min(...others) < Math.max(own + LABEL_CLEAR, LABEL_GAP)) found.labels_near_other += 1;
   }
+  [found.rows_past_widest, found.rows_off_centre] = balance(view, edges);
   return found;
 }
 
+const inside = (point, rect) => rect.x - EPS <= point[0] && point[0] <= rect.x + rect.width + EPS
+  && rect.y - EPS <= point[1] && point[1] <= rect.y + rect.height + EPS;
+
+/** The view's bands in rows, top to bottom: bands whose heights overlap share a row. */
+function rowsOf(view) {
+  const rows = [];
+  const bands = Object.values(view.groups || {}).sort((a, b) => (a.y - b.y) || (a.x - b.x));
+  for (const band of bands) {
+    const row = rows.find((r) => r.some((o) => band.y < o.y + o.height - EPS && o.y < band.y + band.height - EPS));
+    if (row) row.push(band);
+    else rows.push([band]);
+  }
+  return rows;
+}
+
+/** [rows past the widest row, rows off centre] of one view (line_checks.py's `balance`). */
+function balance(view, edges) {
+  const rows = rowsOf(view);
+  if (!rows.length) return [0, 0];
+  const spans = rows.map((row) => [Math.min(...row.map((b) => b.x)), Math.max(...row.map((b) => b.x + b.width))]);
+  const [lo, hi] = spans.reduce((best, span) => (span[1] - span[0] > best[1] - best[0] ? span : best));
+  const past = spans.filter(([a, b]) => a < lo - EPS || b > hi + EPS).length;
+  const nodes = Object.entries(view.nodes || {});
+  const rowOf = {};
+  for (const [id, box] of nodes) {
+    const centre = [box.x + box.width / 2, box.y + box.height / 2];
+    const k = rows.findIndex((row) => row.some((band) => inside(centre, band)));
+    rowOf[id] = k >= 0 ? k : null;
+  }
+  const rowAt = (point) => {
+    const hit = nodes.find(([, box]) => inside(point, box));
+    return hit ? rowOf[hit[0]] : null;
+  };
+  const holds = [];
+  for (const edge of edges) {
+    const ends = tidy(edge.points);
+    if (ends.length === 2 && Math.abs(ends[0][0] - ends[1][0]) <= EPS) {
+      const [a, b] = [rowAt(ends[0]), rowAt(ends[1])];
+      if (a !== null && b !== null && a !== b) holds.push([a, b]);
+    }
+  }
+  const middle = (lo + hi) / 2;
+  const centred = new Set(spans.map(([a, b], k) => (Math.abs((a + b) / 2 - middle) <= CENTRE_TOLERANCE ? k : -1)).filter((k) => k >= 0));
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const [a, b] of holds) {
+      for (const [row, other] of [[a, b], [b, a]]) {
+        if (centred.has(other) && !centred.has(row)) {
+          centred.add(row);
+          grew = true;
+        }
+      }
+    }
+  }
+  return [past, rows.length - centred.size];
+}
+
 /** How far one view is from the line rules: `over`, the counts past their limits, summed, and
-    `raw`, every count summed (crossings within their limit included). */
+    `raw`, every count summed (crossings within their limit included); `bends`, the corners of
+    every drawn arrow; and `balance`, the balance counts summed (each is over its limit when
+    not 0). The layout ranks them in that order, so balance never costs a bend. */
 export function viewScore(view) {
   const found = measure(view);
   let over = 0;
@@ -145,7 +214,9 @@ export function viewScore(view) {
     over += Math.max(0, found[key] - limit(found.arrows));
     raw += found[key];
   }
-  return { over, raw };
+  const bends = drawnEdges(view).reduce((sum, edge) => sum + Math.max(0, tidy(edge.points).length - 2), 0);
+  const balance = Object.keys(BALANCE_LIMITS).reduce((sum, key) => sum + found[key], 0);
+  return { over, raw, bends, balance };
 }
 
 function main(argv) {

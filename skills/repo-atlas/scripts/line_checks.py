@@ -11,14 +11,20 @@ For one view (one screen at one width and level) it counts:
 - spacing: lines running side by side closer than LANE_SPACING, and lanes (the middle pieces
   of arrows) side by side that are not exactly LANE_SPACING apart;
 - labels: a label further than LABEL_SLACK from its own arrow, or nearer another arrow than
-  LABEL_GAP, or than LABEL_CLEAR more than its own.
+  LABEL_GAP, or than LABEL_CLEAR more than its own;
+- balance: rows (bands side by side, at one height) that stick out past the widest row, and
+  rows whose centre is more than CENTRE_TOLERANCE from the widest row's centre with no straight
+  arrow holding them there (one running straight down to or from a row that is centred, or held
+  in turn).
 
 Arrow ends along one side of a box are not measured for even spacing: layout.mjs spreads them
 evenly, then may move an end by up to 32 px (its PORT_SHIFT) so its arrow runs straight. Only the
 LANE_SPACING minimum between lines holds there.
 
-Every limit is in LIMITS, with its reason; no map or repo has settings of its own. The rules,
-with the two exceptions, are written out in docs/DESIGN.md, "Line rules".
+Every limit is in LIMITS, with its reason, and the balance limits in BALANCE; no map or repo has
+settings of its own. `trailhead render` draws nothing while a LIMITS measure is over; balance is
+reported, never fatal (layout.mjs ranks it below the line rules and the bends). The rules, with
+the two exceptions, are written out in docs/DESIGN.md, "Line rules".
 """
 from __future__ import annotations
 
@@ -36,6 +42,7 @@ LABEL_SLACK = 4  # px
 LABEL_CLEAR = 3  # px further from every other arrow than from its own, at least
 LABEL_GAP = 8  # px from every other arrow, at least, so no line runs along a label's edge
 EPS = 0.5  # px of rounding slack
+CENTRE_TOLERANCE = 48  # px a row's centre may sit off the widest row's centre, held or not
 
 ROOT = "_root"
 LEVEL_NAMES = {"compact": "Overview", "details": "Details", "sources": "Sources"}
@@ -81,6 +88,17 @@ LIMITS = {
     "labels_near_other": Limit(
         "labels nearer another arrow", 0, None,
         "a label keeps 8 px from every other arrow, and is nearer its own"),
+}
+
+# Balance ranks layouts that tie on the line rules and is reported, but never stops a map from
+# being drawn: a row may sit off centre where that keeps an arrow straighter.
+BALANCE = {
+    "rows_past_widest": Limit(
+        "rows past the widest row", 0, None,
+        "no row sticks out past the widest row, so the drawing is no wider than it"),
+    "rows_off_centre": Limit(
+        "rows off centre", 0, None,
+        "a row sits within 48 px of the centre unless a straight arrow holds it where it is"),
 }
 
 
@@ -211,6 +229,8 @@ class Measures:
     spacing: int = 0
     labels_off_line: int = 0
     labels_near_other: int = 0
+    rows_past_widest: int = 0
+    rows_off_centre: int = 0
     # For each measure, the indexes (into the screen's edges) of the arrows it counted; spacing
     # problems are counted between pieces and name no arrows.
     involved: dict[str, set[int]] = field(default_factory=dict)
@@ -223,7 +243,8 @@ class Measures:
         return (f"{self.arrows} arrows, {self.crossings} crossings, bends at most {self.max_bends} "
                 f"({self.over_two_bends} arrows over {MAX_BENDS}), {self.short_jogs} short jogs, "
                 f"{self.spacing} spacing problems, labels: {self.labels_off_line} off their arrow, "
-                f"{self.labels_near_other} nearer another arrow")
+                f"{self.labels_near_other} nearer another arrow, rows: {self.rows_past_widest} past the "
+                f"widest, {self.rows_off_centre} off centre")
 
 
 def drawn_edges(view: dict[str, Any]) -> list[dict[str, Any]]:
@@ -268,7 +289,62 @@ def measure(view: dict[str, Any]) -> Measures:
         if others and min(others) < max(own + LABEL_CLEAR, LABEL_GAP):
             found.labels_near_other += 1
             found.note("labels_near_other", edge["index"])
+    found.rows_past_widest, found.rows_off_centre = balance(view, edges)
     return found
+
+
+def _inside(point: tuple[float, float], rect: dict[str, float]) -> bool:
+    return (rect["x"] - EPS <= point[0] <= rect["x"] + rect["width"] + EPS
+            and rect["y"] - EPS <= point[1] <= rect["y"] + rect["height"] + EPS)
+
+
+def rows_of(view: dict[str, Any]) -> list[list[dict[str, float]]]:
+    """The view's bands in rows, top to bottom: bands whose heights overlap share a row."""
+    rows: list[list[dict[str, float]]] = []
+    for band in sorted(view.get("groups", {}).values(), key=lambda b: (b["y"], b["x"])):
+        for row in rows:
+            if any(band["y"] < o["y"] + o["height"] - EPS and o["y"] < band["y"] + band["height"] - EPS for o in row):
+                row.append(band)
+                break
+        else:
+            rows.append([band])
+    return rows
+
+
+def balance(view: dict[str, Any], edges: list[dict[str, Any]]) -> tuple[int, int]:
+    """(rows past the widest row, rows off centre) of one view; see the module docstring."""
+    rows = rows_of(view)
+    if not rows:
+        return 0, 0
+    spans = [(min(b["x"] for b in row), max(b["x"] + b["width"] for b in row)) for row in rows]
+    lo, hi = max(spans, key=lambda span: span[1] - span[0])
+    past = sum(a < lo - EPS or b > hi + EPS for a, b in spans)
+    row_of = {}
+    for node_id, box in view.get("nodes", {}).items():
+        centre = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        row_of[node_id] = next((k for k, row in enumerate(rows) if any(_inside(centre, b) for b in row)), None)
+
+    def row_at(point: tuple[float, float]) -> int | None:
+        return next((row_of[n] for n, box in view.get("nodes", {}).items() if _inside(point, box)), None)
+
+    holds = []
+    for edge in edges:
+        ends = tidy(edge["points"])
+        if len(ends) == 2 and abs(ends[0][0] - ends[1][0]) <= EPS:
+            a, b = row_at(ends[0]), row_at(ends[1])
+            if a is not None and b is not None and a != b:
+                holds.append((a, b))
+    middle = (lo + hi) / 2
+    centred = {k for k, (a, b) in enumerate(spans) if abs((a + b) / 2 - middle) <= CENTRE_TOLERANCE}
+    grew = True
+    while grew:
+        grew = False
+        for a, b in holds:
+            for row, other in ((a, b), (b, a)):
+                if other in centred and row not in centred:
+                    centred.add(row)
+                    grew = True
+    return past, len(rows) - len(centred)
 
 
 @dataclass(frozen=True)
@@ -278,24 +354,25 @@ class LineProblem:
     screen: str  # ROOT, or the id of the box that owns the sub-map
     width: str  # "wide" or "narrow"
     level: str  # "compact", "details" or "sources"
-    measure: str  # a key of LIMITS
+    measure: str  # a key of LIMITS or BALANCE
     value: int
     limit: int
     arrows: tuple[int, ...] = ()  # indexes into the screen's edges of the arrows involved
 
     def __str__(self) -> str:
         where = "top screen" if self.screen == ROOT else f"sub-map {self.screen}"
-        rule = LIMITS[self.measure]
+        rule = {**LIMITS, **BALANCE}[self.measure]
         return (f"{where}, {self.width}, {LEVEL_NAMES.get(self.level, self.level)}: "
                 f"{rule.name} {self.value}, limit {self.limit}, {self.value - self.limit} over "
                 f"({rule.reason})")
 
 
-def view_problems(screen: str, width: str, level: str, view: dict[str, Any]) -> list[LineProblem]:
-    """Each measure of one view that is over its limit."""
+def view_problems(screen: str, width: str, level: str, view: dict[str, Any],
+                  rules: dict[str, Limit] = LIMITS) -> list[LineProblem]:
+    """Each measure of one view that is over its limit in `rules` (the line rules, or BALANCE)."""
     found = measure(view)
     problems = []
-    for key, rule in LIMITS.items():
+    for key, rule in rules.items():
         limit = rule.value(found.arrows)
         if getattr(found, key) > limit:
             problems.append(LineProblem(screen, width, level, key, getattr(found, key), limit,
@@ -320,8 +397,16 @@ def views(layout: dict[str, Any]) -> Iterator[tuple[str, str, str, dict[str, Any
 
 
 def layout_problems(layout: dict[str, Any]) -> list[LineProblem]:
-    """Every measure over its limit, on every screen, width and level of `layout`."""
+    """Every line-rule measure over its limit, on every screen, width and level of `layout`."""
     problems = []
     for screen_id, width, level, view in views(layout):
         problems += view_problems(screen_id, width, level, view)
+    return problems
+
+
+def balance_problems(layout: dict[str, Any]) -> list[LineProblem]:
+    """Every balance measure over its limit, on every screen, width and level of `layout`."""
+    problems = []
+    for screen_id, width, level, view in views(layout):
+        problems += view_problems(screen_id, width, level, view, BALANCE)
     return problems

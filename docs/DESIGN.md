@@ -236,7 +236,9 @@ lighter surfaces instead.
 - **Focus:** while a box is hovered, keyboard-focused or open in the card, its own arrows and
   their labels stay at full strength and every other arrow fades to 18% opacity, over 160ms
   (at once under reduced motion).
-- **Phones:** boxes stack in one column, group by group, tiers in the wide order. Within a
+- **Phones:** boxes stack in one column, group by group, tiers in the wide order; bands side
+  by side in one tier come in the order of the arrows between them, so those arrows point
+  down, and left to right where no arrow decides. Within a
   group, boxes follow their chain of arrows, so an arrow goes to the box just below when it
   can, and runs straight down. A band that draws no arrows (a spanning band, for one) keeps
   the wide view's order. Any other arrow takes a lane beside the column, on the right or
@@ -269,6 +271,12 @@ reasons, are in `skills/repo-atlas/scripts/line_checks.py`, the same for every r
   a rule, the wide views use the phone column at wide box width when it breaks fewer, or the
   phone layout itself when that breaks fewer still (it is checked anyway, so the fallback never
   breaks a rule the phone keeps): clean lines, though a tall map may no longer fit one screen.
+- **Balance.** The drawing is no wider than its widest row: no row sticks out past it. Each
+  row sits under the middle of the widest, within 48px, unless keeping it off the middle keeps
+  an arrow straighter. Among layouts that tie on the line rules, the one with fewer bends wins,
+  and only then the more balanced one, so centring never costs a crossing, a label or a bend.
+  Balance is measured on every view and reported (`tools/fixture_maps.py`,
+  `tools/layout_metrics.py`), but it never stops a map from being drawn.
 - **Limits.** The same on every view: the top screen and each sub-map, wide and phone, at every
   level. Only drawn arrows count (a spanning group's arrows are drawn only on demand).
 

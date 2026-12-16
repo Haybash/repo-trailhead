@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Print the line checks of a layout.json, for people building the tool: the measures of every
-view (each screen, wide and narrow, at every level), then each measure over its limit. The
+view (each screen, wide and narrow, at every level), then each measure over its limit, then
+each balance measure over its limit (reported only: balance never fails a map). The
 measuring and the limits live in skills/repo-atlas/scripts/line_checks.py, which
 `trailhead render` runs on every map.
 
@@ -41,11 +42,14 @@ def main(argv: list[str]) -> int:
         for screen_id, width, level, view in line_checks.views(layout):
             print(f"{screen_id} {width} {level}: {line_checks.measure(view).summary()}")
         problems = line_checks.layout_problems(layout)
+        unbalanced = line_checks.balance_problems(layout)
     except line_checks.LineCheckError as err:
         print(f"layout_metrics: {err}", file=sys.stderr)
         return 2
     for problem in problems:
         print(f"problem: {problem}")
+    for problem in unbalanced:
+        print(f"balance: {problem}")
     return 1 if problems else 0
 
 
