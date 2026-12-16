@@ -337,8 +337,11 @@ Arrows are routed by these rules, in this order:
 
 ### Side card
 - **Wide screens:** a column 320 to 380px wide beside the map, below the header, so the depth
-  switch stays in view. The map moves aside into the remaining width: it shrinks to fit (never
-  below 80%, as everywhere on wide screens) and scrolls so the open box and the boxes it connects to are visible. The card
+  switch stays in view. The map moves aside into the remaining width and never runs under the
+  card: it shrinks to fit (never below 80%, as everywhere on wide screens). A map that still
+  doesn't fit gets the card's narrowest column (320px), scrolls in its own column with a 32px
+  fade at each cut edge, and scrolls so the open box and the boxes it connects to are visible,
+  the open box itself clear of the fades. The card
   stays in view while the page scrolls, with a 14px radius and the One Lift shadow. It slides
   in from 16px right over 220ms (`cubic-bezier(0.25, 1, 0.5, 1)`), no motion under reduced
   motion.

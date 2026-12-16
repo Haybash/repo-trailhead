@@ -13,6 +13,7 @@
   var MIN_FIT = 0.8;
   var FIT_MARGIN = 16;
   var SHEET_GAP = 16;
+  var CUT_FADE = 32;  /* map.css's fade at a cut edge of the map */
   var GROUP_LABEL_INSET = 10;
   var GROUP_NOTE_TOP = 25; // under the band label; layout.mjs leaves BAND_NOTE.height for it
   var SPANS_NOTE = "Applies to everything below";
@@ -463,19 +464,41 @@
   }
 
   /* On wide screens, shrink the map a little (never below MIN_FIT) so more of it fits
-     the width left for it (less when a card takes a column beside it). When that would
-     also fit the whole map above the bottom of the window, shrink to that, so the screen
-     needs no scrolling. revealBox then scrolls the selected box into view. */
-  function fitMap() {
-    el.canvas.style.zoom = "";
-    if (NARROW.matches) return;
+     the width left for it, beside the card when one is open. When that would also fit the
+     whole map above the bottom of the window, shrink to that, so the screen needs no
+     scrolling. When the map doesn't fit beside a full-width card, the card takes its
+     narrowest column. A map still too wide scrolls inside its own column (never under the
+     card), faded at the edges it is cut at (markCut); revealBox then scrolls the selected
+     box into view. */
+  function fitScale() {
     var layout = currentLayout();
     var byWidth = el.scroller.clientWidth / layout.width;
     var top = el.scroller.getBoundingClientRect().top + window.scrollY;
     var byHeight = (window.innerHeight - top - FIT_MARGIN) / layout.height;
     var scale = Math.min(1, byWidth);
     if (Math.min(byWidth, byHeight) >= MIN_FIT) scale = Math.min(scale, byHeight);
-    if (scale < 1) el.canvas.style.zoom = String(Math.max(MIN_FIT, scale));
+    return Math.max(MIN_FIT, scale);
+  }
+
+  function fitMap() {
+    el.canvas.style.zoom = "";
+    el.stage.classList.remove("has-narrow-card");
+    if (!NARROW.matches) {
+      var scale = fitScale();
+      if (state.card && scale * currentLayout().width > el.scroller.clientWidth + 1) {
+        el.stage.classList.add("has-narrow-card");
+        scale = fitScale();
+      }
+      if (scale < 1) el.canvas.style.zoom = String(scale);
+    }
+    markCut();
+  }
+
+  /* Marks the sides where the map runs past its scroll area, which map.css fades out. */
+  function markCut() {
+    var s = el.scroller;
+    s.classList.toggle("is-cut-left", s.scrollLeft > 1);
+    s.classList.toggle("is-cut-right", s.scrollLeft + s.clientWidth < s.scrollWidth - 1);
   }
 
   /* On phones the card is a bottom sheet: scroll the page so the selected box sits just
@@ -506,13 +529,18 @@
       var rect = el.canvas.querySelector('[data-id="' + each + '"]').getBoundingClientRect();
       return [rect.left + offset, rect.right + offset];
     });
+    /* Scroll as little as needed to show them all, clear of the fades at cut edges; when
+       they don't all fit, the open box alone. */
+    var width = el.scroller.clientWidth;
+    var clear = CUT_FADE + SHEET_GAP;
     var left = Math.min.apply(null, spans.map(function (s) { return s[0]; }));
     var right = Math.max.apply(null, spans.map(function (s) { return s[1]; }));
-    if (right - left > el.scroller.clientWidth) {
+    if (right - left > width - 2 * clear) {
       left = spans[0][0];
       right = spans[0][1];
     }
-    el.scroller.scrollLeft = Math.max(0, (left + right) / 2 - el.scroller.clientWidth / 2);
+    var scroll = Math.min(Math.max(el.scroller.scrollLeft, right + clear - width), left - clear);
+    el.scroller.scrollLeft = Math.max(0, scroll);
   }
 
   /* --- State ------------------------------------------------------------- */
@@ -524,13 +552,12 @@
     drawCrumbs();
     drawMap();
     el.stage.classList.toggle("has-card", Boolean(state.card));
+    el.card.hidden = !state.card;
+    if (state.card) fillCard(nodes[state.card]);
     fitMap();
     if (state.card) {
-      fillCard(nodes[state.card]);
-      el.card.hidden = false;
       revealBox(state.card);
-    } else {
-      el.card.hidden = true;
+      markCut();
     }
     if (screenChanged) el.canvas.focus({ preventScroll: true });
   }
@@ -552,6 +579,7 @@
   window.addEventListener("hashchange", function () { apply(parseHash()); });
   NARROW.addEventListener("change", function () { drawMap(); fitMap(); });
   window.addEventListener("resize", fitMap);
+  el.scroller.addEventListener("scroll", markCut, { passive: true });
 
   apply(parseHash());
 })();

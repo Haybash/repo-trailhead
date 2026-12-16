@@ -317,6 +317,16 @@ h1 {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 380px);
   column-gap: var(--space-lg); align-items: start;
 }
+/* A map that doesn't fit beside the card at full width gets the card's narrowest column (map.js's
+   fitMap); one still too wide scrolls in its own column, faded where it is cut, so no box looks
+   tucked under the card. */
+.stage.has-narrow-card { grid-template-columns: minmax(0, 1fr) 320px; }
+.map-scroll.is-cut-left { -webkit-mask-image: linear-gradient(to right, transparent, #000 32px); mask-image: linear-gradient(to right, transparent, #000 32px); }
+.map-scroll.is-cut-right { -webkit-mask-image: linear-gradient(to left, transparent, #000 32px); mask-image: linear-gradient(to left, transparent, #000 32px); }
+.map-scroll.is-cut-left.is-cut-right {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent);
+}
 
 .card {
   position: sticky; z-index: 20; top: var(--space-lg);

@@ -2,18 +2,22 @@
 """Screenshot a rendered repo-atlas map page, for people building the tool.
 
 Takes screenshots at 1280 x 800 and 390 x 844, light and dark: the Overview, Details with no
-card open, Details with a card open, the first sub-map opened from its card, and then every
-sub-map at every depth (sub-maps inside sub-maps too), each at Overview and Details, opened by
-its URL hash. Then, at the Overview of every screen, it hovers each box in turn and takes one
-screenshot per box (hover/), and puts every hover shot of the page on one contact sheet
-(hover-sheet.png). While it does that, it collects problems: console errors and warnings, page
-errors, requests for anything but the page itself, box text that overflows its box, a map
-wider than a phone screen, a top-level Overview that doesn't fit the 1280 x 800 screen without
-scrolling, a selected box that the open card hides or that sits partly off screen, (at 1280 px)
-an open card that covers the level switch, and a hovered box that shows a different number of
-arrows at full strength than the line checks measure for it. It also runs the line checks
-(skills/repo-atlas/scripts/line_checks.py) on every screen of the page's layout, wide and
-narrow, at every level, and on every hover view, and reports any measure over its limit.
+card open, Details with a card open (and at 1280, the Overview with it open), the first sub-map
+opened from its card, and then every sub-map at every depth (sub-maps inside sub-maps too), each
+at Overview and Details, opened by its URL hash. Then, at the Overview of every screen, it
+hovers each box in turn and takes one screenshot per box (hover/), and puts every hover shot of
+the page on one contact sheet (hover-sheet.png). While it does that, it collects problems:
+console errors and warnings, page errors, requests for anything but the page itself, box text
+that overflows its box, a map wider than a phone screen, a top-level Overview that doesn't fit
+the 1280 x 800 screen without scrolling, a selected box that the open card hides or that sits
+partly off screen, and a hovered box that shows a different number of arrows at full strength
+than the line checks measure for it. At 1280 px, at Details and at the Overview, it also checks
+how the map sits beside an open card: the card must not cover the level switch, and the map
+must not run under the card, scroll before shrinking to its 0.8 floor, be cut beside a card
+that could be narrower or be cut with no fade, nor cut or fade the selected box. It also runs
+the line checks (skills/repo-atlas/scripts/line_checks.py) on every screen of the page's
+layout, wide and narrow, at every level, and on every hover view, and reports any measure over
+its limit.
 
 Playwright is not a dependency of this repo. Install it for your user, outside the
 repo: `python3 -m pip install --user playwright` and `python3 -m playwright install
@@ -84,6 +88,28 @@ HIDDEN_JS = """([id, wide]) => {
   if (overlaps(box)) hidden.push('the open card covers the selected box');
   else if (offScreen(box)) hidden.push('the selected box is not fully on screen');
   return hidden;
+}"""
+
+
+# Runs in the page, with a card open on a wide screen: how the map sits beside it. The map
+# shrinks to fit beside the card, down to map.js's MIN_FIT (0.8); only below that does it
+# scroll, beside the card's narrowest column, never under the card, faded where it is cut
+# (map.css's 32px fade), with the selected box in view and clear of the fades.
+CARD_FIT_JS = """([id]) => {
+  const s = document.querySelector('.map-scroll');
+  const scroller = s.getBoundingClientRect();
+  const card = document.getElementById('card').getBoundingClientRect();
+  const zoom = parseFloat(document.getElementById('map-canvas').style.zoom || '1');
+  const cutLeft = s.scrollLeft > 1, cutRight = s.scrollLeft + s.clientWidth < s.scrollWidth - 1;
+  const found = [];
+  if (scroller.right > card.left + 1) found.push('the map runs under the open card');
+  if ((cutLeft || cutRight) && zoom > 0.8 + 0.001) found.push('the map scrolls beside the card at ' + zoom + ', before shrinking to the 0.8 floor');
+  if ((cutLeft || cutRight) && !document.querySelector('.stage').classList.contains('has-narrow-card')) found.push('the map is cut beside a card that could be narrower');
+  if ((cutLeft && !s.classList.contains('is-cut-left')) || (cutRight && !s.classList.contains('is-cut-right'))) found.push('the map is cut with no fade, so its boxes look hidden behind the card');
+  const box = document.querySelector('.node[data-id="' + id + '"]').getBoundingClientRect();
+  const fadeLeft = cutLeft ? 32 : 0, fadeRight = cutRight ? 32 : 0;
+  if (box.left < scroller.left + fadeLeft - 1 || box.right > scroller.right - fadeRight + 1) found.push('the selected box is cut off or faded at the edge of the map');
+  return found;
 }"""
 
 
@@ -195,17 +221,24 @@ def shoot_details(page: Any, tag: str, narrow: bool, out: Path, problems: list[s
     return path
 
 
-def shoot_card(page: Any, tag: str, card: str, wide: bool, out: Path, problems: list[str]) -> Path:
-    """At Details (see shoot_details), open `card`, check what the card hides, and screenshot."""
+def shoot_card(page: Any, tag: str, card: str, wide: bool, out: Path, problems: list[str]) -> list[Path]:
+    """At Details (see shoot_details), open `card`, check what the card hides and, on wide
+    screens, how the map fits beside it, and screenshot; then the same at the Overview with the
+    card still open (wide screens only)."""
     page.click(f'[data-id="{card}"] .node-hit')
     page.wait_for_selector("#card:not([hidden])")
     page.wait_for_timeout(400)
-    for problem in page.evaluate(HIDDEN_JS, [card, wide]):
-        problems.append(f"{tag}: {problem}")
-    path = out / f"{tag}-card.png"
-    rest_pointer(page)
-    page.screenshot(path=str(path))
-    return path
+    paths = []
+    for level in ("details", "overview") if wide else ("details",):
+        if level == "overview":
+            page.click('label[for="depth-overview"]')
+            page.wait_for_timeout(400)
+        for problem in page.evaluate(HIDDEN_JS, [card, wide]) + (page.evaluate(CARD_FIT_JS, [card]) if wide else []):
+            problems.append(f"{tag} {level}: {problem}")
+        paths.append(out / (f"{tag}-card.png" if level == "details" else f"{tag}-card-overview.png"))
+        rest_pointer(page)
+        page.screenshot(path=str(paths[-1]))
+    return paths
 
 
 def shoot_submap(page: Any, tag: str, submap: str, narrow: bool, out: Path, problems: list[str]) -> Path:
@@ -333,7 +366,7 @@ def take_screenshots(sync_playwright: Callable[[], Any], page_path: Path, out: P
                 rest_pointer(page)
                 page.screenshot(path=str(shots[-1]), full_page=True)
                 shots.append(shoot_details(page, tag, narrow, out, problems))
-                shots.append(shoot_card(page, tag, card, not narrow, out, problems))
+                shots += shoot_card(page, tag, card, not narrow, out, problems)
                 if submap:
                     shots.append(shoot_submap(page, tag, submap, narrow, out, problems))
                 shots += shoot_every_submap(page, tag, submaps or [], narrow, out, problems)
