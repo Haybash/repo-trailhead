@@ -122,6 +122,13 @@ class LabelTest(unittest.TestCase):
         found = lm.measure(view(([[0, 50], [200, 50]], label_on(100, 50)), ([[100, 0], [100, 100]], None)))
         self.assertEqual(found.labels_near_other, 1)
 
+    def test_a_line_running_along_a_label_edge_is_too_near(self) -> None:
+        # the label spans y 41..59 on its own line; another line runs 5 px below its edge
+        found = lm.measure(view(([[0, 50], [200, 50]], label_on(100, 50)), ([[0, 64], [200, 64]], None)))
+        self.assertEqual(found.labels_near_other, 1)
+        clear = lm.measure(view(([[0, 50], [200, 50]], label_on(100, 50)), ([[0, 68], [200, 68]], None)))
+        self.assertEqual(clear.labels_near_other, 0)  # 9 px away: at least LABEL_GAP
+
     def test_a_label_beside_its_lane_with_room_is_fine(self) -> None:
         beside = {"x": 50, "y": 41, "width": 47, "height": 18}  # ends 3 px left of its lane at x=100
         other = [[100 - 20, 0], [100 - 20, 30]]  # another line, but above the label
