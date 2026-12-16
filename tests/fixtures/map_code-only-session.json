@@ -1,0 +1,287 @@
+{
+  "schema_version": 1,
+  "repo": {
+    "name": "code-only",
+    "purpose": "A sample repo: a Python app, a TypeScript greeter and a Node build script",
+    "commit": "<commit>",
+    "generated_on": "2026-12-15"
+  },
+  "layout_type": "layered",
+  "groups": [
+    {
+      "id": "automation",
+      "label": "Automation",
+      "tone": 3
+    },
+    {
+      "id": "run",
+      "label": "Build and run",
+      "tone": 2
+    },
+    {
+      "id": "code",
+      "label": "Application code",
+      "tone": 1
+    }
+  ],
+  "nodes": [
+    {
+      "id": "ci",
+      "label": "CI checks on every push",
+      "folder": ".github/workflows",
+      "icon": "workflow",
+      "group": "automation",
+      "purpose": "GitHub Actions workflow that runs make test on each push",
+      "sources": [
+        ".github"
+      ]
+    },
+    {
+      "id": "commands",
+      "label": "Project commands",
+      "folder": "Makefile, package.json",
+      "icon": "terminal",
+      "group": "run",
+      "purpose": "make build/test and npm build/start: the entry points for building and running",
+      "sources": [
+        "Makefile",
+        "package.json"
+      ]
+    },
+    {
+      "id": "build-tool",
+      "label": "Build script",
+      "folder": "tools",
+      "icon": "hammer",
+      "group": "run",
+      "purpose": "Node script that builds into an out folder using a small helper",
+      "sources": [
+        "tools"
+      ],
+      "children": {
+        "groups": [
+          {
+            "id": "build-parts",
+            "label": "Build script parts",
+            "tone": 2
+          }
+        ],
+        "nodes": [
+          {
+            "id": "build-entry",
+            "label": "Build entry",
+            "folder": "tools/build.js",
+            "icon": "play",
+            "group": "build-parts",
+            "purpose": "Starts the build and picks the output folder",
+            "sources": [
+              "tools/build.js"
+            ]
+          },
+          {
+            "id": "build-helper",
+            "label": "Build helper",
+            "folder": "tools/lib/helper.js",
+            "icon": "wrench",
+            "group": "build-parts",
+            "purpose": "Does the build step for a given folder",
+            "sources": [
+              "tools/lib"
+            ]
+          }
+        ],
+        "edges": [
+          {
+            "from": "build-entry",
+            "to": "build-helper",
+            "label": "calls",
+            "kind": "uses"
+          }
+        ]
+      }
+    },
+    {
+      "id": "python-app",
+      "label": "Python item-store app",
+      "folder": "app",
+      "icon": "package",
+      "group": "code",
+      "purpose": "Command-line app that creates items and keeps them in an in-memory store",
+      "sources": [
+        "app"
+      ],
+      "children": {
+        "groups": [
+          {
+            "id": "app-parts",
+            "label": "App parts",
+            "tone": 1
+          }
+        ],
+        "nodes": [
+          {
+            "id": "app-main",
+            "label": "Command-line entry",
+            "folder": "app/main.py",
+            "icon": "play",
+            "group": "app-parts",
+            "purpose": "Runs the app: makes a store and adds an item",
+            "sources": [
+              "app/main.py",
+              "app/__init__.py"
+            ]
+          },
+          {
+            "id": "app-store",
+            "label": "In-memory store",
+            "folder": "app/store.py",
+            "icon": "database",
+            "group": "app-parts",
+            "purpose": "Holds items in a list while the app runs",
+            "sources": [
+              "app/store.py"
+            ]
+          },
+          {
+            "id": "app-models",
+            "label": "Data models",
+            "folder": "app/models.py",
+            "icon": "shapes",
+            "group": "app-parts",
+            "purpose": "Defines the Item record",
+            "sources": [
+              "app/models.py"
+            ]
+          }
+        ],
+        "edges": [
+          {
+            "from": "app-main",
+            "to": "app-store",
+            "label": "saves items in",
+            "kind": "flow"
+          },
+          {
+            "from": "app-main",
+            "to": "app-models",
+            "label": "creates",
+            "kind": "uses"
+          },
+          {
+            "from": "app-store",
+            "to": "app-models",
+            "label": "stores",
+            "kind": "uses"
+          }
+        ]
+      }
+    },
+    {
+      "id": "web-greeter",
+      "label": "TypeScript greeting script",
+      "folder": "web",
+      "icon": "globe",
+      "group": "code",
+      "purpose": "Prints a greeting, plain or loud, depending on its options",
+      "sources": [
+        "web"
+      ],
+      "children": {
+        "groups": [
+          {
+            "id": "web-parts",
+            "label": "Greeter parts",
+            "tone": 1
+          }
+        ],
+        "nodes": [
+          {
+            "id": "web-entry",
+            "label": "Greeter entry",
+            "folder": "web/index.ts",
+            "icon": "play",
+            "group": "web-parts",
+            "purpose": "Sets the options and prints the greeting",
+            "sources": [
+              "web/index.ts"
+            ]
+          },
+          {
+            "id": "web-util",
+            "label": "Greeting function",
+            "folder": "web/util.ts",
+            "icon": "file-code",
+            "group": "web-parts",
+            "purpose": "Builds the greeting text",
+            "sources": [
+              "web/util.ts"
+            ]
+          },
+          {
+            "id": "web-types",
+            "label": "Shared option types",
+            "folder": "web/types.ts",
+            "icon": "file-type",
+            "group": "web-parts",
+            "purpose": "Defines the Options type",
+            "sources": [
+              "web/types.ts"
+            ]
+          }
+        ],
+        "edges": [
+          {
+            "from": "web-entry",
+            "to": "web-util",
+            "label": "calls",
+            "kind": "uses"
+          },
+          {
+            "from": "web-entry",
+            "to": "web-types",
+            "label": "uses",
+            "kind": "uses"
+          },
+          {
+            "from": "web-util",
+            "to": "web-types",
+            "label": "uses",
+            "kind": "uses"
+          }
+        ]
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "ci",
+      "to": "commands",
+      "label": "runs make test",
+      "kind": "flow"
+    },
+    {
+      "from": "commands",
+      "to": "build-tool",
+      "label": "runs build",
+      "kind": "flow"
+    },
+    {
+      "from": "commands",
+      "to": "python-app",
+      "label": "runs as test",
+      "kind": "flow"
+    },
+    {
+      "from": "commands",
+      "to": "web-greeter",
+      "label": "compiles and starts",
+      "kind": "flow"
+    }
+  ],
+  "skipped": [
+    {
+      "path": "logo.png",
+      "reason": "Image file; nothing in the repo refers to it"
+    }
+  ]
+}

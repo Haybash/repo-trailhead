@@ -18,17 +18,62 @@ Status: in development. The build plan is [docs/PLAN.md](docs/PLAN.md), and futu
 
 ## Install
 
-1. Clone this repo.
-2. From the repo root, run `npm ci`. It installs the two pinned layout and icon packages into
-   `node_modules/`.
+1. Clone this repo anywhere.
+2. From the repo root, run `./install.sh`. It links the `trailhead-map` skill into
+   `~/.claude/skills/` (Claude Code) and `~/.copilot/skills/` (GitHub Copilot), and runs `npm ci`
+   once for the two pinned packages: elkjs for the layout and lucide-static for the icons.
+3. Run `./install.sh --check` at any time to see what is missing or stale. It changes nothing.
 
-## Use
+The installer never overwrites a folder or a link it didn't make; it reports them instead.
 
-In Claude Code or GitHub Copilot agent mode, open the repo you want to map and ask: "map this
-repo". The finished page goes to `docs/trailhead/map.html` in that repo.
+## Map a repo
 
-After editing `docs/trailhead/map.json` by hand, rebuild the page without an AI session:
-`./trailhead render <repo>` checks the map, lays it out and writes `map.html` and `map.svg`.
+Open the repo you want to map in Claude Code, or in VS Code with Copilot in agent mode, and ask:
+
+> map this repo
+
+The agent scans the repo, groups its parts into boxes, checks its work and draws the page. It
+reads only files that git tracks, so ignored secrets and data never reach the map, and the map
+shows structure, never values such as amounts, tokens or personal details.
+
+## Where the output goes
+
+In the mapped repo:
+
+| Path | What it is | Commit it? |
+|---|---|---|
+| `docs/trailhead/map.html` | The page. One file, works offline. | Yes |
+| `docs/trailhead/map.json` | The map itself: boxes, groups, arrows, quotes, sources. | Yes |
+| `docs/trailhead/map.svg` | A still image of the top screen, for READMEs. | Yes, if you embed it |
+| `.trailhead/` | Working files (`facts.json`, `layout.json`). | No: add it to `.gitignore` |
+
+To put the output somewhere else first, for example a scratch folder to review, ask the agent to
+use one, or pass `--work <folder> --out <folder>` to the commands below.
+
+## Show the map in a README
+
+```markdown
+[![Map of this repo](docs/trailhead/map.svg)](docs/trailhead/map.html)
+```
+
+The image follows the reader's light or dark mode. GitHub shows `map.html` as source code, not
+as a page, so the link is most useful in a local clone or from a site that serves the folder.
+Links inside the page point to the files on GitHub at the mapped commit when the repo is on
+GitHub, and to relative paths otherwise.
+
+## Edit and rebuild without AI
+
+`map.json` is plain JSON (format: [shared/schema/map.schema.md](shared/schema/map.schema.md)).
+Change it by hand, then run these from this repo's root:
+
+```sh
+./trailhead scan  <repo>   # refresh facts.json, if the repo changed
+./trailhead check <repo>   # every box must cite real files; no values in the text
+./trailhead render <repo>  # check again, lay out, and write map.html and map.svg
+```
+
+`render` draws nothing while `check` reports problems. Exit codes: 0 done, 1 the map has
+problems, 2 the command couldn't run.
 
 ## Development
 

@@ -1,0 +1,10 @@
+{
+  "name": "repo-trailhead",
+  "version": "0.1.0",
+  "description": "Ask \"map this repo\" and get one calm, offline web page that shows how a repository's parts fit together, with every box linked to the real files and docs behind it.",
+  "author": {
+    "name": "Haybash"
+  },
+  "repository": "https://github.com/Haybash/repo-trailhead",
+  "keywords": ["repo-map", "onboarding", "documentation", "skills"]
+}

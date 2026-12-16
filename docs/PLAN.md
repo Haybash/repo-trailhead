@@ -278,7 +278,7 @@ Judge the narrow layout from the 390 px screenshots, not from the layout numbers
 2. Add `.claude-plugin/plugin.json` and `marketplace.json`, following the lenses repo.
 3. README sections: install; run ("map this repo" in Claude Code or Copilot, the main way); where the output goes; how to embed `map.svg` and link `map.html` from a README; and "Edit and rebuild without AI" (change `map.json` by hand, then run `trailhead check` and `trailhead render`).
 
-**Done when:** in a fresh Claude Code session and in a fresh VS Code Copilot agent session, asking "map this repo" in a fixture repo runs the skill to a finished page. The Copilot session is a required real test, not an assumption. Confirm that VS Code's Copilot agent loads skills from `~/.copilot/skills`, which the lenses installer relies on. If it doesn't, fall back to installing into the target repo's `.github/skills/`.
+**Done when:** in a fresh Claude Code session and in a fresh VS Code Copilot agent session, asking "map this repo" in a fixture repo runs the skill to a finished page. The Copilot session is a required real test, not an assumption. Confirm that VS Code's Copilot agent loads skills from `~/.copilot/skills`, which the lenses installer relies on. If it doesn't, fall back to installing into the target repo's `.github/skills/`. Result (2026-12-15): both sessions finished a page that passes `trailhead check`. VS Code's Copilot agent loaded the skill from `~/.copilot/skills`, so the fallback isn't needed.
 
 ### M6: First real run on IBKR
 

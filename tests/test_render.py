@@ -27,7 +27,10 @@ LAYOUT = ROOT / "skills" / "trailhead-map" / "scripts" / "layout.mjs"
 LUCIDE = ROOT / "node_modules" / "lucide-static"
 HAS_NODE = shutil.which("node") is not None and (ROOT / "node_modules" / "elkjs").is_dir()
 NEEDS_NODE = unittest.skipUnless(HAS_NODE, "the layout step needs Node.js and `npm ci`")
-NAMES = ("code-only", "docs-only", "mixed")
+# Fixture repo and map for each render. "code-only-session" is the map a fresh Claude Code
+# session wrote in M5; its two parallel arrows once hid one label under the other.
+RENDERS = {"code-only": "code-only", "docs-only": "docs-only", "mixed": "mixed",
+           "code-only-session": "code-only"}
 DATA = re.compile(r'<script type="application/json" id="trailhead-data">(.*?)</script>', re.S)
 PAGE_LIMIT = 100 * 1024
 NARROW_LIMIT = 328  # a 360 px phone minus the page's 16 px side padding
@@ -39,15 +42,16 @@ def run(*args: str) -> subprocess.CompletedProcess:
                           capture_output=True, text=True, check=False)
 
 
-def prepare(name: str, parent: Path) -> tuple[Path, Path, Path]:
-    """Make the fixture repo, scan it and put its map in place; return repo, work, out."""
+def prepare(name: str, parent: Path, map_name: str | None = None) -> tuple[Path, Path, Path]:
+    """Make fixture repo `name`, scan it and put map_<map_name>.json (default: the
+    fixture's own map) in place; return repo, work, out."""
     repo = make_fixture_repo(name, parent)
     work, out = parent / "work", parent / "out"
     scanned = run("scan", repo, "--work", work)
     if scanned.returncode != 0:
         raise AssertionError(scanned.stderr)
     facts = json.loads((work / "facts.json").read_text("utf-8"))
-    map_data = json.loads((FIXTURES / f"map_{name}.json").read_text("utf-8"))
+    map_data = json.loads((FIXTURES / f"map_{map_name or name}.json").read_text("utf-8"))
     map_data["repo"]["commit"] = facts["repo"]["commit"]
     out.mkdir(parents=True)
     (out / "map.json").write_text(json.dumps(map_data), "utf-8")
@@ -85,8 +89,8 @@ def setUpModule() -> None:
     RESULTS = {}
     if not HAS_NODE:
         return
-    for name in NAMES:
-        repo, work, out = prepare(name, Path(TMP.name) / name)
+    for name, fixture in RENDERS.items():
+        repo, work, out = prepare(fixture, Path(TMP.name) / name, name)
         result = run("render", repo, "--work", work, "--out", out)
         RESULTS[name] = {
             "result": result, "repo": repo, "work": work, "out": out,
@@ -202,6 +206,14 @@ class LayoutTest(unittest.TestCase):
                     self.assertTrue(on_border(edge["points"][-1], view["nodes"][spec["to"]]), spec)
                     for box_id, box in view["nodes"].items():
                         self.assertFalse(overlaps(edge["label"], box), f"label {spec['label']!r} on {box_id}")
+
+    def test_labels_never_overlap_each_other(self) -> None:
+        for name, screen_id, screen, width, level, view in self.views():
+            with self.subTest(fixture=name, screen=screen_id, width=width, level=level):
+                labels = [edge["label"] for edge in view["edges"]]
+                for i, a in enumerate(labels):
+                    for b in labels[i + 1:]:
+                        self.assertFalse(overlaps(a, b), f"{a} overlaps {b}")
 
     def test_boxes_side_by_side_share_a_height(self) -> None:
         for name, screen_id, screen, width, level, view in self.views():

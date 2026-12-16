@@ -12,10 +12,13 @@ connecting them, in `map.json`. Run every step yourself, from scan to finished p
 ## Setup
 
 - **The command.** Let `SKILL_DIR` be the folder that holds this file. Every scripted step runs
-  through `python3 "$SKILL_DIR/../../trailhead"` (below, just `trailhead`). The path works when
-  this folder is a symlink, because the system resolves the link first.
-- **Needs** Python 3.10+, Node 18+ and git. If `trailhead check` says lucide-static is missing,
-  run `npm ci` once in `$SKILL_DIR/../..`.
+  through `python3 "$SKILL_DIR/../../trailhead"` (below, just `trailhead`). Passed to a program,
+  that path works when this folder is a symlink, because the system resolves the link first. A
+  shell's `cd` doesn't: to work in the tool's folder, use `cd -P "$SKILL_DIR/../.."`. Lucide icon
+  names are the file names in its `node_modules/lucide-static/icons/`.
+- **Needs** Python 3.10+, Node 18+ and git. If a `trailhead` command says to run `npm ci`
+  (lucide-static or elkjs missing, as after a plugin install), run `npm ci --ignore-scripts` once
+  in `$SKILL_DIR/../..`.
 - **The repo** is the root of the git repo the user wants mapped (`REPO` below), usually the
   current workspace.
 - **Folders.** By default facts go to `REPO/.trailhead/` and the page to `REPO/docs/trailhead/`.

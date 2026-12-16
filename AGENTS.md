@@ -14,6 +14,8 @@ and don't reopen a decision without new information.
 - `tests/`: stdlib `unittest`, with sample repos in `tests/fixtures/`. Run all tests with
   `python3 -m unittest discover -s tests` from the repo root.
 - Node is used only to run ELK (`layout.mjs`). `npm ci` installs the pinned packages.
+- `install.sh`: links the skills into `~/.claude/skills` and `~/.copilot/skills` and runs `npm ci`;
+  `--check` reports without changing anything. `.claude-plugin/` holds the plugin manifests.
 - `tools/screenshots.py`: developer script that screenshots a rendered map page. It needs
   Playwright, installed for your user outside the repo; without it, it prints "skipped".
 
