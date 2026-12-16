@@ -209,8 +209,9 @@ lighter surfaces instead.
 - **Spanning band:** a group marked `"spans": "all"` (rules, guides, tests: parts that apply to
   most of the repo) sits on top, with "Applies to everything below" in regular 0.6875rem on a
   second line under its label. No level draws its arrows. While one of its boxes is hovered,
-  focused or open in the card, that box's arrows appear (with the usual fade on the others),
-  without labels; each box's card lists them all.
+  focused or open in the card, that box's arrows appear with their labels (and the usual fade
+  on the others); each box's card lists them all. A revealed label sits on its arrow, or just
+  beside it on phones, clear of every box and of the labels already drawn.
 
 ### Arrows
 - Thin (1.5px) right-angled routes with 8px rounded bends and a small filled head. Flow arrows
@@ -242,9 +243,9 @@ lighter surfaces instead.
   the left, whichever side keeps it from crossing the others; lanes on one side nest 14px apart,
   shortest nearest the boxes. A box is at least tall enough to space its lane ends 14px apart.
   A lane's label sits just beside its line (3px off it), in a gap between boxes; a long one
-  wraps to two lines, and can sit just above or below a straight arrow's label in its gap. Gaps open only for labels: two boxes with no label between them sit 16px
-  apart, and a gap grows by a row when its labels need one. With many lanes, the boxes get
-  narrower.
+  wraps to two lines, and can sit just above or below a straight arrow's label in its gap.
+  Gaps open only for labels: two boxes with no label between them sit 16px apart, and a gap
+  grows by a row when its labels need one. With many lanes, the boxes get narrower.
 
 ### Line rules
 Every screen of every map follows these, on wide screens and phones, at every level (D18, D20).

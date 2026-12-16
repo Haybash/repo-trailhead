@@ -236,8 +236,8 @@
     layout.edges.forEach(function (route) {
       var edge = screen.edges[route.index];
       if (!edge) return;
-      /* A hidden arrow belongs to a spanning group: drawn only while one of that group's boxes
-         is hovered, focused or open, and listed in the card. */
+      /* A hidden arrow belongs to a spanning group: drawn with its label only while one of that
+         group's boxes is hovered, focused or open, and listed in the card. */
       var points = route.hidden ? route.reveal : route.points;
       if (!points || points.length < 2) return;
       var path = document.createElementNS(SVG_NS, "path");
@@ -252,8 +252,9 @@
       path.setAttribute("data-from", edge.from);
       path.setAttribute("data-to", edge.to);
       svg.appendChild(path);
-      if (!route.hidden && route.label && edge.label) {
-        var label = make("div", "edge-label");
+      if (route.label && edge.label) {
+        var label = make("div", "edge-label" + (route.hidden ? " edge-label-reveal" : ""));
+        if (route.hidden) label.setAttribute("data-reveal", path.getAttribute("data-reveal"));
         label.setAttribute("data-from", edge.from);
         label.setAttribute("data-to", edge.to);
         place(label, route.label);

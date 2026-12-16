@@ -461,6 +461,20 @@ class SpanningGroupTest(unittest.TestCase):
                     self.assertEqual("reveal" in edge, bool(edge.get("hidden")), edge)
                 self.assertEqual(line_checks.measure(view).arrows, len(self.map["edges"]) - len(spans))
 
+    def test_revealed_arrows_carry_labels_clear_of_the_boxes(self) -> None:
+        def overlaps(a: dict, b: dict) -> bool:
+            return a["x"] < b["x"] + b["width"] and b["x"] < a["x"] + a["width"] \
+                and a["y"] < b["y"] + b["height"] and b["y"] < a["y"] + a["height"]
+        for width, level, view in self.views():
+            for edge in view["edges"]:
+                if not edge.get("hidden"):
+                    continue
+                with self.subTest(width=width, level=level, edge=edge["index"]):
+                    label = edge["label"]
+                    self.assertGreaterEqual(label["x"], 0)
+                    self.assertLessEqual(label["x"] + label["width"], view["width"])
+                    self.assertFalse([n for n, box in view["nodes"].items() if overlaps(label, box)])
+
     def test_a_spanning_band_leaves_room_for_its_note(self) -> None:
         for width, level, view in self.views():
             for group in self.map["groups"]:

@@ -13,14 +13,14 @@
           "groups": {<group id>: {x, y, width, height}},
           "nodes":  {<node id>: {x, y, width, height}},
           "edges":  [{"index", "points": [[x, y], ...], "label": {x, y, width, height, align?, lines?}}
-                     or {"index", "hidden": true, "reveal": [[x, y], ...]}]}}}}}
+                     or {"index", "hidden": true, "reveal": [[x, y], ...], "label": {x, y, width, height}}]}}}}}
    "compact" is the Overview level. Edge "index" is the edge's position in its screen's list.
    A label's text is centred in its box, or pushed to the right edge when align is "end" or
    the left edge when it is "start". "lines": 2 marks a phone lane label wrapped onto two lines.
    An edge is "hidden" at every level when one of its boxes is in a spanning group ("spans":
    "all", see "Spanning groups"): the page draws its "reveal" route only while a box of that
-   group is hovered, focused or open in the card, and the card lists it. The line checks
-   don't measure reveal routes.
+   group is hovered, focused or open in the card, with its label, and the card lists it. The
+   line checks don't measure reveal routes.
 
    Wide ("rows and channels", see that section): each group is one row of boxes, rows sit in
    tiers top to bottom as the arrows run (spanning groups on top), and this script orders,
@@ -130,7 +130,52 @@ function withReveals(screen, view, column) {
     }
     return { index: route.index, hidden: true, reveal: points };
   });
+  /* Each reveal route's label, placed after the drawn arrows' labels and clear of them. */
+  const blocked = [...Object.values(view.nodes), ...view.edges.filter((route) => route.label).map((route) => route.label)];
+  const drawn = view.edges.filter((route) => route.points).flatMap((route) => segments(route.points));
+  const reveals = edges.filter((route) => route.reveal).flatMap((route) => segments(route.reveal).map((line) => ({ index: route.index, line })));
+  for (const route of edges) {
+    if (!route.reveal) continue;
+    const others = reveals.filter((item) => item.index !== route.index).map((item) => item.line);
+    route.label = revealLabel(route.reveal, edgeLabelWidth(screen.edges[route.index].label), view.width, blocked, drawn, others);
+    blocked.push(route.label);
+  }
   return { ...view, edges };
+}
+
+const segments = (points) => points.slice(1).map((point, i) => [points[i], point]);
+
+/** Where a reveal route's `width` px label goes: on the route (labelSpot), or else just beside
+    one of its vertical pieces (a phone's reveal route runs close to the boxes), clear of every
+    rectangle in `blocked` and inside the page's `pageWidth`. Spots clear of the drawn arrows'
+    `lines` come first, then of the other reveal routes in `soft` too where possible; the last
+    resort is centredLabel. */
+function revealLabel(points, width, pageWidth, blocked, lines, soft) {
+  const height = EDGE_LABEL.height;
+  const inside = (spot) => spot && spot.x >= 0 && spot.x + spot.width <= pageWidth;
+  const beside = (clear) => {
+    for (const [a, b] of segments(points)) {
+      if (a[0] !== b[0]) continue;
+      const [top, bottom] = [Math.min(a[1], b[1]) + 8, Math.max(a[1], b[1]) - 8];
+      const middle = (top + bottom) / 2;
+      for (let step = 0; step <= (bottom - top - height) / 2; step += 2) {
+        for (const centre of step ? [middle + step, middle - step] : [middle]) {
+          for (const x of [a[0] - LANE_LABEL_GAP - width, a[0] + LANE_LABEL_GAP]) {
+            const spot = { x, y: centre - height / 2, width, height };
+            if (inside(spot) && !clashes(spot, blocked) && clear.every((line) => rectLineDistance(spot, line) >= LABEL_GAP + 1)) return spot;
+          }
+        }
+      }
+    }
+    return null;
+  };
+  for (const clear of [lines, []]) {
+    const on = labelSpot(points, width, blocked, clear, soft);
+    if (inside(on)) return on;
+    const side = beside(clear);
+    if (side) return side;
+  }
+  return centredLabel(points, width);
 }
 
 /* --- Text estimates ------------------------------------------------------- */
