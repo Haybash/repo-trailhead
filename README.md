@@ -69,11 +69,17 @@ Change it by hand, then run these from this repo's root:
 ```sh
 ./trailhead scan  <repo>   # refresh facts.json, if the repo changed
 ./trailhead check <repo>   # every box must cite real files; no values in the text
-./trailhead render <repo>  # check again, lay out, and write map.html and map.svg
+./trailhead render <repo>  # check again, lay out, check the lines, write map.html and map.svg
+./trailhead upgrade <repo> # bring a map from an older format version up to the current one
 ```
 
-`render` draws nothing while `check` reports problems. Exit codes: 0 done, 1 the map has
-problems, 2 the command couldn't run.
+`render` draws nothing while `check` reports problems, and nothing while the layout's lines
+break the line rules ([docs/DESIGN.md](docs/DESIGN.md), "Line rules"): it prints each failed
+check and how far over its limit it is. Fix the content (regroup, move detail into a sub-map,
+mark a group of rules or tests `"spans": "all"`, drop a weak arrow) and render again. If that
+can't fix it, `--fallback-layout` tries ELK's layout, and `--draw-anyway` draws the page with a
+warning. `render` also sets `generated_on` in `map.json` to the day it draws. Exit codes: 0
+done, 1 the map or its lines have problems, 2 the command couldn't run.
 
 ## Development
 
@@ -91,13 +97,22 @@ python3 -m pip install --user playwright && python3 -m playwright install chromi
 python3 tools/screenshots.py path/to/map.html --out /tmp/trailhead-shots
 ```
 
-The screenshot script also measures the arrows of the top screen's Overview (crossings, bends,
-short jogs, spacing, label spots) and reports any measure over its limit. To measure a layout
-without a browser, every screen and level included:
+The screenshot script also runs the line checks on every screen and level, and prints the top
+screen's Overview measures. To measure a layout without a browser:
 
 ```sh
-python3 tools/layout_metrics.py path/to/.trailhead/layout.json --all
+python3 tools/layout_metrics.py path/to/.trailhead/layout.json
 ```
+
+To render every fixture map (the sample repos' maps and the made-up shapes in
+`tests/fixtures/shapes/`), print each view's measures and screenshot each page:
+
+```sh
+python3 tools/fixture_maps.py /tmp/trailhead-fixtures --shots [--extra path/to/map.html]
+```
+
+The line checks themselves live in `skills/repo-atlas/scripts/line_checks.py`, with every limit
+and its reason in one table; `trailhead render` runs them on every map.
 
 Rules for agents (and people) working here are in [AGENTS.md](AGENTS.md).
 

@@ -45,8 +45,8 @@ details, even when the repo holds them.
 
 | Field | Required | Meaning |
 |---|---|---|
-| `schema_version` | yes | Format version, currently `3` (version 2 added `outside`, version 3 added `spans`). |
-| `repo` | yes | `name`, `purpose` (one line, in the README's own words where possible), `commit` (the `facts.json` commit the map was made from) and `generated_on` (`YYYY-MM-DD`). |
+| `schema_version` | yes | Format version, currently `3` (version 2 added `outside`, version 3 added `spans`). Every older map is valid in version 3 unchanged, so `trailhead upgrade <repo>` only sets the number. |
+| `repo` | yes | `name`, `purpose` (one line, in the README's own words where possible), `commit` (the `facts.json` commit the map was made from) and `generated_on` (`YYYY-MM-DD`; `trailhead render` sets it to the day it draws the page). |
 | `layout_type` | yes | `"layered"`, the only layout in this version. |
 | `groups`, `nodes`, `edges` | yes | The top-level screen (below). |
 | `skipped` | yes | Parts left off the map on purpose: `{"path": "", "reason": ""}`. Can be empty. |

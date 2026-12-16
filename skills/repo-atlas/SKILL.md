@@ -60,15 +60,34 @@ connecting them, in `map.json`. Run every step yourself, from scan to finished p
 9. Put every top-level folder and top-level doc in some box's `sources` or in `skipped`, with a
    reason.
 10. Run `trailhead check REPO`. Fix everything it reports and run it again, until it passes.
-11. Run `trailhead render REPO`, which computes the layout and writes the page. Report the paths
-    of `map.html`, `map.json` and `map.svg`, and summarise the boxes in a few lines.
+11. Run `trailhead render REPO`, which computes the layout, checks its lines on every screen
+    and writes the page. Report the paths of `map.html`, `map.json` and `map.svg`, and
+    summarise the boxes in a few lines. If it reports line problems, follow the next section.
+
+## When render reports line problems
+
+`render` measures the arrows of every screen, wide and narrow, at every level, against fixed
+limits: crossings, arrows with more than 2 bends, short jogs, lines closer than 14 px, labels off
+their arrow or nearer another arrow. When one fails, it prints a `lines:` line for each, naming
+the screen, width, level, measure and how far over the limit it is, and draws nothing (exit 1).
+
+1. Never edit positions, routes or `layout.json`. Fix only `map.json`'s content, with one of
+   these: regroup boxes so arrows run between neighbouring rows; move detail into a sub-map;
+   mark a group of rules, guides or tests `"spans": "all"`; or drop a weak arrow the facts
+   barely support. Then run `trailhead check REPO` and `trailhead render REPO` again.
+2. Make that one retry only. If it still fails, run `trailhead render REPO --fallback-layout`
+   (ELK's layout, checked the same way).
+3. If that fails too, run `trailhead render REPO --draw-anyway`. It draws the page and warns.
+   Tell the user plainly which checks failed and that the lines are untidy. Never leave a
+   failure out of the report.
 
 ## Writing map.json
 
 The format, with an example, is `shared/schema/map.schema.md` (in `$SKILL_DIR/../..`). Read it
 before writing the file. Points that are easy to miss:
 
-- `repo.commit` is `facts.json`'s `repo.commit`; `generated_on` is today's date.
+- `repo.commit` is `facts.json`'s `repo.commit`; `generated_on` is today's date (`render`
+  sets it to the day it draws the page).
 - Ids are lower-case words joined by hyphens, unique across the whole map, sub-maps included.
 - Groups are coloured bands of related boxes. Use 2 to 4 groups per screen, each with its own
   `tone` from 1 to 6. A group needs at least one box, and at most 4 keeps it to one row on

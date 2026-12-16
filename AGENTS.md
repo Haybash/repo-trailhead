@@ -9,9 +9,12 @@ work and don't reopen a decision without new information.
 - `shared/`: code every tool uses. `shared/scan/scan.py` collects facts about a target repo;
   `shared/schema/` holds the `facts.json` and `map.json` formats.
 - `skills/repo-atlas/`: the map skill. `SKILL.md` (agent steps), `scripts/` (check, layout,
-  render) and `template/` (the page look).
-- `trailhead`: the command for the scripted steps (`scan`, `check`, `render`), with no AI.
-- `tests/`: stdlib `unittest`, with sample repos in `tests/fixtures/`. Run all tests with
+  line checks, render) and `template/` (the page look). `scripts/line_checks.py` holds the line
+  rules' measures and limits, which `trailhead render` runs on every map.
+- `trailhead`: the command for the scripted steps (`scan`, `check`, `render`, `upgrade`), with
+  no AI.
+- `tests/`: stdlib `unittest`, with sample repos in `tests/fixtures/` and made-up map shapes in
+  `tests/fixtures/shapes/`. Run all tests with
   `python3 -m unittest discover -s tests` from the repo root.
 - Node is used only for the layout (`layout.mjs`, with ELK as its fallback). `npm ci` installs
   the pinned packages.
@@ -19,9 +22,11 @@ work and don't reopen a decision without new information.
   `--check` reports without changing anything. `.claude-plugin/` holds the plugin manifests.
 - `tools/screenshots.py`: developer script that screenshots a rendered map page. It needs
   Playwright, installed for your user outside the repo; without it, it prints "skipped".
-- `tools/layout_metrics.py`: developer script that measures a `layout.json`'s arrows
-  (crossings, bends, short jogs, spacing, label spots) against its limits; `screenshots.py`
-  runs it on the top screen's Overview too.
+- `tools/layout_metrics.py`: developer script that prints a `layout.json`'s line measures
+  (crossings, bends, short jogs, spacing, label spots) and problems, using `line_checks.py`;
+  `screenshots.py` runs the same checks.
+- `tools/fixture_maps.py`: developer script that renders every fixture map, prints each view's
+  measures and, with `--shots`, screenshots each page.
 
 ## Working rules
 
@@ -94,3 +99,7 @@ Adapted from AI Guidance Toolkit 2.8.0 (core layer). Ledger: README, "Agent guid
   dark, a card open and a sub-map open. Review every screenshot, fix the problems it reports,
   and keep the files out of the repo. If it prints "skipped", say so in the handoff. This is a
   developer check only: Playwright stays out of `package.json` and the skill.
+- **Line rules.** Any change to the layout, template or renderer must pass the line checks on
+  every fixture and tools/screenshots.py. The report includes before/after screenshots and the
+  numbers table. No per-repo tuning. Run `python3 tools/fixture_maps.py <scratch folder>
+  --shots`; the rules and limits are in docs/DESIGN.md, "Line rules".

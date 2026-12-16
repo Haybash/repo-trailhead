@@ -188,7 +188,8 @@ lighter surfaces instead.
 ### Map box
 - **Shape:** gently rounded (10px), 1px border in the group tone, white fill.
 - **Content:** a 32px tinted icon tile with an 18px Lucide line icon (1.75 stroke), the label,
-  and the folder in mono underneath. Details adds the whole purpose and the whole italic quote,
+  and the folder in mono underneath. A long path breaks only after `/`, `_`, `.` or `-`, never
+  inside a word (a piece longer than the line starts a line of its own). Details adds the whole purpose and the whole italic quote,
   never cut short (quotes are at most 160 characters); Sources adds up to three path links and "+N more".
 - **Sizes:** one width per level: compact (Overview), details, sources. Boxes side by side in
   a row share a height, set by the tallest of them; a box alone in its row takes its own
@@ -225,20 +226,60 @@ lighter surfaces instead.
   grows to fit its tracks. An arrow that skips a tier runs down a corridor beside the rows in
   between. The map shrinks to fit the screen (never below 80%), so the top screen's Overview
   fits 1280 x 800 without scrolling.
+  When every gap in a row carries a row arrow, the corridor runs beside the row; when two
+  neighbouring boxes have no arrow between them, it may pass through the band between them
+  (a gate), if that leaves fewer arrows with more than 2 bends.
 - **Labels** sit centred on the longest straight piece of their own arrow, or slide along it,
-  never closer to another line than to their own and clear of band edges where they can.
+  at least 8px from every other line, and clear of band edges where they can.
 - **Focus:** while a box is hovered, keyboard-focused or open in the card, its own arrows and
   their labels stay at full strength and every other arrow fades to 18% opacity, over 160ms
   (at once under reduced motion).
-- **Phones:** boxes stack in one column, group by group, tiers in the wide order. An arrow to the
-  box just below runs straight down; any other arrow takes a lane to the right of the column,
-  14px apart, shortest lanes nearest the boxes. Arrows whose boxes are apart share a lane, and
-  boxes and groups within a tier are reordered to cut crossings, every box order tried at once
-  when there are few enough. A lane's label sits just left
-  of its line, in a gap between boxes. It takes a gap of its own when one is free. When it has
-  to share a row, it keeps 16 px from the other label, and a straight arrow's label there moves
-  to sit just left of its own line. Up to three lanes fit beside 240px boxes on a 360px phone;
-  with more, the boxes get narrower.
+- **Phones:** boxes stack in one column, group by group, tiers in the wide order. Within a
+  group, boxes follow their chain of arrows, so an arrow goes to the box just below when it
+  can, and runs straight down. Any other arrow takes a lane beside the column, on the right or
+  the left, whichever side keeps it from crossing the others; lanes on one side nest 14px apart,
+  shortest nearest the boxes. A box is at least tall enough to space its lane ends 14px apart.
+  A lane's label sits just beside its line (3px off it), in a gap between boxes; a long one
+  wraps to two lines. Gaps open only for labels: two boxes with no label between them sit 16px
+  apart, and a gap grows by a row when its labels need one. With many lanes, the boxes get
+  narrower.
+
+### Line rules
+Every screen of every map follows these, on wide screens and phones, at every level (D18, D20).
+`trailhead render` measures them and draws nothing while one fails; the limits, with their
+reasons, are in `skills/repo-atlas/scripts/line_checks.py`, the same for every repo.
+
+- **The pattern (D18).** Each group is one row. Rows sit in tiers, top to bottom, in the order
+  the arrows run. An arrow between neighbours in a row runs straight across at mid-height. Any
+  other arrow takes at most 2 bends: out of the bottom of its box, across the channel between
+  tiers on a track, into the top of the other box. An arrow that skips a tier runs down a
+  corridor beside the rows between, or through a gate between two boxes. Phones stack one
+  column with side lanes.
+- **Limits.** "Every other view" means every sub-map, every phone view, and the top screen's
+  Details and Sources.
+
+| Measure | Top screen, wide and phone Overview | Every other view | Why |
+|---|---|---|---|
+| Crossings | 0 | 1 per 4 arrows, rounded down | The first screen reads at a glance. Elsewhere a few crossings are fine and disordered lines are not; the "full" fixture shape needs 3 among 14 arrows at Details. |
+| Arrows with more than 2 bends | 0 | 0 | Out of one row, across a channel, into the next. |
+| Short jogs (a piece under 16px next to a corner) | 0 | 0 | Room for the 8px rounded corners at both ends. |
+| Lines side by side closer than 14px, or lanes not exactly 14px apart | 0 | 0 | One lane apart, never closer. |
+| Labels off their own arrow | 0 | 0 | A label names the arrow it sits on. |
+| Labels nearer another arrow (under 8px, or not 3px further from it than from their own) | 0 | 0 | No line runs along a label's edge. |
+
+- **Exception 1: phone lane labels.** A label of a vertical side lane sits 3px beside the lane,
+  not on it, because level text can't sit on a vertical line without hiding it. It counts as
+  on its arrow (within 4px).
+- **Exception 2: arrow ends.** Ends sharing a box side are spread evenly, but one may move up
+  to 32px from its even spot so its arrow runs straight. Even spacing of ends isn't measured;
+  the 14px minimum between lines still holds.
+- **No per-repo tuning.** No limit or layout setting belongs to one repo. A change to the
+  layout, template or renderer passes the line checks on every fixture, the made-up shapes in
+  `tests/fixtures/shapes/` included, and `tools/screenshots.py`. A change that helps one map
+  and hurts another fixture is the wrong change.
+- **When a map fails.** The fix is content, never positions: regroup, move detail into a
+  sub-map, mark a group of rules, guides or tests `"spans": "all"`, or drop a weak arrow. Then
+  `--fallback-layout`, then `--draw-anyway` with a warning (SKILL.md).
 
 ### Depth switch
 - A pill segmented control (Overview / Details / Sources) built from real radio inputs, so arrow

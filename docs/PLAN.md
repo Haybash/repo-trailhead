@@ -65,6 +65,7 @@ These were settled in the design discussion on 2026-12-15. Don't reopen them wit
 | D17 | A box can stand for something outside the repo (`"outside": true`): a data source, a host or a platform the repo's parts depend on or deliver to. It is drawn dashed and marked "outside this repo", and its sources are the repo docs that describe it. Outside boxes don't count toward D3's 9; a screen holds at most 3 of them. | Decided by the owner during M6 (2026-12-15). The IBKR map left out its data source (the IBKR connector) and its destinations (Cloudflare Pages, YouTube), so the main path had no start or end. |
 | D18 | On wide screens `layout.mjs` orders, places and routes the rows itself. Rows sit in tiers that follow the arrows; boxes in each row, and rows in each tier, take the order with the fewest crossings; boxes slide sideways so most arrows run straight down. An arrow leaves the bottom of its box and enters the top of the other, with at most 2 bends; arrows between neighbours in a row run straight across at mid-height; horizontal pieces run on tracks 14 px apart in the gap between tiers. ELK stays only as the fallback for a screen with a row too wide for the page. Phones keep one column, ordered within tiers to cut crossings, with lanes 14 px apart. | Decided during M6 (2026-12-16), after the owner found the IBKR map's lines disorganised: needless bends, uneven gaps, arrows leaving boxes at random points, detours round bands. The cause was ELK routing groups packed as fixed blocks. ELK's documented options can't keep each group as one row while it lays out the whole graph; tried with elkjs 0.12.2: partitioning (`elk.partitioning`) spreads a connected group over several layers, `crossingMinimization.inLayerPredOf` doesn't keep two boxes in one layer, and with `hierarchyHandling: INCLUDE_CHILDREN` a group's own direction is ignored. On the IBKR top screen, wide, with all 11 arrows drawn, this took crossings from 5 to 1, arrows over 2 bends from 6 to 0 and spacing problems from 13 to 0. |
 | D19 | A group whose boxes apply to most of the repo (rules, guides, tests) is marked `"spans": "all"` in `map.json` (format version 3). Its band sits on top, marked "Applies to everything below", and the Overview leaves out its arrows; each box's card lists every arrow to and from it, and the deeper levels draw them all. While a box is hovered, focused or open in the card, its own arrows stay at full strength and the others fade. | Decided by the owner during M6 (2026-12-16): on the IBKR top screen, the rules' and tests' arrows crossed the main path without saying much. Without them its wide Overview draws 7 arrows instead of 11, with no crossings and no bends. |
+| D20 | The line rules (docs/DESIGN.md, "Line rules") hold on every screen of every map: the top screen and each sub-map, wide and narrow, at every level. `trailhead render` measures each one against the limits in `line_checks.py` and draws nothing while one fails; the agent may then change only `map.json`'s content, once, before trying the fallback layout and finally drawing with a warning. The limits are the same for every repo: each is fixed or scales with the number of arrows, with its reason beside it, and a layout change must pass every fixture shape. Phones get lanes on both sides of the column, boxes ordered along their chains of arrows, and tight gaps where no arrow runs; on wide screens a corridor may pass through a band between two boxes when that leaves fewer arrows with more than 2 bends. | Decided by the owner during M6 (2026-12-16). The top Overview passed its checks, but only it was measured, and only in development: the IBKR map's phone Details had 2 labels nearer another arrow, and its 1280 Details ran an arrow's lane over another arrow's label. A check that runs only on the developer's fixtures doesn't protect another repo's map. |
 
 ## How it works
 
@@ -120,6 +121,7 @@ repo-trailhead/
 │       ├── scripts/
 │       │   ├── check_map.py   validates map.json against facts.json
 │       │   ├── layout.mjs     rows layout (ELK fallback) → layout.json
+│       │   ├── line_checks.py measures every screen's arrows against the line limits (D20)
 │       │   └── render.py      map.json + layout.json + template → map.html, map.svg
 │       └── template/
 │           ├── map.html       page shell with placeholders
@@ -132,9 +134,10 @@ repo-trailhead/
 │   └── DESIGN.md              impeccable context: colours, type, components (written in M3)
 ├── tools/
 │   ├── screenshots.py         developer script: browser screenshots of a map page (Playwright, installed outside the repo)
-│   └── layout_metrics.py      developer script: measures a layout's arrows against limits (crossings, bends, spacing, labels)
+│   ├── layout_metrics.py      developer script: prints a layout.json's line measures and problems
+│   └── fixture_maps.py        developer script: renders, measures and screenshots every fixture map
 └── tests/
-    ├── fixtures/              2–3 tiny sample repos: code-only, docs-only, mixed
+    ├── fixtures/              2–3 tiny sample repos: code-only, docs-only, mixed; shapes/: made-up maps of other shapes
     └── test_*.py              stdlib unittest
 ```
 
