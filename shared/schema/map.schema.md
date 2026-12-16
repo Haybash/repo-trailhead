@@ -66,9 +66,10 @@ unique among all groups in the map; a group and a node may share an id.
 `tone` is a whole number from 1 to 6 that picks one of the template's six group colours.
 `spans` is optional and only ever `"all"`: it marks a group whose boxes apply to most of the
 repo rather than to one step, such as rules, guides for agents or contributors, tests or CI.
-The Overview draws such a group as a band on top, marked "applies to everything below", and
-leaves out the arrows to and from its boxes; those arrows still show in each box's card and at
-Details. At least one group on a screen has no `spans`.
+Every level draws such a group as a band on top, marked "applies to everything below", and
+leaves out the arrows to and from its boxes; those arrows show in each box's card, and on the
+map while one of the group's boxes is hovered, focused or open. At least one group on a screen
+has no `spans`.
 
 **`nodes[]`**: one box.
 

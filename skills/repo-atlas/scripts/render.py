@@ -397,7 +397,7 @@ def render_svg(map_data: dict, layout: dict, lucide_dir: Path) -> str:
         )
     for edge in view["edges"]:
         if edge.get("hidden"):
-            continue  # a spanning group's arrow: the Overview leaves it out
+            continue  # a spanning group's arrow: the page draws it only on demand
         spec = map_data["edges"][edge["index"]]
         soft = spec["kind"] in ("uses", "optional")
         classes = "edge" + (" soft" if soft else "") + (" dashed" if spec["kind"] == "optional" else "")

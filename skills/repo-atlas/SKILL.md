@@ -126,11 +126,11 @@ before writing the file. Points that are easy to miss:
   `tone` from 1 to 6. A group needs at least one box, and at most 4 (outside boxes included)
   keeps it to one row on wide screens.
 - Add `"spans": "all"` to a group whose boxes apply to most of the repo rather than to one
-  step: rules, guides for agents or contributors, tests, CI, shared settings. The Overview
+  step: rules, guides for agents or contributors, tests, CI, shared settings. Every level
   draws it as a band on top, marked "applies to everything below", without its arrows, so the
-  main path stays easy to follow. Still draw its edges: they show in each box's card and at
-  Details. Leave `spans` off the groups on the main path; at least one group on a screen must
-  have none.
+  main path stays easy to follow. Still write its edges: each box's card lists them, and the
+  map shows them while one of the group's boxes is hovered, focused or open. Leave `spans` off
+  the groups on the main path; at least one group on a screen must have none.
 - Icons: any name from `node_modules/lucide-static/icons/` without `.svg`. To find one, search
   `node_modules/lucide-static/tags.json`, which lists keywords for each icon.
 - `sources` can name folders (`src/pipeline`) or files. Cite what the box really stands for.

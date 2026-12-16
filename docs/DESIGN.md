@@ -208,8 +208,9 @@ lighter surfaces instead.
   the corner runs behind it. Bands never nest.
 - **Spanning band:** a group marked `"spans": "all"` (rules, guides, tests: parts that apply to
   most of the repo) sits on top, with "Applies to everything below" in regular 0.6875rem on a
-  second line under its label. The Overview leaves out its arrows; each box's card and the
-  deeper levels still show them.
+  second line under its label. No level draws its arrows. While one of its boxes is hovered,
+  focused or open in the card, that box's arrows appear (with the usual fade on the others),
+  without labels; each box's card lists them all.
 
 ### Arrows
 - Thin (1.5px) right-angled routes with 8px rounded bends and a small filled head. Flow arrows
@@ -236,8 +237,8 @@ lighter surfaces instead.
   (at once under reduced motion).
 - **Phones:** boxes stack in one column, group by group, tiers in the wide order. Within a
   group, boxes follow their chain of arrows, so an arrow goes to the box just below when it
-  can, and runs straight down. A band that draws no arrows at a level (a spanning band at the
-  Overview) keeps the wide view's order. Any other arrow takes a lane beside the column, on the right or
+  can, and runs straight down. A band that draws no arrows (a spanning band, for one) keeps
+  the wide view's order. Any other arrow takes a lane beside the column, on the right or
   the left, whichever side keeps it from crossing the others; lanes on one side nest 14px apart,
   shortest nearest the boxes. A box is at least tall enough to space its lane ends 14px apart.
   A lane's label sits just beside its line (3px off it), in a gap between boxes; a long one
@@ -300,7 +301,8 @@ reasons, are in `skills/repo-atlas/scripts/line_checks.py`, the same for every r
   group's tone with "From <doc link>"; an "Open its map" button for boxes with sub-maps;
   "Connections", every arrow to and from the box (arrows in, then out), each a muted "From" or
   "To", the other box's name as a link that opens its card, and the arrow's label under it,
-  including arrows the Overview leaves out; the full list of source links. Non-modal: Escape or
+  including a spanning group's arrows, which the map draws only on demand; the full list of
+  source links. Non-modal: Escape or
   × closes it and focus returns to the box.
 
 ### Breadcrumb and footer

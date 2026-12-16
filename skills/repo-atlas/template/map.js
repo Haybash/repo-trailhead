@@ -167,7 +167,7 @@
 
     /* Band labels go above the arrows, so a line passing a band's corner runs behind its
        label instead of through it. A spanning group's band notes that it applies to the
-       rest; the Overview leaves out its arrows. */
+       rest; its arrows show only on demand (focusArrows). */
     screen.groups.forEach(function (group) {
       var box = layout.groups[group.id];
       if (!box) return;
@@ -196,12 +196,16 @@
   }
 
   /* Keeps the arrows to and from box `id` at full strength and fades the others, while the
-     box is hovered, focused or open in the card. No id, or a box with no arrow drawn here,
-     shows every arrow as usual. */
+     box is hovered, focused or open in the card. A box in a spanning group also shows its
+     own arrows, which are otherwise not drawn (their "reveal" routes). No id, or a box with
+     no arrow here, shows every arrow as usual. */
   function focusArrows(id) {
     var near = 0;
     el.canvas.querySelectorAll(".edge, .edge-label").forEach(function (item) {
-      var mine = Boolean(id) && (item.getAttribute("data-from") === id || item.getAttribute("data-to") === id);
+      var reveal = item.getAttribute("data-reveal");
+      var mine = Boolean(id) && (reveal !== null
+        ? reveal.split(" ").indexOf(id) >= 0
+        : item.getAttribute("data-from") === id || item.getAttribute("data-to") === id);
       item.classList.toggle("is-near", mine);
       if (mine) near += 1;
     });
@@ -224,18 +228,31 @@
     svg.appendChild(arrowDefs());
     var labels = document.createDocumentFragment();
 
+    var spanning = {};
+    screen.groups.forEach(function (group) { if (group.spans === "all") spanning[group.id] = true; });
+    var groupOf = {};
+    screen.nodes.forEach(function (node) { groupOf[node.id] = node.group; });
+
     layout.edges.forEach(function (route) {
       var edge = screen.edges[route.index];
-      /* A hidden arrow belongs to a spanning group: the card and Details still show it. */
-      if (!edge || route.hidden || !route.points || route.points.length < 2) return;
+      if (!edge) return;
+      /* A hidden arrow belongs to a spanning group: drawn only while one of that group's boxes
+         is hovered, focused or open, and listed in the card. */
+      var points = route.hidden ? route.reveal : route.points;
+      if (!points || points.length < 2) return;
       var path = document.createElementNS(SVG_NS, "path");
-      path.setAttribute("class", "edge edge-" + edge.kind);
-      path.setAttribute("d", roundedPath(route.points, 8));
+      path.setAttribute("class", "edge edge-" + edge.kind + (route.hidden ? " edge-reveal" : ""));
+      if (route.hidden) {
+        path.setAttribute("data-reveal", [edge.from, edge.to].filter(function (end) {
+          return spanning[groupOf[end]];
+        }).join(" "));
+      }
+      path.setAttribute("d", roundedPath(points, 8));
       path.setAttribute("marker-end", edge.kind === "flow" ? "url(#arrow)" : "url(#arrow-soft)");
       path.setAttribute("data-from", edge.from);
       path.setAttribute("data-to", edge.to);
       svg.appendChild(path);
-      if (route.label && edge.label) {
+      if (!route.hidden && route.label && edge.label) {
         var label = make("div", "edge-label");
         label.setAttribute("data-from", edge.from);
         label.setAttribute("data-to", edge.to);
@@ -401,7 +418,7 @@
     });
   }
 
-  /* Every arrow to and from `node`, the ones the Overview leaves out included: arrows in
+  /* Every arrow to and from `node`, a spanning group's included (drawn only on demand): arrows in
      first, then arrows out, each in map order. A name opens that box's card. */
   function fillConnections(node, screen) {
     var rows = [];

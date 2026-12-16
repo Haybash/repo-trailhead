@@ -217,9 +217,10 @@ class LayoutTest(unittest.TestCase):
                 self.assertEqual(sorted(edge["index"] for edge in view["edges"]), list(range(len(screen["edges"]))))
                 for edge in view["edges"]:
                     spec = screen["edges"][edge["index"]]
-                    if edge.get("hidden"):  # only a spanning group's arrow, and only on the Overview
-                        self.assertEqual(level, "compact", spec)
+                    if edge.get("hidden"):  # only a spanning group's arrow, at every level
                         self.assertTrue(spans_arrow(screen, spec), spec)
+                        self.assertTrue(on_border(edge["reveal"][0], view["nodes"][spec["from"]]), spec)
+                        self.assertTrue(on_border(edge["reveal"][-1], view["nodes"][spec["to"]]), spec)
                         continue
                     self.assertGreaterEqual(len(edge["points"]), 2)
                     self.assertTrue(on_border(edge["points"][0], view["nodes"][spec["from"]]), spec)
@@ -427,8 +428,8 @@ NOTE_BOTTOM = 25 + 14  # map.js draws a spanning band's note 25 px below its top
 
 @NEEDS_NODE
 class SpanningGroupTest(unittest.TestCase):
-    """A spanning group's band sits on top with room for its note, and only the Overview
-    leaves out its arrows."""
+    """A spanning group's band sits on top with room for its note, and no level draws its
+    arrows: each has only a reveal route, drawn on demand."""
 
     SPANNING = {"notes", "checks"}
 
@@ -448,15 +449,17 @@ class SpanningGroupTest(unittest.TestCase):
                 others = [g["id"] for g in self.map["groups"] if g["id"] not in self.SPANNING]
                 self.assertLessEqual(lowest, min(bands[g]["y"] for g in others))
 
-    def test_only_the_overview_leaves_out_their_arrows(self) -> None:
+    def test_no_level_draws_their_arrows(self) -> None:
         spans = {i for i, edge in enumerate(self.map["edges"]) if spans_arrow(self.map, edge)}
         self.assertEqual(len(spans), 4)
         for width, level, view in self.views():
             with self.subTest(width=width, level=level):
                 hidden = {edge["index"] for edge in view["edges"] if edge.get("hidden")}
-                self.assertEqual(hidden, spans if level == "compact" else set())
+                self.assertEqual(hidden, spans)
                 for edge in view["edges"]:
                     self.assertEqual("points" in edge, not edge.get("hidden"), edge)
+                    self.assertEqual("reveal" in edge, bool(edge.get("hidden")), edge)
+                self.assertEqual(line_checks.measure(view).arrows, len(self.map["edges"]) - len(spans))
 
     def test_a_spanning_band_leaves_room_for_its_note(self) -> None:
         for width, level, view in self.views():
@@ -477,7 +480,7 @@ class SpanningGroupTest(unittest.TestCase):
     def test_the_elk_fallback_keeps_a_spanning_band_on_top(self) -> None:
         """Six boxes in one group, joined by long-labelled arrows, are too wide for one row even
         with the arrows in lanes, so ELK lays the screen out; the spanning band stays on top
-        though the Overview leaves out its only arrow."""
+        though it draws no arrow."""
         ids = ["a", "b", "c", "d", "e", "f"]
         data = one_box_map()
         data["groups"] = [{"id": "main", "label": "Main", "tone": 1},
@@ -495,7 +498,7 @@ class SpanningGroupTest(unittest.TestCase):
                 rules, main = view["groups"]["rules"], view["groups"]["main"]
                 self.assertLessEqual(rules["y"] + rules["height"], main["y"])
                 hidden = [edge["index"] for edge in view["edges"] if edge.get("hidden")]
-                self.assertEqual(hidden, [5] if level == "compact" else [])
+                self.assertEqual(hidden, [5])
 
     def test_phone_overview_runs_down_the_column(self) -> None:
         """Every box order of the groups with arrows is tried at once, so here every arrow can
@@ -795,7 +798,7 @@ class RenderUnitTest(unittest.TestCase):
             render.check_layout(self.map, broken)
 
     @unittest.skipUnless(LUCIDE.is_dir(), "icons need `npm ci`")
-    def test_a_spanning_group_is_noted_and_the_overview_leaves_out_its_arrows(self) -> None:
+    def test_a_spanning_group_is_noted_and_the_image_leaves_out_its_arrows(self) -> None:
         group = self.map["groups"][2]  # "help": the contributing guide, joined by arrow 2
         group["spans"] = "all"
         layout = copy.deepcopy(self.layout)

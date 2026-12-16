@@ -201,6 +201,8 @@ h1 {
 .edge, .edge-label { transition: opacity 160ms var(--ease-out); }
 .map-canvas.is-focusing .edge:not(.is-near),
 .map-canvas.is-focusing .edge-label:not(.is-near) { opacity: 0.18; }
+/* A spanning group's arrows show only while one of its boxes is hovered, focused or open. */
+.edge-reveal:not(.is-near) { display: none; }
 
 .group {
   position: absolute;
