@@ -263,8 +263,9 @@ reasons, are in `skills/repo-atlas/scripts/line_checks.py`, the same for every r
   their other arrows.
 - **Search, then fallback.** The layout tries the layerings and orders itself and keeps the
   one that best meets these rules at every level and both widths together. If even that breaks
-  a rule, the wide views use the phone column at wide box width when it breaks fewer: clean
-  lines, though a tall map may no longer fit one screen.
+  a rule, the wide views use the phone column at wide box width when it breaks fewer, or the
+  phone layout itself when that breaks fewer still (it is checked anyway, so the fallback never
+  breaks a rule the phone keeps): clean lines, though a tall map may no longer fit one screen.
 - **Limits.** The same on every view: the top screen and each sub-map, wide and phone, at every
   level. Only drawn arrows count (a spanning group's arrows are drawn only on demand).
 

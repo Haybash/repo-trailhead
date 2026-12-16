@@ -1828,9 +1828,10 @@ function mapOrder(screen) {
 
 /** Every view of one screen, before reveal routes: {wide, narrow, column, score}. Wide views
     come from the search (see "Search"); when its best still breaks a line rule, or with
-    `fallback`, from the phone column drawn at wide box width, if that breaks fewer. The phone
-    views follow the wide reading order (columnOrder). `column` is true when the wide views
-    are the column fallback. */
+    `fallback`, from the column fallback, if that breaks fewer: the phone column drawn at wide
+    box width, or the phone views themselves when that breaks fewer still. The phone views
+    follow the wide reading order (columnOrder). `column` is true when the wide views are the
+    column fallback. */
 function layoutScreen(screen, fallback) {
   const phones = new Map();
   const phone = (order0, wide) => {
@@ -1861,9 +1862,13 @@ function layoutScreen(screen, fallback) {
   }
   if (!best || best.score.over > 0) {
     const narrow = best ? best.narrow : phone(mapOrder(screen), null);
-    const wide = Object.fromEntries(LEVELS.map((level) => [level, narrowLayout(screen, narrow.order, level, true)]));
-    const score = scoreOf([...Object.values(wide), ...Object.values(narrow.views)]);
-    if (!best || score.over < best.score.over) best = { wide, narrow, score, column: true };
+    const phoneScore = scoreOf(Object.values(narrow.views));
+    /* The column at wide box width, or else the phone views themselves: those are checked
+       anyway, so the fallback never breaks a rule the phone views keep. */
+    for (const wide of [Object.fromEntries(LEVELS.map((level) => [level, narrowLayout(screen, narrow.order, level, true)])), narrow.views]) {
+      const score = { over: scoreOf(Object.values(wide)).over + phoneScore.over, raw: scoreOf(Object.values(wide)).raw + phoneScore.raw };
+      if (!best || score.over < best.score.over) best = { wide, narrow, score, column: true };
+    }
   }
   return best;
 }
