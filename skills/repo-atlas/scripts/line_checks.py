@@ -44,31 +44,28 @@ LEVEL_NAMES = {"compact": "Overview", "details": "Details", "sources": "Sources"
 @dataclass(frozen=True)
 class Limit:
     """How many of one measure a view may have: `fixed`, plus one for every `per_arrows`
-    arrows the view draws when `per_arrows` is set; the top screen's Overview, the view
-    people see first, always gets `fixed`."""
+    arrows the view draws when `per_arrows` is set."""
 
     name: str
     fixed: int
     per_arrows: int | None
     reason: str
 
-    def value(self, arrows: int, top_overview: bool) -> int:
+    def value(self, arrows: int) -> int:
         """The limit for a view that draws `arrows` arrows."""
-        if self.per_arrows is None or top_overview:
+        if self.per_arrows is None:
             return self.fixed
         return self.fixed + arrows // self.per_arrows
 
 
-# The limits, one per measure, for every screen of every map. Crossings: none on the top
-# Overview, the first thing people see. Elsewhere one per 4 arrows a view draws, picked from
-# the fixture maps (tests/fixtures/, map_*.json and shapes/): the most any of them draws is 3
-# among 14 arrows (the "full" shape at Details, where a spanning group's arrows join the
-# others), and one per 5 would refuse it. A disordered layout is far over: the old phone
+# The limits, one per measure, for every view of every map, the top Overview included.
+# Crossings: one per 4 arrows a view draws, rounded down, so a few are fine and disordered
+# lines are not (the owner's call, 2026-12-16). A disordered layout is far over: the old phone
 # layout of the first real map drew 11 crossings among 11 arrows.
 LIMITS = {
     "crossings": Limit(
         "crossings", 0, 4,
-        "none on the top Overview, elsewhere one per 4 arrows"),
+        "one per 4 arrows a view draws"),
     "over_two_bends": Limit(
         "arrows over two bends", 0, None,
         "an arrow takes at most two corners: out of one row, across a channel, into the next"),
@@ -297,10 +294,9 @@ class LineProblem:
 def view_problems(screen: str, width: str, level: str, view: dict[str, Any]) -> list[LineProblem]:
     """Each measure of one view that is over its limit."""
     found = measure(view)
-    top_overview = screen == ROOT and level == "compact"
     problems = []
     for key, rule in LIMITS.items():
-        limit = rule.value(found.arrows, top_overview)
+        limit = rule.value(found.arrows)
         if getattr(found, key) > limit:
             problems.append(LineProblem(screen, width, level, key, getattr(found, key), limit,
                                         tuple(sorted(found.involved.get(key, ())))))

@@ -614,23 +614,20 @@ class RenderFailureTest(unittest.TestCase):
         self.assertIn("can't read", result.stderr)
 
 
-def render_shape(name: str, parent: Path, *flags: str, edit=None) -> tuple[subprocess.CompletedProcess, Path, Path]:
-    """Build shape fixture `name` in `parent`, scan it, apply `edit` to its map and render it
-    with `flags`; return the render's result, the work folder and the output folder."""
+def render_shape(name: str, parent: Path, *flags: str) -> tuple[subprocess.CompletedProcess, Path, Path]:
+    """Build shape fixture `name` in `parent`, scan it and render its map with `flags`; return the render's result, the work folder and the output folder."""
     repo, map_data = make_map_fixture(name, parent)
     work, out = parent / "work", parent / "out"
     scanned = run("scan", repo, "--work", work)
     if scanned.returncode != 0:
         raise AssertionError(scanned.stderr)
     map_data["repo"]["commit"] = json.loads((work / "facts.json").read_text("utf-8"))["repo"]["commit"]
-    if edit:
-        edit(map_data)
     out.mkdir()
     (out / "map.json").write_text(json.dumps(map_data, indent=1), "utf-8")
     return run("render", repo, "--work", work, "--out", out, *flags), work, out
 
 
-BUSY_PROBLEM = EXPECTED_LINE_PROBLEMS["busy"][0]
+TANGLE_PROBLEM = EXPECTED_LINE_PROBLEMS["tangle"][0]
 
 
 def render_screens(map_data: dict) -> dict[str, dict]:
@@ -647,7 +644,7 @@ def render_screens(map_data: dict) -> dict[str, dict]:
 @NEEDS_NODE
 class ShapeFixtureTest(unittest.TestCase):
     """Every made-up shape (tests/fixtures/shapes/) passes the line checks on every screen,
-    wide and narrow, at every level; the busy shape shows what happens when a map can't."""
+    wide and narrow, at every level; the tangle shape shows what happens when a map can't."""
 
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
@@ -691,38 +688,31 @@ class ShapeFixtureTest(unittest.TestCase):
         self.assertEqual(set(layout["screens"]), {"_root", "platform", "storage"})
 
     def test_a_map_failing_the_line_checks_is_not_drawn_and_says_why(self) -> None:
-        result, _, out = render_shape("busy", Path(self.tmp.name) / "busy")
+        result, _, out = render_shape("tangle", Path(self.tmp.name) / "tangle")
         self.assertEqual(result.returncode, 1)
         lines = result.stdout.strip().splitlines()
-        self.assertEqual(len(lines), 1)
-        self.assertTrue(lines[0].startswith(f"{BUSY_PROBLEM} ({line_checks.LIMITS['crossings'].reason}); arrows: "))
-        self.assertRegex(lines[0], r'arrows: [a-z-]+ → [a-z-]+ \("[^"]+"\), [a-z-]+ → [a-z-]+ \("[^"]+"\)$')
-        self.assertIn("1 line check(s) failed (above); nothing was drawn", result.stderr)
+        self.assertTrue(all(line.startswith("lines: top screen, ") for line in lines), lines)
+        crossing = [line for line in lines if line.startswith(TANGLE_PROBLEM)]
+        self.assertEqual(len(crossing), 1, lines)
+        self.assertIn(f" ({line_checks.LIMITS['crossings'].reason}); arrows: ", crossing[0])
+        self.assertRegex(crossing[0], r'arrows: ([a-z-]+ → [a-z-]+ \("[^"]+"\), )+[a-z-]+ → [a-z-]+ \("[^"]+"\)$')
+        self.assertIn(f"{len(lines)} line check(s) failed (above); nothing was drawn", result.stderr)
         self.assertIn("move detail into a sub-map", result.stderr)
         self.assertIn("--fallback-layout", result.stderr)
         self.assertFalse((out / "map.html").exists())
 
     def test_the_fallback_layout_is_checked_too(self) -> None:
-        result, _, out = render_shape("busy", Path(self.tmp.name) / "busy", "--fallback-layout")
+        result, _, out = render_shape("tangle", Path(self.tmp.name) / "tangle", "--fallback-layout")
         self.assertEqual(result.returncode, 1)
-        self.assertIn(BUSY_PROBLEM, result.stdout)
+        self.assertIn(TANGLE_PROBLEM, result.stdout)
         self.assertFalse((out / "map.html").exists())
 
     def test_draw_anyway_draws_with_a_warning(self) -> None:
-        result, _, out = render_shape("busy", Path(self.tmp.name) / "busy", "--draw-anyway")
+        result, _, out = render_shape("tangle", Path(self.tmp.name) / "tangle", "--draw-anyway")
         self.assertEqual(result.returncode, 0)
-        self.assertIn(BUSY_PROBLEM, result.stdout)
-        self.assertIn("warning: 1 line check(s) failed", result.stderr)
+        self.assertIn(TANGLE_PROBLEM, result.stdout)
+        self.assertRegex(result.stderr, r"warning: \d+ line check\(s\) failed")
         self.assertTrue((out / "map.html").exists())
-
-    def test_marking_rules_and_tests_as_spanning_fixes_the_busy_map(self) -> None:
-        def spans(map_data: dict) -> None:
-            for group in map_data["groups"]:
-                if group["id"] in ("notes", "checks"):
-                    group["spans"] = "all"
-        result, _, _ = render_shape("busy", Path(self.tmp.name) / "busy", edit=spans)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertNotIn("lines:", result.stdout)
 
 
 class RenderUnitTest(unittest.TestCase):

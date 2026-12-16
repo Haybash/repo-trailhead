@@ -9,7 +9,7 @@ made-up shapes in tests/fixtures/shapes/), it builds the fixture's git repo, run
 arrows over two bends, short jogs, spacing problems, labels off their arrow and labels nearer
 another arrow. A page whose layout fails the line checks is still drawn (--draw-anyway), so it
 can be looked at. A problem a fixture is meant to show (fixture_repos.EXPECTED_LINE_PROBLEMS,
-for example the busy shape's crossing) is printed as "expected" and doesn't fail the run; if it
+for example the tangle shape's crossings) is printed as "expected" and doesn't fail the run; if it
 stops showing, that is a failure, so the fixture keeps testing the failure path.
 
 Usage: tools/fixture_maps.py OUT_DIR [--shots] [--only NAME ...] [--extra MAP_HTML ...]

@@ -86,12 +86,12 @@ MAP_FIXTURES: dict[str, tuple[str | None, Path]] = {
     "mixed": ("mixed", FIXTURES / "map_mixed.json"),
     **{path.stem: (None, path) for path in sorted(SHAPES.glob("*.json"))},
 }
-# Line-check problems a fixture is meant to show. "busy" (11 arrows, no spanning group) can't
-# keep its top Overview free of crossings while each group stays one row, and ELK's fallback
-# draws the same crossing: it is the fixture for render's failure path, and marking its rules
-# and tests groups "spans": "all" fixes it.
+# Line-check problems a fixture is meant to show. "tangle" (7 boxes, every pair joined: 21
+# arrows, so 5 crossings allowed) needs at least 9 crossings in a phone column, whatever the
+# order: a column with lanes on both sides is a two-page drawing, and K7 can't be drawn on two
+# pages with fewer. It is the fixture for render's failure path.
 EXPECTED_LINE_PROBLEMS: dict[str, tuple[str, ...]] = {
-    "busy": ("lines: top screen, wide, Overview: crossings 1, limit 0, 1 over",),
+    "tangle": ("lines: top screen, narrow, Overview: crossings 9, limit 5, 4 over",),
 }
 
 

@@ -160,7 +160,7 @@ class LimitTest(unittest.TestCase):
         clean = view(([[0, 0], [0, 40], [100, 40], [100, 80]], label_on(50, 40)))
         self.assertEqual(lm.view_problems("_root", "wide", "compact", clean), [])
 
-    def test_one_crossing_on_the_top_overview_is_over_the_limit(self) -> None:
+    def test_one_crossing_among_two_arrows_is_over_the_limit(self) -> None:
         problems = lm.view_problems("_root", "wide", "compact", plus(1))
         self.assertEqual([(p.measure, p.value, p.limit) for p in problems], [("crossings", 1, 0)])
         self.assertIn("top screen, wide, Overview: crossings 1, limit 0, 1 over", str(problems[0]))
@@ -172,7 +172,7 @@ class LimitTest(unittest.TestCase):
         problems = lm.view_problems("kit", "narrow", "details", bent)
         self.assertEqual([(p.measure, p.arrows) for p in problems], [("over_two_bends", (0,))])
 
-    def test_crossings_elsewhere_may_grow_with_the_arrows(self) -> None:
+    def test_crossings_may_grow_with_the_arrows_on_every_view(self) -> None:
         per = lm.LIMITS["crossings"].per_arrows
         spare = [([[1000 + 30 * k, 0], [1000 + 30 * k, 100]], None) for k in range(per - 2)]
         one_in_per = view(*plus(1)["edges_raw"], *spare)  # per arrows, 1 crossing: allowed
@@ -181,7 +181,7 @@ class LimitTest(unittest.TestCase):
         tangle = plus(per)  # 2 * per arrows and per crossings: 2 allowed
         problems = lm.view_problems("_root", "narrow", "details", tangle)
         self.assertEqual([(p.measure, p.value, p.limit) for p in problems], [("crossings", per, 2)])
-        self.assertIn("crossings", [p.measure for p in lm.view_problems("_root", "wide", "compact", one_in_per)])
+        self.assertEqual(lm.view_problems("_root", "wide", "compact", one_in_per), [])  # the top Overview too
 
     def test_the_other_limits_are_zero_at_every_level(self) -> None:
         for key, rule in lm.LIMITS.items():

@@ -257,17 +257,17 @@ reasons, are in `skills/repo-atlas/scripts/line_checks.py`, the same for every r
   tiers on a track, into the top of the other box. An arrow that skips a tier runs down a
   corridor beside the rows between, or through a gate between two boxes. Phones stack one
   column with side lanes.
-- **Limits.** "Every other view" means every sub-map, every phone view, and the top screen's
-  Details and Sources.
+- **Limits.** The same on every view: the top screen and each sub-map, wide and phone, at every
+  level. Only drawn arrows count (a spanning group's arrows are drawn only on demand).
 
-| Measure | Top screen, wide and phone Overview | Every other view | Why |
-|---|---|---|---|
-| Crossings | 0 | 1 per 4 arrows, rounded down | The first screen reads at a glance. Elsewhere a few crossings are fine and disordered lines are not; the "full" fixture shape needs 3 among 14 arrows at Details. |
-| Arrows with more than 2 bends | 0 | 0 | Out of one row, across a channel, into the next. |
-| Short jogs (a piece under 16px next to a corner) | 0 | 0 | Room for the 8px rounded corners at both ends. |
-| Lines side by side closer than 14px, or lanes not exactly 14px apart | 0 | 0 | One lane apart, never closer. |
-| Labels off their own arrow | 0 | 0 | A label names the arrow it sits on. |
-| Labels nearer another arrow (under 8px, or not 3px further from it than from their own) | 0 | 0 | No line runs along a label's edge. |
+| Measure | Limit | Why |
+|---|---|---|
+| Crossings | 1 per 4 arrows the view draws, rounded down | A few crossings are fine; disordered lines are not. The owner accepts a few on the top Overview too. |
+| Arrows with more than 2 bends | 0 | Out of one row, across a channel, into the next. |
+| Short jogs (a piece under 16px next to a corner) | 0 | Room for the 8px rounded corners at both ends. |
+| Lines side by side closer than 14px, or lanes not exactly 14px apart | 0 | One lane apart, never closer. |
+| Labels off their own arrow | 0 | A label names the arrow it sits on. |
+| Labels nearer another arrow (under 8px, or not 3px further from it than from their own) | 0 | No line runs along a label's edge. |
 
 - **Exception 1: phone lane labels.** A label of a vertical side lane sits 3px beside the lane,
   not on it, because level text can't sit on a vertical line without hiding it. It counts as

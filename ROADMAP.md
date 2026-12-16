@@ -17,13 +17,9 @@ Future tools and features, listed only. None of these are built in the MVP, whic
 
 ## Known issues
 
-- **A busy top screen can't always reach 0 crossings.** With many arrows and no spanning group,
-  keeping each group as one row can leave one crossing on the top Overview (the "busy" fixture
-  shape; ELK's fallback draws it too). `render` then refuses the layout, and the fix is content:
-  mark rules and tests `"spans": "all"`, or move detail into a sub-map.
-- **A spanning arrow can run beside a band.** At Details, an arrow from a spanning band to a row
-  two tiers down runs down a corridor. When every gap in the row between carries an arrow, the
-  corridor runs just outside that row's band (IBKR's "checks" arrow beside "Refresh the
-  numbers"), since passing through would cost more bends.
+- **A map where everything joins everything can't pass.** The "tangle" fixture shape (7 boxes,
+  every pair joined) needs at least 9 crossings in a phone column, over the limit of 5 for its
+  21 arrows. `render` refuses it; the fix is content: group the parts, or move detail into a
+  sub-map.
 - **Box heights are estimates.** Text height is estimated from character widths set
   generously for fallback fonts, so some boxes keep about one spare line.
