@@ -7,6 +7,11 @@ repo" and it produces one self-contained web page: a calm map of how the repo's 
 together, where every box links to the real files and docs behind it. The page works offline and
 has three depth levels: Overview, Details and Sources.
 
+The second tool is **repo-quiz**. Once a repo has its map, ask your agent to "quiz this repo"
+and it writes a short multiple-choice quiz about how the parts fit together, at three levels:
+newcomer, contributor and maintainer. Every answer is checked against the map and the repo's
+files before it reaches the page.
+
 [![Map of this repo](docs/repo-atlas/map.svg)](docs/repo-atlas/map.html)
 
 Status: in development. The build plan is [docs/PLAN.md](docs/PLAN.md), and future tools are in
@@ -21,9 +26,9 @@ Status: in development. The build plan is [docs/PLAN.md](docs/PLAN.md), and futu
 ## Install
 
 1. Clone this repo anywhere.
-2. From the repo root, run `./install.sh`. It links the `repo-atlas` skill into
-   `~/.claude/skills/` (Claude Code) and `~/.copilot/skills/` (GitHub Copilot), and runs `npm ci`
-   once for its one pinned package, lucide-static, for the icons.
+2. From the repo root, run `./install.sh`. It links the `repo-atlas` and `repo-quiz` skills
+   into `~/.claude/skills/` (Claude Code) and `~/.copilot/skills/` (GitHub Copilot), and runs
+   `npm ci` once for its one pinned package, lucide-static, for the icons.
 3. Run `./install.sh --check` at any time to see what is missing or stale. It changes nothing.
 
 The installer never overwrites a folder or a link it didn't make; it reports them instead.
@@ -45,6 +50,21 @@ The agent scans the repo, groups its parts into boxes, checks its work and draws
 reads only files that git tracks, so ignored secrets and data never reach the map, and the map
 shows structure, never values such as amounts, tokens or personal details.
 
+## Quiz a repo
+
+Map the repo first (above). Then type `/repo-quiz`, or ask in words:
+
+> quiz this repo
+
+The agent writes a question bank, `docs/repo-quiz/quiz.json`, from the map. `trailhead quiz
+check` proves each right answer from `map.json` and the repo's tracked files; questions that
+still fail after one fix are dropped and listed. `trailhead quiz render` then writes
+`docs/repo-quiz/quiz.html`: one offline page that asks 10 questions of the level you pick (or
+all of them, when the level has fewer) and shows the map with each answer. Nothing is kept
+between visits. It then re-draws the map page, which gains a "Quiz me" link. Both quiz files
+are outputs: to change them, rerun the skill. The format is
+[shared/schema/quiz.schema.md](shared/schema/quiz.schema.md).
+
 ## Where the output goes
 
 In the mapped repo:
@@ -54,6 +74,8 @@ In the mapped repo:
 | `docs/repo-atlas/map.html` | The page. One file, works offline. | Yes |
 | `docs/repo-atlas/map.json` | The map itself: boxes, groups, arrows, quotes, sources. | Yes |
 | `docs/repo-atlas/map.svg` | A still image of the top screen, for READMEs. | Yes, if you embed it |
+| `docs/repo-quiz/quiz.html` | The quiz page. One file, works offline; loads the map's `map.css`. | Yes |
+| `docs/repo-quiz/quiz.json` | The question bank. | Yes |
 | `.trailhead/` | Working files (`facts.json`, `layout.json`, and `previous.json` on a rerun). | No: add it to `.gitignore` |
 
 To put the output somewhere else first, for example a scratch folder to review, ask the agent to
@@ -84,6 +106,8 @@ this repo's root:
 ./trailhead check <repo>   # every box must cite real files; no values in the text
 ./trailhead render <repo>  # check again, lay out, check the lines, write map.html and map.svg
 ./trailhead upgrade <repo> # bring a map from an older format version up to the current one
+./trailhead quiz check <repo>   # prove every quiz answer from map.json and the tracked files
+./trailhead quiz render <repo>  # check again, drop failing questions, write quiz.html, re-draw the map
 ```
 
 `render` draws nothing while `check` reports problems, and nothing while the layout's lines

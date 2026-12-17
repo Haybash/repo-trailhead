@@ -11,10 +11,10 @@ work and don't reopen a decision without new information.
 - `skills/repo-atlas/`: the map skill. `SKILL.md` (agent steps), `scripts/` (check, layout,
   line checks, render) and `template/` (the page look). `scripts/line_checks.py` holds the line
   rules' measures and limits, which `trailhead render` runs on every map.
-- `skills/repo-quiz/`: the quiz skill, being built (plan: [docs/QUIZ-PLAN.md](docs/QUIZ-PLAN.md)).
-  `scripts/check_quiz.py` checks a `quiz.json` bank; its format is `shared/schema/quiz.schema.md`.
-  `scripts/render_quiz.py` and `template/` make `quiz.html`, which loads the atlas's `map.css`
-  and shows its `map.svg`.
+- `skills/repo-quiz/`: the quiz skill (plan: [docs/QUIZ-PLAN.md](docs/QUIZ-PLAN.md)). `SKILL.md`
+  (agent steps). `scripts/check_quiz.py` checks a `quiz.json` bank; its format is
+  `shared/schema/quiz.schema.md`. `scripts/render_quiz.py` and `template/` make `quiz.html`,
+  which loads the atlas's `map.css` and shows its `map.svg`.
 - `trailhead`: the command for the scripted steps (`scan`, `check`, `render`, `upgrade`, and
   `quiz check` / `quiz render`), with no AI.
 - `tests/`: stdlib `unittest`, with sample repos in `tests/fixtures/` and made-up map shapes in

@@ -1068,6 +1068,25 @@ class RenderUnitTest(unittest.TestCase):
         self.layout = {"screens": {"_root": {"wide": levels, "narrow": levels}}}
 
     @unittest.skipUnless(LUCIDE.is_dir(), "icons need `npm ci`")
+    def test_quiz_me_link_only_with_a_quiz_link(self) -> None:
+        links = render.link_targets(self.map, Path("/repo"), Path("/repo/docs/repo-atlas"))
+        plain = render.render_page(self.map, self.layout, self.facts, links, LUCIDE)
+        self.assertNotIn("Quiz me", plain)
+        linked = render.render_page(self.map, self.layout, self.facts, links, LUCIDE, quiz="../repo-quiz/quiz.html")
+        self.assertIn('<p class="quiz-link"><a href="../repo-quiz/quiz.html">Quiz me</a></p>', linked)
+
+    def test_quiz_link_needs_the_quiz_page(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            out = repo / "docs" / "repo-atlas"
+            self.assertIsNone(render.quiz_link(repo, out))
+            page = repo / "docs" / "repo-quiz" / "quiz.html"
+            page.parent.mkdir(parents=True)
+            page.write_text("<!DOCTYPE html>", "utf-8")
+            self.assertEqual(render.quiz_link(repo, out), "../repo-quiz/quiz.html")
+            self.assertEqual(render.quiz_link(repo, repo / "scratch map"), "../docs/repo-quiz/quiz.html")
+
+    @unittest.skipUnless(LUCIDE.is_dir(), "icons need `npm ci`")
     def test_repo_text_can_neither_end_the_script_nor_fill_a_placeholder(self) -> None:
         tricky = "Ends </script><b>here</b> and says __CSS__ & __DATA__"
         self.map["nodes"][0]["purpose"] = tricky

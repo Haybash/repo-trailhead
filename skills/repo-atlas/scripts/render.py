@@ -17,7 +17,7 @@ from pathlib import Path
 from urllib.parse import quote, unquote
 
 TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "template"
-PLACEHOLDER = re.compile(r"__(TITLE|REPO_NAME|REPO_PURPOSE|SNAPSHOT|GENERATED|OUTLINE|ICONS|CSS|JS|DATA)__")
+PLACEHOLDER = re.compile(r"__(TITLE|REPO_NAME|REPO_PURPOSE|QUIZ_LINK|SNAPSHOT|GENERATED|OUTLINE|ICONS|CSS|JS|DATA)__")
 ALWAYS_ICONS = {"layers"}  # the "has its own map" badge
 
 
@@ -154,6 +154,25 @@ def generated_html(map_data: dict) -> str:
     return f"{by} Don't edit this page or its map.json by hand: rerun the skill."
 
 
+QUIZ_PAGE = Path("docs") / "repo-quiz" / "quiz.html"  # where repo-quiz writes its page (Q2)
+
+
+def quiz_link(repo_root: Path, out_dir: Path) -> str | None:
+    """The link from `out_dir` to the repo's quiz page, or None when the repo has no
+    `docs/repo-quiz/quiz.html`, so a link to a missing page is never drawn (Q2)."""
+    page = repo_root / QUIZ_PAGE
+    if not page.is_file():
+        return None
+    return quote(Path(os.path.relpath(page, out_dir)).as_posix())
+
+
+def quiz_link_html(link: str | None) -> str:
+    """The "Quiz me" line under the repo's purpose, or "" with no quiz page."""
+    if link is None:
+        return ""
+    return f'\n    <p class="quiz-link"><a href="{html.escape(link)}">Quiz me</a></p>'
+
+
 def data_json(map_data: dict, layout: dict, links: dict[str, str]) -> str:
     """The page's embedded data. Every `<` is escaped, so no text can end the script."""
     text = json.dumps({"map": map_data, "layout": layout, "links": links},
@@ -192,8 +211,9 @@ def check_layout(map_data: dict, layout: dict) -> None:
 
 
 def render_page(map_data: dict, layout: dict, facts: dict, links: dict[str, str],
-                lucide_dir: Path, template_dir: Path = TEMPLATE_DIR) -> str:
-    """Return the finished map.html text."""
+                lucide_dir: Path, template_dir: Path = TEMPLATE_DIR, quiz: str | None = None) -> str:
+    """Return the finished map.html text. `quiz` is the link to the repo's quiz page (see
+    quiz_link); with None the page has no "Quiz me" link."""
     check_layout(map_data, layout)
     try:
         page = (template_dir / "map.html").read_text(encoding="utf-8")
@@ -206,6 +226,7 @@ def render_page(map_data: dict, layout: dict, facts: dict, links: dict[str, str]
         "TITLE": html.escape(f"{repo['name']}: repo map"),
         "REPO_NAME": html.escape(repo["name"]),
         "REPO_PURPOSE": html.escape(repo["purpose"]),
+        "QUIZ_LINK": quiz_link_html(quiz),
         "SNAPSHOT": snapshot_html(map_data, facts),
         "GENERATED": generated_html(map_data),
         "OUTLINE": outline_html(map_data, links),
@@ -453,13 +474,13 @@ def write_outputs(map_data: dict, layout: dict, facts: dict, repo_root: Path, ou
                   lucide_dir: Path) -> tuple[Path, Path]:
     """Write map.html and map.svg into `out_dir`; return their paths. Every file link is
     worked out from `out_dir`, and nothing is written if one doesn't reach its file there
-    (map.svg has no file links)."""
+    (map.svg has no file links). The page links to the repo's quiz page when it exists."""
     links = link_targets(map_data, repo_root, out_dir)
     broken = broken_links(links, repo_root, out_dir)
     if broken:
         raise RenderError(f"{len(broken)} file link(s) don't resolve from {out_dir}: {', '.join(broken)}; "
                           f"check that they are in {repo_root} and on disk")
-    page = render_page(map_data, layout, facts, links, lucide_dir)
+    page = render_page(map_data, layout, facts, links, lucide_dir, quiz=quiz_link(repo_root, out_dir))
     image = render_svg(map_data, layout, lucide_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     page_path, image_path = out_dir / "map.html", out_dir / "map.svg"

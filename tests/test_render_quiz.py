@@ -1,5 +1,5 @@
 """Tests for skills/repo-quiz/scripts/render_quiz.py, check_quiz.split_problems and
-`trailhead quiz render`."""
+`trailhead quiz render`, including its atlas re-draw with the "Quiz me" link (Q2)."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from fixture_repos import FIXTURES, ROOT, make_fixture_repo
+from fixture_repos import FIXTURES, ROOT, git, make_fixture_repo
 
 sys.path.insert(0, str(ROOT / "shared" / "scan"))
 sys.path.insert(0, str(ROOT / "skills" / "repo-atlas" / "scripts"))
@@ -21,6 +21,8 @@ import check_quiz
 import render_quiz
 import scan
 
+TRAILHEAD = ROOT / "trailhead"
+HAS_NODE = shutil.which("node") is not None and (ROOT / "node_modules" / "lucide-static").is_dir()
 MAP = json.loads((FIXTURES / "map_mixed.json").read_text("utf-8"))
 DATA = render_quiz.re.compile(r'<script type="application/json" id="quiz-data">(.*?)</script>', render_quiz.re.S)
 
@@ -135,25 +137,41 @@ class RenderQuizTests(unittest.TestCase):
             self.page_data(questions)
 
 
+def run_trailhead(*args: object) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, str(TRAILHEAD), *map(str, args)],
+                          capture_output=True, text=True, check=False)
+
+
+@unittest.skipUnless(HAS_NODE, "the atlas re-draw needs Node.js, and the page `npm ci`")
 class QuizRenderCommandTests(unittest.TestCase):
-    """`trailhead quiz render` on a fixture repo with its atlas and bank in place."""
+    """`trailhead quiz render` on a fixture repo, scanned, with its atlas drawn by `trailhead
+    render` and the bank in place."""
 
     def setUp(self) -> None:
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp)
         self.repo = make_fixture_repo("mixed", self.tmp)
-        atlas = self.repo / "docs" / "repo-atlas"
-        atlas.mkdir(parents=True)
-        (atlas / "map.json").write_text(json.dumps(MAP), encoding="utf-8")
-        (atlas / "map.svg").write_text(SVG, encoding="utf-8")
+        self.work = self.tmp / "work"
+        scanned = run_trailhead("scan", self.repo, "--work", self.work)
+        self.assertEqual(scanned.returncode, 0, scanned.stderr)
+        self.atlas = self.repo / "docs" / "repo-atlas"
+        self.atlas.mkdir(parents=True)
+        map_data = copy.deepcopy(MAP)
+        map_data["repo"]["commit"] = json.loads((self.work / "facts.json").read_text("utf-8"))["repo"]["commit"]
+        (self.atlas / "map.json").write_text(json.dumps(map_data), encoding="utf-8")
+        drawn = run_trailhead("render", self.repo, "--work", self.work)
+        self.assertEqual(drawn.returncode, 0, drawn.stderr)
+        self.assertNotIn("Quiz me", self.atlas_page())
         self.quiz_dir = self.repo / "docs" / "repo-quiz"
         self.quiz_dir.mkdir(parents=True)
         self.page = self.quiz_dir / "quiz.html"
 
+    def atlas_page(self) -> str:
+        return (self.atlas / "map.html").read_text("utf-8")
+
     def run_render(self, bank: dict) -> subprocess.CompletedProcess:
         (self.quiz_dir / "quiz.json").write_text(json.dumps(bank), encoding="utf-8")
-        return subprocess.run([sys.executable, str(ROOT / "trailhead"), "quiz", "render", str(self.repo)],
-                              capture_output=True, text=True, check=False)
+        return run_trailhead("quiz", "render", self.repo, "--work", self.work)
 
     def shown_ids(self) -> list[str]:
         data = json.loads(DATA.search(self.page.read_text("utf-8")).group(1))
@@ -190,6 +208,52 @@ class QuizRenderCommandTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)  # the command can't run, as for any CommandError
         self.assertIn("the maintainer level(s) have no questions", result.stderr)
         self.assertFalse(self.page.exists())
+
+    def test_the_atlas_is_redrawn_with_a_quiz_link(self) -> None:
+        before = (self.atlas / "map.json").read_text("utf-8")
+        result = self.run_render(good_bank())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("re-drawing the atlas", result.stderr)
+        self.assertNotIn("gets no", result.stderr)
+        self.assertIn('<p class="quiz-link"><a href="../repo-quiz/quiz.html">Quiz me</a></p>', self.atlas_page())
+        after = json.loads((self.atlas / "map.json").read_text("utf-8"))
+        for key in ("groups", "nodes", "edges"):
+            self.assertEqual(after[key], json.loads(before)[key], key)
+
+    def test_a_map_made_at_an_older_commit_is_redrawn_with_the_link(self) -> None:
+        with (self.repo / "README.md").open("a", encoding="utf-8") as readme:
+            readme.write("\nMore words.\n")
+        git(self.repo, "add", "README.md")
+        git(self.repo, "commit", "-q", "-m", "later work")
+        scanned = run_trailhead("scan", self.repo, "--work", self.work)
+        self.assertEqual(scanned.returncode, 0, scanned.stderr)
+        result = self.run_render(good_bank())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("re-drawing it as it is", result.stderr)
+        self.assertIn('<p class="quiz-link"><a href="../repo-quiz/quiz.html">Quiz me</a></p>', self.atlas_page())
+
+    def test_a_quiz_elsewhere_is_told_it_gets_no_link(self) -> None:
+        elsewhere = self.tmp / "scratch-quiz"
+        elsewhere.mkdir()
+        (elsewhere / "quiz.json").write_text(json.dumps(good_bank()), encoding="utf-8")
+        result = run_trailhead("quiz", "render", self.repo, "--work", self.work, "--out", elsewhere)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("gets no \"Quiz me\" link", result.stderr)
+        self.assertNotIn("Quiz me", self.atlas_page())
+
+    def test_no_page_means_no_redraw_and_no_link(self) -> None:
+        bank = good_bank()
+        bank["schema_version"] = 99
+        self.run_render(bank)
+        self.assertNotIn("Quiz me", self.atlas_page())
+
+    def test_a_failed_redraw_says_the_quiz_page_was_written(self) -> None:
+        (self.work / "facts.json").unlink()
+        result = self.run_render(good_bank())
+        self.assertEqual(result.returncode, 2)
+        self.assertTrue(self.page.exists())
+        self.assertIn("quiz.html was written, but the atlas wasn't re-drawn", result.stderr)
+        self.assertIn("run `trailhead scan` first", result.stderr)
 
     def test_a_missing_map_picture_is_named(self) -> None:
         (self.repo / "docs" / "repo-atlas" / "map.svg").unlink()

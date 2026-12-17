@@ -131,4 +131,9 @@ It runs the same check, then writes `<repo>/docs/repo-quiz/quiz.html`:
   highlights the top-screen box that holds it. An older `map.svg` without these ids is refused:
   re-draw the atlas with `trailhead render`.
 
+Once the page is written, it re-draws the atlas, as `trailhead render` does (it needs the
+atlas's `facts.json` in the work folder), so the atlas page shows a "Quiz me" link. `trailhead
+render` draws that link only when `<repo>/docs/repo-quiz/quiz.html` exists. If the re-draw
+fails, the quiz page stays written and the command says so.
+
 The page keeps nothing between visits: a reload starts a new session (Q9).

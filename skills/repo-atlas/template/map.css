@@ -175,6 +175,7 @@ h1 {
 }
 
 .purpose { margin: var(--space-xs) 0 0; color: var(--ink-soft); font-size: var(--text-md); text-wrap: pretty; }
+.quiz-link { margin: var(--space-xs) 0 0; font-size: var(--text-md); }
 
 .depth-switch {
   display: inline-flex; margin: 0; padding: 3px; border: 1px solid var(--line); border-radius: 999px;
