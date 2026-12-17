@@ -5,7 +5,7 @@ Future tools and features, listed only. None of these are built in the MVP, whic
 
 | Tool or feature | Idea | Reuses |
 |---|---|---|
-| trailhead-quiz | Asks the reader questions about the repo's structure, gives multiple-choice options and marks the answers. Every correct answer must be checkable against `facts.json`, so the quiz can't invent wrong "right" answers. | scanner, `map.json` |
+| repo-quiz | A quiz page that teaches a repo's structure, built from its atlas. Planned in [docs/QUIZ-PLAN.md](docs/QUIZ-PLAN.md). | scanner, `map.json`, `map.svg` |
 | Independent reviewer | Runs after `check_map.py` passes and before rendering. A script sends `facts.json` and `map.json` to a different model family through the Codex command line, and gets back a list of problems. It checks for missing parts, edges the facts don't support, and names a newcomer wouldn't recognise. One variant reads only the map, answers questions about the repo, then checks those answers against the facts. If Codex isn't available, a fresh Claude subagent does the review instead, and the result is labelled as weaker. The agent makes one round of fixes, and anything still disputed goes to the owner. Before building it, the owner must approve sending file paths and doc headings to OpenAI. Decide after M6 whether the IBKR map's grouping needs it. | `facts.json`, `map.json`, quiz machinery |
 | Reading path | A suggested order for reading the repo's docs, starting from the map. | `map.json`, doc link graph |
 | Glossary | Repo-specific terms with where each is defined. | scanner |

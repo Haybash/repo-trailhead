@@ -146,7 +146,7 @@ repo-trailhead/
     └── test_*.py              stdlib unittest
 ```
 
-The quiz will later sit in `skills/trailhead-quiz/` and reuse `shared/scan/` and `map.json`. Nothing for it gets built now.
+The quiz will sit in `skills/repo-quiz/` and reuse `shared/scan/` and `map.json`; its plan is [QUIZ-PLAN.md](QUIZ-PLAN.md).
 
 Language split: Python 3 with only the standard library for the scanner, checks, renderer and tests, matching IBKR. A small Node script does the layout, a choice made when ELK, a JavaScript library, was its engine; it now uses no package. The skill needs Python 3.10+ and Node 18+ on the machine running it. Checked by reading the code (2026-12-15): it uses nothing newer than Python 3.10 or Node 18, and `install.sh` checks both. Only Python 3.11 and Node 26 have been run.
 
