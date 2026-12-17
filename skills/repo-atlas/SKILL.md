@@ -82,9 +82,16 @@ suggest the change. Every `map.json` starts with the `note` field from the forma
 9. Put every top-level folder and top-level doc in some box's `sources` or in `skipped`, with a
    reason.
 10. Run `trailhead check REPO`. Fix everything it reports and run it again, until it passes.
+    If it warns that boxes may be out of date, their files changed since the map's commit:
+    on a rerun, those are the boxes to look at again.
 11. Run `trailhead render REPO`, which computes the layout, checks its lines on every screen
     and writes the page. Report the paths of `map.html`, `map.json` and `map.svg`, and
     summarise the boxes in a few lines. If it reports line problems, follow the next section.
+12. Offer to show the map in the repo's top README. If the README already links `map.svg`,
+    skip this step. Otherwise ask the user, and only if they agree, add this line near the top
+    of the README, with paths from the README's folder to the output folder:
+    `[![Map of this repo](docs/repo-atlas/map.svg)](docs/repo-atlas/map.html)`.
+    Don't turn on GitHub Pages or link to a Pages site: that is the owner's choice.
 
 ## When render reports line problems
 

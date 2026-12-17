@@ -134,4 +134,6 @@ It reports every problem, one per line, and fails if there is any:
   `repo.commit` matches the `facts.json` commit, and `generated_on` is a real date. (`trailhead
   render` re-draws a map made at an older commit as it is, with a note; every other rule holds.
   `scan`, `check` and `render` also warn, without failing, when `repo.commit` isn't on the
-  history of the repo's HEAD or the repo doesn't hold it.)
+  history of the repo's HEAD or the repo doesn't hold it; `check` and `render` warn, naming the
+  boxes whose sources or quote doc changed or vanished, when `repo.commit` is older than
+  facts.json's.)

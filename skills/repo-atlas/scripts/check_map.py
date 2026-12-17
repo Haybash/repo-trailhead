@@ -126,6 +126,20 @@ def unchanged_boxes(previous_map: dict, changed: list[str], facts: dict) -> set[
             if _box_paths(node) and all(unchanged(p) for p in _box_paths(node))}
 
 
+def stale_boxes(map_data: dict, changed: list[str], facts: dict) -> dict[str, list[str]]:
+    """The map's boxes that may be out of date, by id, each with its paths that changed (in
+    `changed`, or with something inside them there) or no longer exist in `facts`. Boxes with
+    no paths are left out. The reverse of `unchanged_boxes`, naming the paths."""
+    tracked = {f["path"] for f in facts.get("files", [])}
+    present = tracked | _parent_folders(tracked)
+
+    def stale(path: str) -> bool:
+        return path not in present or any(c == path or c.startswith(path + "/") for c in changed)
+
+    found = {box_id: sorted({p for p in _box_paths(node) if stale(p)}) for box_id, (_, node) in _boxes(map_data).items()}
+    return {box_id: paths for box_id, paths in found.items() if paths}
+
+
 def broken_fields(problems: list[str]) -> set[tuple[str, str]]:
     """The (box id, field) pairs that `problems` (check_map's messages) name, such as
     ("dashboard", "quote") for "map.nodes[dashboard].quote.text: ..."."""
