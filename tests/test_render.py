@@ -537,6 +537,60 @@ def one_box_map(**fields: str) -> dict:
     }
 
 
+def flush_map() -> dict:
+    """A spanning group of two boxes over a group of two: drawn as they are, the spanning row's
+    outer boxes would end 16 px inside the lower band's edges."""
+    data = busy_map()
+    keep = {"guide", "agents", "source", "build"}
+    data["groups"] = [dict(group, spans="all") if group["id"] == "notes" else group
+                      for group in data["groups"] if group["id"] in ("notes", "make")]
+    data["nodes"] = [node for node in data["nodes"] if node["id"] in keep]
+    data["edges"] = [{"from": "guide", "to": "source", "label": "guides", "kind": "flow"},
+                     {"from": "agents", "to": "build", "label": "guides", "kind": "flow"}]
+    data["skipped"] = []
+    return data
+
+
+SPAN_CLEAR = 18  # layout.mjs: px a spanning row's outer box reaches past a band below it
+
+
+@NEEDS_NODE
+class SpanClearTest(unittest.TestCase):
+    """A spanning row's outer boxes end either SPAN_CLEAR px or more past each band below or
+    well inside it, never just past its edge, where a hover arrow would hug the band."""
+
+    def assert_clear(self, map_data: dict, name: str) -> None:
+        layout = layout_of(map_data, name)
+        for screen_id, screen in render.screens(map_data).items():
+            spanning = {g["id"] for g in screen["groups"] if g.get("spans") == "all"}
+            if not spanning:
+                continue
+            for level, view in layout["screens"][screen_id]["wide"].items():
+                if len({box["x"] for box in view["nodes"].values()}) == 1:
+                    continue  # the column fallback: bands stacked, not in tiers
+                boxes = [view["nodes"][n["id"]] for n in screen["nodes"] if n["group"] in spanning]
+                left = min(box["x"] for box in boxes)
+                right = max(box["x"] + box["width"] for box in boxes)
+                for group_id, band in view["groups"].items():
+                    if group_id in spanning:
+                        continue
+                    with self.subTest(screen=screen_id, level=level, band=group_id):
+                        for past in (band["x"] - left, right - band["x"] - band["width"]):
+                            self.assertFalse(-SPAN_CLEAR < past < SPAN_CLEAR - 0.5, past)
+
+    def test_a_flush_spanning_row_is_spread_out(self) -> None:
+        self.assert_clear(flush_map(), "flush")
+
+    def test_the_spanning_shapes_keep_clear(self) -> None:
+        for path in sorted(SHAPES.glob("*.json")):
+            data = json.loads(path.read_text("utf-8"))
+            if "spans" not in path.read_text("utf-8") or path.stem == "tangle":
+                continue
+            with self.subTest(shape=path.stem):
+                data["repo"]["commit"] = "a" * 40
+                self.assert_clear(data, f"clear-{path.stem}")
+
+
 @NEEDS_NODE
 class FlowOrderTest(unittest.TestCase):
     """Flow runs left to right in a row: a source (only arrows out) starts it, a sink (only
@@ -981,6 +1035,24 @@ class LinkFromPageTest(unittest.TestCase):
         self.assertIn("render it where it will live", result.stderr)
 
 
+class DarkColoursTest(unittest.TestCase):
+    """map.css sets the dark colours twice, for the system setting and for the colour switch's
+    dark choice; both must set the same values."""
+
+    def test_both_dark_blocks_match(self) -> None:
+        css = (ROOT / "skills" / "repo-atlas" / "template" / "map.css").read_text("utf-8")
+        chosen = re.search(r':root\[data-theme="dark"\] \{(.*?)\n\}', css, re.S)
+        system = re.search(r':root:not\(\[data-theme="light"\]\) \{(.*?)\n  \}', css, re.S)
+        self.assertIsNotNone(chosen)
+        self.assertIsNotNone(system)
+
+        def values(block: str) -> dict[str, str]:
+            return dict(re.findall(r"(--[\w-]+):\s*([^;]+);", block))
+
+        self.assertGreater(len(values(chosen.group(1))), 20)
+        self.assertEqual(values(chosen.group(1)), values(system.group(1)))
+
+
 class RenderUnitTest(unittest.TestCase):
     """render.py on its own, with a layout made by hand: no Node needed."""
 
@@ -1003,7 +1075,7 @@ class RenderUnitTest(unittest.TestCase):
         links = render.link_targets(self.map, Path("/repo"), Path("/repo/docs/repo-atlas"))
         page = render.render_page(self.map, self.layout, self.facts, links, LUCIDE)
         self.assertNotIn("</script><b>", page)
-        self.assertEqual(page.count("</script>"), 2)  # the data block and the page script
+        self.assertEqual(page.count("</script>"), 3)  # the early colour choice, the data block and the page script
         self.assertEqual(page_data(page)["map"]["nodes"][0]["purpose"], tricky)
         self.assertIn("Ends &lt;/script&gt;&lt;b&gt;here", page)
 

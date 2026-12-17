@@ -137,6 +137,7 @@ repo-trailhead/
 │   ├── PRODUCT.md             impeccable context: audience, tone, anti-references
 │   └── DESIGN.md              impeccable context: colours, type, components (written in M3)
 ├── tools/
+│   ├── browser_checks.py      developer script: browser checks of fixture map pages (Playwright, installed outside the repo)
 │   ├── screenshots.py         developer script: browser screenshots of a map page (Playwright, installed outside the repo)
 │   ├── layout_metrics.py      developer script: prints a layout.json's line measures and problems
 │   └── fixture_maps.py        developer script: renders, measures and screenshots every fixture map
@@ -169,7 +170,7 @@ Rule dispositions for the bootstrap:
 | R03, R04, R08, R09, R13, R14 | One-line reminders, core | `AGENTS.md` |
 | R05, R06, R07, R19 | Adapt as a compact Python section | `AGENTS.md` |
 | R15, R16 | Adapt as a short note on docs and agent files | `AGENTS.md` |
-| R20 (browser end-to-end) | Needs decision, deferred | The output is a browser page, so this applies eventually. For the MVP, Python tests check the generated HTML's structure, and M3 and M4 add browser screenshots with the developer script `tools/screenshots.py`. A Playwright test suite stays on the roadmap. |
+| R20 (browser end-to-end) | Needs decision, deferred | The output is a browser page, so this applies eventually. For the MVP, Python tests check the generated HTML's structure, and M3 and M4 add browser screenshots with the developer script `tools/screenshots.py`. The developer script `tools/browser_checks.py` is the first step of a Playwright suite, and prints "skipped" without Playwright; the full suite stays on the roadmap. |
 
 Repo-specific rule to add to the core: generated maps show structure, never values (D10), and the scanner reads only git-tracked files.
 
@@ -314,7 +315,7 @@ Listed only. None of these are built in the MVP.
 | Glossary | Repo-specific terms with where each is defined. | scanner |
 | More layout types | Pipeline and hub-and-spoke, added when a real repo doesn't fit "layered". | layout step |
 | Exports | Confluence and PDF. | renderer |
-| Browser end-to-end check | A Playwright test suite for rendered pages (toolkit rule R20), growing `tools/screenshots.py` into repeatable tests. It stays a developer tool: generated maps never run Playwright. | renderer, `tools/screenshots.py` |
+| Browser end-to-end check | Grow `tools/browser_checks.py` into a full Playwright suite for rendered pages (toolkit rule R20); details in [ROADMAP.md](../ROADMAP.md). It stays a developer tool: generated maps never run Playwright. | renderer, `tools/screenshots.py` |
 
 ## Risks
 

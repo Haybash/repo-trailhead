@@ -110,7 +110,8 @@ and toy styling (PRODUCT.md, anti-references).
 - One screen, at most 9 boxes, grouped in soft tinted bands.
 - Three depth levels by one switch; every box opens a side card.
 - System fonts, monospace only for paths.
-- Light and dark from the system setting; offline, no external requests.
+- Light and dark from the system setting, or picked with the colour switch; offline, no
+  external requests.
 - Positions are computed per repo when the page is made; the look never changes.
 
 ## 2. Colors
@@ -212,6 +213,11 @@ lighter surfaces instead.
   focused or open in the card, that box's arrows appear with their labels (and the usual fade
   on the others); each box's card lists them all. A revealed label sits on its arrow, or just
   beside it on phones, clear of every box and of the labels already drawn.
+  On wide screens, when the spanning row's outer box would end within 18px of the edge of a
+  band below it (just inside or just past), the gaps between its boxes widen until it ends
+  18px past that edge, so its revealed arrows can run down outside the band rather than just
+  inside it. The row stops spreading before it grows wider than the widest row allowed, so
+  then the arrow may still run just inside the band.
 
 ### Arrows
 - Thin (1.5px) right-angled routes with 8px rounded bends and a small filled head. Flow arrows
@@ -333,7 +339,16 @@ Arrows are routed by these rules, in this order:
 ### Depth switch
 - A pill segmented control (Overview / Details / Sources) built from real radio inputs, so arrow
   keys work. The selected option is Slate Ink with paper text. Full width and 44px tall on
-  phones.
+  phones, beside the colour switch.
+
+### Colour switch
+- The same pill control beside the depth switch, with three icon options: system (a screen),
+  light (a sun) and dark (a moon), each named for screen readers. System follows
+  `prefers-color-scheme`; light or dark overrides it (`data-theme` on `<html>`, read by
+  `map.css`), applied by a small script in the page's head before the first paint, so a saved
+  dark choice never flashes light. The choice is kept in the browser's local storage, so it lasts between visits;
+  where the browser refuses storage, it lasts until the page closes. The standalone `map.svg`
+  picture follows the system setting only.
 
 ### Side card
 - **Wide screens:** a column 320 to 380px wide beside the map, below the header, so the depth

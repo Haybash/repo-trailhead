@@ -1,8 +1,44 @@
 /* repo-atlas page: draws the current screen from precomputed positions and handles the
-   depth switch, side card, breadcrumb, arrow focus and URL hash (#[screen/]level[/box]).
+   depth switch, colour switch, side card, breadcrumb, arrow focus and URL hash
+   (#[screen/]level[/box]).
    No libraries. All repo text is set with textContent, never parsed as HTML. */
 (function () {
   "use strict";
+
+  /* Colour switch: "system" follows prefers-color-scheme; "light" and "dark" set data-theme on
+     <html>, which map.css reads. The choice is kept in localStorage when the browser allows it
+     (some refuse it for file:// pages); without it the page follows the system. A small script
+     in map.html's <head> applies a saved choice before the first paint; this sets the switch
+     to match and handles changes. */
+  var THEME_KEY = "trailhead-theme";
+  var THEMES = ["system", "light", "dark"];
+
+  function savedTheme() {
+    try {
+      var value = window.localStorage.getItem(THEME_KEY);
+      return THEMES.indexOf(value) >= 0 ? value : "system";
+    } catch (err) {
+      return "system";
+    }
+  }
+
+  function setTheme(theme, save) {
+    if (theme === "system") delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = theme;
+    document.querySelector('#theme-switch input[value="' + theme + '"]').checked = true;
+    if (!save) return;
+    try {
+      if (theme === "system") window.localStorage.removeItem(THEME_KEY);
+      else window.localStorage.setItem(THEME_KEY, theme);
+    } catch (err) {
+      /* Not kept: the choice lasts until the page closes. */
+    }
+  }
+
+  setTheme(savedTheme(), false);
+  document.getElementById("theme-switch").addEventListener("change", function (event) {
+    setTheme(event.target.value, true);
+  });
 
   var DATA = JSON.parse(document.getElementById("trailhead-data").textContent);
   var LEVELS = ["overview", "details", "sources"];

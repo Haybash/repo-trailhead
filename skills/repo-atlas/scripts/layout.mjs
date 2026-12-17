@@ -1302,13 +1302,66 @@ function settle(slots, pulls, x, frame) {
   return out;
 }
 
-/** x of every box's left edge and every corridor, at `width` px boxes: tiers packed and
-    centred, then settled tier by tier, down and up, until nothing moves, then balanced
-    (balanceTiers). Settling keeps every tier inside the widest tier, so lining arrows up
-    never makes the drawing wider than its widest row. */
+const SPAN_CLEAR = 18; // px a spanning row's outer box reaches past the edge of a band below it
+
+/** x of every box's left edge and every corridor, at `width` px boxes (settleTiers), with the
+    spanning row spread out where needed (spanShortfall): when its outer box ends within
+    SPAN_CLEAR px of the edge of a band below, on either side, the gaps between its boxes widen
+    until it reaches SPAN_CLEAR px past it, so the box's hover arrows (reveal routes) can run
+    down outside that band instead of just inside its edge. It takes at most 4 rounds and keeps
+    the last spread whose row is no wider than MAX_ROW_WIDTH, so a shortfall can remain. */
 function placeTiers(plan, width, visible) {
+  let x = settleTiers(plan, width, visible, 0);
+  const top = plan.tiers[0] ? plan.tiers[0].filter((item) => !item.dummy) : [];
+  if (!top.some((item) => spansAll(plan.bands[item.band].group))) return x;
+  const ids = top.flatMap((item) => plan.orders[item.band]);
+  if (ids.length < 2) return x;
+  let widen = 0;
+  for (let round = 0; round < 4; round += 1) {
+    const need = spanShortfall(plan, x, width);
+    if (need <= 0) break;
+    widen += Math.ceil((2 * need) / (ids.length - 1));
+    const next = settleTiers(plan, width, visible, widen);
+    const xs = ids.map((id) => next[id]);
+    if (Math.max(...xs) - Math.min(...xs) + width + 2 * GROUP_PAD.side > MAX_ROW_WIDTH) break;
+    x = next;
+  }
+  return x;
+}
+
+/** [left, right] of band `b`, from its boxes' x, as drawRows draws it. */
+function bandEdges(plan, b, x, width) {
+  const order = plan.orders[b];
+  const left = x[order[0]] - GROUP_PAD.side;
+  return [left, Math.max(x[order[order.length - 1]] + width + GROUP_PAD.side, left + bandHeadWidth(plan.bands[b].group) + 20)];
+}
+
+/** How many px the top row's outer boxes fall short of SPAN_CLEAR past the nearest band edge
+    below them that they end within SPAN_CLEAR px of, on the worse side; 0 when none does. */
+function spanShortfall(plan, x, width) {
+  const ids = plan.tiers[0].filter((item) => !item.dummy).flatMap((item) => plan.orders[item.band]);
+  const outer = [Math.min(...ids.map((id) => x[id])), Math.max(...ids.map((id) => x[id])) + width];
+  let need = 0;
+  plan.tiers.slice(1).forEach((items) => {
+    for (const item of items) {
+      if (item.dummy) continue;
+      const [left, right] = bandEdges(plan, item.band, x, width);
+      for (const past of [left - outer[0], outer[1] - right]) {
+        if (past > -SPAN_CLEAR && past < SPAN_CLEAR) need = Math.max(need, SPAN_CLEAR - past);
+      }
+    }
+  });
+  return need;
+}
+
+/** x of every box's left edge and every corridor, at `width` px boxes, with the gaps in the
+    top row `widen` px wider: tiers packed and centred, then settled tier by tier, down and up,
+    until nothing moves, then balanced (balanceTiers). Settling keeps every tier inside the
+    widest tier, so lining arrows up never makes the drawing wider than its widest row. */
+function settleTiers(plan, width, visible, widen) {
   const shown = new Set(visible.map((edge) => edge.index));
   const tiers = plan.tiers.map((items) => slotsOf(plan, items, width, shown));
+  if (widen && tiers.length) tiers[0].slice(0, -1).forEach((slot) => { slot.gap += widen; });
   const spans = tiers.map((slots) => slots.lead + slots.reduce((sum, slot) => sum + slot.width + slot.gap, 0));
   const widest = Math.max(...spans);
   const frame = widest;
@@ -1607,8 +1660,7 @@ function drawRows(plan, { width, visible, x, portX, chains, runs, passes, tracks
       const band = plan.bands[item.band];
       const order = plan.orders[item.band];
       for (const id of order) nodes[id] = { x: x[id], y: tiers[t].boxTop, width, height: heights[t] };
-      const left = x[order[0]] - GROUP_PAD.side;
-      const right = Math.max(x[order[order.length - 1]] + width + GROUP_PAD.side, left + bandHeadWidth(band.group) + 20);
+      const [left, right] = bandEdges(plan, item.band, x, width);
       groups[band.group.id] = { x: left, y: tiers[t].top, width: right - left, height: tiers[t].bottom - tiers[t].top };
     }
   });

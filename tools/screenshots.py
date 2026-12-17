@@ -9,11 +9,11 @@ hovers each box in turn and takes one screenshot per box (hover/), and puts ever
 the page on one contact sheet (hover-sheet.png). While it does that, it collects problems:
 console errors and warnings, page errors, requests for anything but the page itself, box text
 that overflows its box, a map wider than a phone screen, a top-level Overview that doesn't fit
-the 1280 x 800 screen without scrolling, a selected box that the open card hides or that sits
-partly off screen, and a hovered box that shows a different number of arrows at full strength
-than the line checks measure for it. At 1280 px, at Details and at the Overview, it also checks
-how the map sits beside an open card: the card must not cover the level switch, and the map
-must not run under the card, scroll before shrinking to its 0.8 floor, be cut beside a card
+the 1280 x 800 screen without scrolling, a level or colour switch the open card covers, a
+selected box that the open card hides or that sits partly off screen, and a hovered box that
+shows a different number of arrows at full strength than the line checks measure for it. At
+1280 px, at Details and at the Overview, it also checks how the map sits beside an open card:
+the map must not run under the card, scroll before shrinking to its 0.8 floor, be cut beside a card
 that could be narrower or be cut with no fade, nor cut or fade the selected box. It also runs
 the line checks (skills/repo-atlas/scripts/line_checks.py) on every screen of the page's
 layout, wide and narrow, at every level, and on every hover view, and reports any measure over
@@ -72,7 +72,7 @@ FIT_JS = """() => {
   return past;
 }"""
 
-# Runs in the page: what the open card hides. The level switch counts only on wide
+# Runs in the page: what the open card hides. The level and colour switches count only on wide
 # screens (on phones the sheet may cover it); the selected box counts at every width,
 # whether the card covers it or it sits partly off screen.
 HIDDEN_JS = """([id, wide]) => {
@@ -84,6 +84,8 @@ HIDDEN_JS = """([id, wide]) => {
   const hidden = [];
   const control = document.getElementById('depth-switch');
   if (wide && overlaps(control.getBoundingClientRect())) hidden.push('the open card covers the level switch');
+  const colours = document.getElementById('theme-switch');
+  if (wide && colours && overlaps(colours.getBoundingClientRect())) hidden.push('the open card covers the colour switch');
   const box = document.querySelector('.node[data-id="' + id + '"]').getBoundingClientRect();
   if (overlaps(box)) hidden.push('the open card covers the selected box');
   else if (offScreen(box)) hidden.push('the selected box is not fully on screen');

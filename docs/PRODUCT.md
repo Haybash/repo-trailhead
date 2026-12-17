@@ -38,7 +38,7 @@ alike, while each repo's layout differs (computed at generation time).
   "Open map"; a breadcrumb shows where the reader is ("Repo › Video kit").
 - Work offline, with no external requests, from one HTML file.
 - Show the whole top-level Overview on a 1280 x 800 screen without scrolling; read well at 390 px wide; work with a keyboard; respect reduced motion and the
-  system's light or dark mode.
+  system's light or dark mode, with a switch to pick light or dark instead.
 
 ## Brand and tone
 

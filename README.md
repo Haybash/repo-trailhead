@@ -196,8 +196,10 @@ is copied here.
   `tools/screenshots.py` takes browser screenshots after any change to the template, layout or
   renderer (rule in `AGENTS.md`). Playwright for it (Python package 1.66.0 and its Chromium) is
   installed for the user, outside this repo, with Aneez's approval on 2026-12-15; it is not a
-  repo dependency, and the script prints "skipped" without it. A Playwright test suite is on the
-  roadmap.
+  repo dependency, and the script prints "skipped" without it. The developer script
+  `tools/browser_checks.py` is the first step of a Playwright suite, and prints "skipped" without
+  Playwright; what it covers and what
+  comes next are in [ROADMAP.md](ROADMAP.md).
 
 **Limits**
 
