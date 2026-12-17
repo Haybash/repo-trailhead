@@ -93,6 +93,16 @@ def check_quiz(quiz: object, map_data: dict, tracked: list[str], allowed: set[st
     return _Checker(map_data, tracked, allowed).run(quiz)
 
 
+def split_problems(quiz: object, map_data: dict, tracked: list[str],
+                   allowed: set[str]) -> tuple[list[str], dict[int, list[str]]]:
+    """Check `quiz` like check_quiz, but sort the problems: the bank's own (note, version, atlas,
+    the questions list) and, per question index, that question's. A bank with no problems of
+    its own can be rendered without its failing questions (Q16)."""
+    checker = _Checker(map_data, tracked, allowed)
+    checker.run(quiz)
+    return checker.bank_problems, checker.by_question
+
+
 def stale_warning(quiz: dict, map_data: dict) -> str | None:
     """A warning when the bank was built from another atlas: its `atlas.structure_hash` isn't the
     map's (structure_hash), naming the hash to expect; None when they match. A changed
@@ -134,9 +144,17 @@ class _Checker:
         self.allowed = allowed
         self.map_paths = {path for text in _map_texts(map_data) for path in named_paths(text)}
         self.problems: list[str] = []
+        self.bank_problems: list[str] = []
+        self.by_question: dict[int, list[str]] = {}
+        self.current: int | None = None  # the question being checked, if any
 
     def add(self, where: str, message: str) -> None:
-        self.problems.append(f"{where}: {message}")
+        problem = f"{where}: {message}"
+        self.problems.append(problem)
+        if self.current is None:
+            self.bank_problems.append(problem)
+        else:
+            self.by_question.setdefault(self.current, []).append(problem)
 
     def run(self, quiz: object) -> list[str]:
         if not isinstance(quiz, dict):
@@ -153,7 +171,9 @@ class _Checker:
             return self.problems
         seen: set[str] = set()
         for index, question in enumerate(questions):
+            self.current = index
             self.check_question(index, question, seen)
+        self.current = None
         return self.problems
 
     def check_atlas(self, atlas: object) -> None:

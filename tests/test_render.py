@@ -1095,6 +1095,12 @@ class RenderUnitTest(unittest.TestCase):
         self.assertEqual(image.count('class="box outside"'), 1)
         self.assertEqual(image.count(">outside this repo</text>"), 1)
 
+    def test_svg_names_each_top_screen_box(self) -> None:
+        """repo-quiz finds a box in map.svg by its `data-node` id; the group's first rect is the box."""
+        image = render.render_svg(self.map, self.layout, LUCIDE)
+        for node in self.map["nodes"]:
+            self.assertIn(f'data-node="{node["id"]}"><rect class="box', image)
+
     def test_relative_links_from_the_output_folder(self) -> None:
         links = render.link_targets(self.map, Path("/repo"), Path("/repo/docs/repo-atlas"))
         self.assertEqual(links["README.md"], "../../README.md")

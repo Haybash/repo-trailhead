@@ -117,3 +117,18 @@ problems:
 
 It also warns, without failing, when `atlas.structure_hash` isn't the map's (the quiz may teach
 old structure), and notes each level with fewer than 10 questions, or none.
+
+## What `trailhead quiz render` does
+
+It runs the same check, then writes `<repo>/docs/repo-quiz/quiz.html`:
+
+- When the bank itself fails (`note`, `schema_version`, `atlas` or the questions list), it
+  writes nothing.
+- A question that fails is dropped (Q16), and each one is listed with its problems.
+- When a level is left with no questions, it writes nothing and says which level.
+- It reads `<repo>/docs/repo-atlas/map.svg`, as `trailhead render` writes it (each box's `<g>`
+  carries `data-node="<id>"`), to show and highlight the question's box. A box in a sub-map
+  highlights the top-screen box that holds it. An older `map.svg` without these ids is refused:
+  re-draw the atlas with `trailhead render`.
+
+The page keeps nothing between visits: a reload starts a new session (Q9).

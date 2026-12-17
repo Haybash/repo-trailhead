@@ -360,7 +360,8 @@ def _rounded_path(points: list[list[float]], radius: float = 8) -> str:
 
 def render_svg(map_data: dict, layout: dict, lucide_dir: Path) -> str:
     """Return map.svg: the top screen's wide Overview with bands, boxes, arrows and labels.
-    Like the page, it leaves out the arrows of spanning groups and notes their bands."""
+    Like the page, it leaves out the arrows of spanning groups and notes their bands. Each box's
+    `<g>` carries `data-node="<id>"`, whose first `<rect>` is the box, so repo-quiz can find it."""
     check_layout(map_data, layout)
     view = layout["screens"]["_root"]["wide"]["compact"]
     esc = html.escape
@@ -434,7 +435,7 @@ def render_svg(map_data: dict, layout: dict, lucide_dir: Path) -> str:
                 for i, line in enumerate(wrap_path(node["folder"], FOLDER_CHAR, text_width))
             )
         parts.append(
-            f'<g class="t{tones[node["group"]]}">'
+            f'<g class="t{tones[node["group"]]}" data-node="{esc(node["id"])}">'
             f'<rect class="{"box outside" if node.get("outside") else "box"}" x="{x + 0.5:.1f}" y="{y + 0.5:.1f}" width="{box["width"] - 1:.1f}" '
             f'height="{box["height"] - 1:.1f}" rx="10"/>'
             f'<rect class="tile" x="{x + 12:.1f}" y="{y + 11:.1f}" width="32" height="32" rx="8"/>'

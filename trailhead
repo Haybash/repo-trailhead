@@ -13,6 +13,9 @@
                               check <quiz>/quiz.json against <atlas>/map.json and the repo's
                               tracked files (repo-quiz; the quiz folder defaults to
                               <repo>/docs/repo-quiz, the atlas folder to <repo>/docs/repo-atlas)
+    trailhead quiz render <repo>
+                              check quiz.json, drop the questions that fail, and draw the
+                              quiz page next to it → <quiz>/quiz.html (it shows <atlas>/map.svg)
 
 By default the work folder is <repo>/.trailhead (keep it git-ignored in that repo) and the
 output folder is <repo>/docs/repo-atlas. Pass --work and --out to use other folders, for
@@ -52,6 +55,7 @@ import check_map
 import check_quiz
 import line_checks
 import render
+import render_quiz
 import scan
 
 LUCIDE_DIR = HOME / "node_modules" / "lucide-static"
@@ -428,6 +432,59 @@ def cmd_quiz_check(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_quiz_render(args: argparse.Namespace) -> int:
+    """Check quiz.json as `quiz check` does, drop the questions that fail (Q16) and write
+    quiz.html next to it, showing the atlas's map.svg. Refuses, writing nothing, when the bank
+    itself is broken (note, version, atlas or questions list), or when a level is left with no
+    questions. Lists every dropped question with its problems."""
+    atlas = args.atlas if args.atlas is not None else args.repo / "docs" / "repo-atlas"
+    quiz_dir = args.out if args.out is not None else args.repo / "docs" / "repo-quiz"
+    map_data = _read_json(atlas / "map.json", "the quiz is built from the repo's atlas: make the atlas first "
+                          "(see the repo-atlas skill)")
+    quiz_path = quiz_dir / "quiz.json"
+    quiz = _read_json(quiz_path, "write the question bank first (see the repo-quiz skill)")
+    shape = check_quiz.map_shape_problems(map_data)
+    if shape:
+        raise CommandError(f"{atlas / 'map.json'} isn't a well-formed map ({'; '.join(shape)}); "
+                           "run `trailhead check` on the atlas and fix it first")
+    try:
+        svg_text = (atlas / "map.svg").read_text(encoding="utf-8")
+    except OSError as err:
+        raise CommandError(f"can't read {atlas / 'map.svg'} ({err}); draw the atlas with `trailhead render`") from err
+    try:
+        tracked = scan.tracked_paths(args.repo)
+    except scan.ScanError as err:
+        raise CommandError(str(err)) from err
+    allowed = check_map.read_allow_list(_work_dir(args) / "allow.txt")
+    bank_problems, by_question = check_quiz.split_problems(quiz, map_data, tracked, allowed)
+    if _report("quiz render", quiz_path, bank_problems):
+        print("trailhead quiz render: fix these first; nothing was written", file=sys.stderr)
+        return 1
+    warning = check_quiz.stale_warning(quiz, map_data)
+    if warning:
+        print(f"trailhead quiz render: warning: {warning}", file=sys.stderr)
+    kept = []
+    for index, question in enumerate(quiz["questions"]):
+        if index in by_question:
+            name = question.get("id") if isinstance(question, dict) else None
+            print(f"trailhead quiz render: dropped {name or f'questions[{index}]'}: "
+                  f"{'; '.join(by_question[index])}", file=sys.stderr)
+        else:
+            kept.append(question)
+    if by_question:
+        print(f"trailhead quiz render: dropped {len(by_question)} failing question(s); "
+              f"{len(kept)} kept", file=sys.stderr)
+    for note in check_quiz.level_notes({"questions": kept}):
+        print(f"trailhead quiz render: note: {note}", file=sys.stderr)
+    try:
+        page = render_quiz.write_page(kept, map_data, svg_text, args.repo.resolve(), quiz_dir.resolve(),
+                                      atlas.resolve())
+    except render_quiz.QuizRenderError as err:
+        raise CommandError(str(err)) from err
+    print(f"trailhead quiz render: {page}", file=sys.stderr)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Return the command-line parser for every subcommand."""
     parser = argparse.ArgumentParser(
@@ -465,6 +522,12 @@ def build_parser() -> argparse.ArgumentParser:
     quiz_check.add_argument("--atlas", type=Path, help="folder holding map.json (default: <repo>/docs/repo-atlas)")
     quiz_check.add_argument("--out", type=Path, help="folder holding quiz.json (default: <repo>/docs/repo-quiz)")
     quiz_check.set_defaults(func=cmd_quiz_check, command_name="quiz check")
+    quiz_render = quiz_sub.add_parser("render", help="check quiz.json, drop failing questions and write quiz.html")
+    quiz_render.add_argument("repo", type=Path, help="root of the git repo")
+    quiz_render.add_argument("--work", type=Path, help="work folder, for allow.txt (default: <repo>/.trailhead)")
+    quiz_render.add_argument("--atlas", type=Path, help="folder holding map.json and map.svg (default: <repo>/docs/repo-atlas)")
+    quiz_render.add_argument("--out", type=Path, help="folder holding quiz.json, where quiz.html goes (default: <repo>/docs/repo-quiz)")
+    quiz_render.set_defaults(func=cmd_quiz_render, command_name="quiz render")
     return parser
 
 

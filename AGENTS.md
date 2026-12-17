@@ -13,8 +13,10 @@ work and don't reopen a decision without new information.
   rules' measures and limits, which `trailhead render` runs on every map.
 - `skills/repo-quiz/`: the quiz skill, being built (plan: [docs/QUIZ-PLAN.md](docs/QUIZ-PLAN.md)).
   `scripts/check_quiz.py` checks a `quiz.json` bank; its format is `shared/schema/quiz.schema.md`.
+  `scripts/render_quiz.py` and `template/` make `quiz.html`, which loads the atlas's `map.css`
+  and shows its `map.svg`.
 - `trailhead`: the command for the scripted steps (`scan`, `check`, `render`, `upgrade`, and
-  `quiz check`), with no AI.
+  `quiz check` / `quiz render`), with no AI.
 - `tests/`: stdlib `unittest`, with sample repos in `tests/fixtures/` and made-up map shapes in
   `tests/fixtures/shapes/`. Run all tests with
   `python3 -m unittest discover -s tests` from the repo root.
