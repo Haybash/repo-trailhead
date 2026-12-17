@@ -13,6 +13,9 @@ Future tools and features, listed only. None of these are built in the MVP, whic
 | Doc-gap finder | Parts of the map no doc covers. | `map.json` coverage |
 | More layout types | Pipeline and hub-and-spoke, added when a real repo doesn't fit "layered". | layout step |
 | Exports | Confluence and PDF. | renderer |
+| Map of this repo | Run the `repo-atlas` skill on repo-trailhead itself and keep the map in its `docs/repo-atlas/`, so newcomers see how the scanner, checks, layout and template fit together. Re-run the skill when the structure changes. | `repo-atlas` skill |
+| README picture and Pages link | The skill's last step adds `map.svg` to the target repo's README as a picture. For a public repo it can also link the picture to the full `map.html` on GitHub Pages, served from the default branch's `/docs` folder at `https://<owner>.github.io/<repo>/repo-atlas/map.html`. Pages is turned on only by the repo owner, never by the skill. Private repos get the picture only, since a Pages site is public by default. Open point: the map's links to files are relative (D23), and Pages serves only `/docs`, so links to files outside it would break there. | renderer, `map.svg` |
+| Light/dark switch | A control in the page header to pick light, dark or the system setting, remembered between visits. Today the page follows the system setting only (`prefers-color-scheme`). Needs a screenshot review in both modes, like any template change. | template |
 | Browser end-to-end check | A Playwright test suite for rendered pages (toolkit rule R20), growing `tools/screenshots.py` into repeatable tests. It stays a developer tool: generated maps never run Playwright. | renderer, `tools/screenshots.py` |
 
 ## Known issues

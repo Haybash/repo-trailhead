@@ -28,7 +28,14 @@ The installer never overwrites a folder or a link it didn't make; it reports the
 
 ## Map a repo
 
-Open the repo you want to map in Claude Code, or in VS Code with Copilot in agent mode, and ask:
+Open the repo you want to map in Claude Code and type:
+
+```text
+/repo-atlas
+```
+
+This runs the skill by name; you can add the repo's path: `/repo-atlas ~/code/my-repo`. In
+VS Code with Copilot in agent mode, or in Claude Code, you can also ask in words:
 
 > map this repo
 
