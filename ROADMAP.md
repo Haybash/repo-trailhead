@@ -24,5 +24,19 @@ Future tools and features, listed only. None of these are built in the MVP, whic
 - **Many phone lanes squeeze the boxes.** Each side lane takes 14 px from a phone box's width,
   with no floor: the tangle shape's 10 lanes leave boxes about 50 px wide. Real maps have
   far fewer lanes; such a map fails its line checks anyway.
+- **Hover arrows can hug the inside edge of a band.** When a spanning band's outer box ends
+  only a few px past the band below it, the box's hover-only arrows (reveal routes) can't run
+  down the outside: they would pass within 8 px of a box or 10 px of a box corner, and going
+  around from the box's side takes a third bend. So the arrow crosses the band just inside its
+  edge, which rule 3 allows (scored, reported, never fatal). Example: the IBKR map's Overview,
+  with "Regression and golden tests" hovered. The layout search can't avoid it, because it
+  scores candidates before reveal routes exist. Options:
+  - Space out the spanning row: when its outer box ends less than about 18 px past a band
+    below, widen the gaps between its boxes until it clears, unless the row would then be too
+    wide. This makes the top band wider.
+  - Score reveal routes in the search: draw each candidate's reveal routes and count their
+    band crossings. Tried on IBKR: it removed the video sub-map's crossings but not the one
+    above (none of the top screen's 10 candidates avoided it), made layout about 10 times
+    slower (2 s to 19 s) and the test suite 49 s to 227 s, and added bends.
 - **Box heights are estimates.** Text height is estimated from character widths set
   generously for fallback fonts, so some boxes keep about one spare line.
