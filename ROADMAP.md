@@ -12,7 +12,16 @@ Future tools and features, listed only. None of these are built in the MVP, whic
 | More layout types | Pipeline and hub-and-spoke, added when a real repo doesn't fit "layered". | layout step |
 | Exports | Confluence and PDF. | renderer |
 | Pages link | The skill already offers a `map.svg` picture in the target repo's README. For a public repo, the picture could also link to the full `map.html` on GitHub Pages, served from the default branch's `/docs` folder at `https://<owner>.github.io/<repo>/repo-atlas/map.html`. Pages is turned on only by the repo owner, never by the skill. Private repos keep the picture only, since a Pages site is public by default. Open point: the map's links to files are relative (D23), and Pages serves only `/docs`, so links to files outside it would break there. | renderer, `map.svg` |
+| Redraw all maps | One command that re-draws every map it is given (one `trailhead scan` and `trailhead render` per repo today), for after a template or layout change. Content still changes only by a skill run (D21). | `trailhead`, renderer |
 | Browser end-to-end check | Grow the developer script `tools/browser_checks.py` into a full Playwright suite for rendered pages (toolkit rule R20). Today it asserts that `tools/screenshots.py` finds no problem on two fixture pages and tests the colour switch. Next: keyboard use (arrow keys, Escape, focus), the URL hash, every fixture, and a quicker run. It stays a developer tool: generated maps never run Playwright. | renderer, `tools/screenshots.py` |
+
+## Housekeeping
+
+- **Close this repo's map's doc gaps.** `check` notes 6 boxes no doc covers (command, checks,
+  layout, line-checks, renderer, template). Link their files from `AGENTS.md`'s orientation
+  instead of naming them in backticks, then rerun `/repo-atlas` here.
+- **One home for the roadmap.** `docs/PLAN.md` keeps a copy of this file's table; replace it
+  with a link here.
 
 ## Known issues
 
