@@ -4,93 +4,407 @@
   "repo": {
     "name": "repo-trailhead",
     "purpose": "Tools that help someone new to a repository see its shape before its details",
-    "commit": "d1e8eb71a19f8a980fd4389ec7ebebcc95bb56b0",
+    "commit": "5d6a2d8e35e6e14e865ac3240ba4b4004c715f26",
     "generated_on": "2026-12-17",
-    "drawn_by": "7fcae47"
+    "drawn_by": "5d6a2d8+changes"
   },
   "layout_type": "layered",
   "groups": [
-    {"id": "rules", "label": "Rules, formats and tests", "tone": 6, "spans": "all"},
-    {"id": "start", "label": "Set up and run", "tone": 1},
-    {"id": "make", "label": "Make the map", "tone": 2},
-    {"id": "draw", "label": "Check and draw", "tone": 3}
+    {
+      "id": "rules",
+      "label": "Rules, formats and tests",
+      "tone": 6,
+      "spans": "all"
+    },
+    {
+      "id": "start",
+      "label": "Set up and run",
+      "tone": 1
+    },
+    {
+      "id": "make",
+      "label": "Make the map",
+      "tone": 2
+    },
+    {
+      "id": "draw",
+      "label": "Check and draw",
+      "tone": 3
+    }
   ],
   "nodes": [
-    {"id": "guides", "label": "Plan, rules and roadmap", "icon": "book-open", "group": "rules",
-     "purpose": "The build plan, decisions, design notes and rules for agents",
-     "quote": {"text": "Claude Code loads it through CLAUDE.md, which contains only @AGENTS.md; Copilot reads AGENTS.md directly.", "source": "README.md#agent-guidance"},
-     "sources": ["AGENTS.md", "CLAUDE.md", "README.md", "ROADMAP.md", "docs", "ai-guidance.lock.json"]},
-    {"id": "formats", "label": "File formats", "folder": "shared/schema", "icon": "file-json", "group": "rules",
-     "purpose": "Describe facts.json and map.json, which every step reads or writes",
-     "sources": ["shared/schema"]},
-    {"id": "tests", "label": "Tests and developer checks", "folder": "tests", "icon": "flask-conical", "group": "rules",
-     "purpose": "Unit tests on sample repos, plus screenshot and layout measuring scripts",
-     "sources": ["tests", "tools"]},
-    {"id": "install", "label": "Installer", "folder": "install.sh", "icon": "download", "group": "start",
-     "purpose": "Links the skill into Claude Code and Copilot and installs the icons",
-     "quote": {"text": "The installer never overwrites a folder or a link it didn't make; it reports them instead.", "source": "README.md#install"},
-     "sources": ["install.sh", ".claude-plugin", "package.json"]},
-    {"id": "command", "label": "trailhead command", "folder": "trailhead", "icon": "terminal", "group": "start",
-     "purpose": "Runs the scripted steps scan, check, render and upgrade, with no AI",
-     "sources": ["trailhead"]},
-    {"id": "target", "label": "Repo being mapped", "icon": "folder-git-2", "group": "make", "outside": true,
-     "purpose": "The repository the user asks to map; the page is written back into it",
-     "sources": ["README.md"]},
-    {"id": "scanner", "label": "Fact scanner", "folder": "shared/scan", "icon": "scan-search", "group": "make",
-     "purpose": "Collects plain facts from the target repo's tracked files into facts.json",
-     "quote": {"text": "Every fact comes from git or from reading tracked files. Nothing is guessed and no model is called.", "source": "shared/schema/facts.schema.md#factsjson-format"},
-     "sources": ["shared/scan"]},
-    {"id": "skill", "label": "Map skill for agents", "folder": "skills/repo-atlas/SKILL.md", "icon": "bot", "group": "make",
-     "purpose": "Tells the agent how to choose, name and connect the boxes in map.json",
-     "quote": {"text": "Your job is the judgment in the middle: choosing the boxes, naming them and connecting them, in map.json.", "source": "skills/repo-atlas/SKILL.md#repo-atlas"},
-     "sources": ["skills/repo-atlas/SKILL.md"]},
-    {"id": "checks", "label": "Map checks", "folder": "check_map.py", "icon": "shield-check", "group": "draw",
-     "purpose": "Checks map.json against the facts: real files, no values, rerun rules",
-     "sources": ["skills/repo-atlas/scripts/check_map.py"]},
-    {"id": "drawing", "label": "Layout and page drawing", "folder": "skills/repo-atlas", "icon": "layout-dashboard", "group": "draw",
-     "purpose": "Lays out the boxes, checks the lines and writes map.html and map.svg",
-     "quote": {"text": "The page works offline and has three depth levels: Overview, Details and Sources.", "source": "README.md#repo-trailhead"},
-     "sources": ["skills/repo-atlas/scripts/layout.mjs", "skills/repo-atlas/scripts/line_checks.mjs", "skills/repo-atlas/scripts/line_checks.py", "skills/repo-atlas/scripts/render.py", "skills/repo-atlas/template"],
-     "children": {
-       "groups": [
-         {"id": "lay-out", "label": "Lay out", "tone": 4},
-         {"id": "draw-page", "label": "Draw the page", "tone": 3}
-       ],
-       "nodes": [
-         {"id": "layout", "label": "Layout search", "folder": "layout.mjs", "icon": "route", "group": "lay-out",
-          "purpose": "Tries row orders and a column fallback, and writes layout.json",
-          "sources": ["skills/repo-atlas/scripts/layout.mjs"]},
-         {"id": "line-checks", "label": "Line checks", "folder": "line_checks.py", "icon": "ruler", "group": "lay-out",
-          "purpose": "Measures crossings, bends, spacing and labels against fixed limits",
-          "sources": ["skills/repo-atlas/scripts/line_checks.py", "skills/repo-atlas/scripts/line_checks.mjs"]},
-         {"id": "renderer", "label": "Page renderer", "folder": "render.py", "icon": "file-code", "group": "draw-page",
-          "purpose": "Fills the template with the map and its positions",
-          "sources": ["skills/repo-atlas/scripts/render.py"]},
-         {"id": "template", "label": "Page look", "folder": "template", "icon": "palette", "group": "draw-page",
-          "purpose": "The HTML, CSS and script every map page is built from",
-          "sources": ["skills/repo-atlas/template"]}
-       ],
-       "edges": [
-         {"from": "layout", "to": "line-checks", "label": "scores with", "kind": "uses"},
-         {"from": "layout", "to": "renderer", "label": "feeds positions", "kind": "flow"},
-         {"from": "renderer", "to": "template", "label": "fills", "kind": "uses"}
-       ]
-     }}
+    {
+      "id": "guides",
+      "label": "Plans, rules and file formats",
+      "icon": "book-open",
+      "group": "rules",
+      "purpose": "The build plans, decisions, agent rules and the formats every step reads or writes",
+      "sources": [
+        "AGENTS.md",
+        "CLAUDE.md",
+        "README.md",
+        "ROADMAP.md",
+        "docs",
+        "ai-guidance.lock.json",
+        "shared/schema"
+      ],
+      "children": {
+        "groups": [
+          {
+            "id": "guide-docs",
+            "label": "Plans and rules",
+            "tone": 6
+          },
+          {
+            "id": "file-formats",
+            "label": "Formats",
+            "tone": 5
+          }
+        ],
+        "nodes": [
+          {
+            "id": "plans",
+            "label": "Plan, rules and roadmap",
+            "icon": "book-open",
+            "group": "guide-docs",
+            "purpose": "The build plan, decisions, design notes and rules for agents",
+            "quote": {
+              "text": "Claude Code loads it through CLAUDE.md, which contains only @AGENTS.md; Copilot reads AGENTS.md directly.",
+              "source": "README.md#agent-guidance"
+            },
+            "sources": [
+              "AGENTS.md",
+              "CLAUDE.md",
+              "README.md",
+              "ROADMAP.md",
+              "docs",
+              "ai-guidance.lock.json"
+            ]
+          },
+          {
+            "id": "formats",
+            "label": "File formats",
+            "folder": "shared/schema",
+            "icon": "file-json",
+            "group": "file-formats",
+            "purpose": "Describe facts.json, map.json and quiz.json, which the steps read or write",
+            "sources": [
+              "shared/schema"
+            ]
+          }
+        ],
+        "edges": [
+          {
+            "from": "plans",
+            "to": "formats",
+            "label": "links",
+            "kind": "uses"
+          }
+        ]
+      }
+    },
+    {
+      "id": "tests",
+      "label": "Tests and developer checks",
+      "folder": "tests",
+      "icon": "flask-conical",
+      "group": "rules",
+      "purpose": "Unit tests on sample repos, plus screenshot and layout measuring scripts",
+      "sources": [
+        "tests",
+        "tools"
+      ]
+    },
+    {
+      "id": "install",
+      "label": "Installer",
+      "folder": "install.sh",
+      "icon": "download",
+      "group": "start",
+      "purpose": "Links the skill into Claude Code and Copilot and installs the icons",
+      "quote": {
+        "text": "The installer never overwrites a folder or a link it didn't make; it reports them instead.",
+        "source": "README.md#install"
+      },
+      "sources": [
+        "install.sh",
+        ".claude-plugin",
+        "package.json"
+      ]
+    },
+    {
+      "id": "command",
+      "label": "trailhead command",
+      "folder": "trailhead",
+      "icon": "terminal",
+      "group": "start",
+      "purpose": "Runs the scripted steps scan, check, render, upgrade and quiz, with no AI",
+      "sources": [
+        "trailhead"
+      ]
+    },
+    {
+      "id": "target",
+      "label": "Repo being mapped",
+      "icon": "folder-git-2",
+      "group": "make",
+      "outside": true,
+      "purpose": "The repository the user asks to map; the page is written back into it",
+      "sources": [
+        "README.md"
+      ]
+    },
+    {
+      "id": "scanner",
+      "label": "Fact scanner",
+      "folder": "shared/scan",
+      "icon": "scan-search",
+      "group": "make",
+      "purpose": "Collects plain facts from the target repo's tracked files into facts.json",
+      "quote": {
+        "text": "Every fact comes from git or from reading tracked files. Nothing is guessed and no model is called.",
+        "source": "shared/schema/facts.schema.md#factsjson-format"
+      },
+      "sources": [
+        "shared/scan"
+      ]
+    },
+    {
+      "id": "skill",
+      "label": "Map skill for agents",
+      "folder": "skills/repo-atlas/SKILL.md",
+      "icon": "bot",
+      "group": "make",
+      "purpose": "Tells the agent how to choose, name and connect the boxes in map.json",
+      "quote": {
+        "text": "Your job is the judgment in the middle: choosing the boxes, naming them and connecting them, in map.json.",
+        "source": "skills/repo-atlas/SKILL.md#repo-atlas"
+      },
+      "sources": [
+        "skills/repo-atlas/SKILL.md"
+      ]
+    },
+    {
+      "id": "checks",
+      "label": "Map checks",
+      "folder": "check_map.py",
+      "icon": "shield-check",
+      "group": "draw",
+      "purpose": "Checks map.json against the facts: real files, no values, rerun rules",
+      "sources": [
+        "skills/repo-atlas/scripts/check_map.py"
+      ]
+    },
+    {
+      "id": "drawing",
+      "label": "Layout and page drawing",
+      "folder": "skills/repo-atlas",
+      "icon": "layout-dashboard",
+      "group": "draw",
+      "purpose": "Lays out the boxes, checks the lines and writes map.html and map.svg",
+      "quote": {
+        "text": "The page works offline and has three depth levels: Overview, Details and Sources.",
+        "source": "README.md#repo-trailhead"
+      },
+      "sources": [
+        "skills/repo-atlas/scripts/layout.mjs",
+        "skills/repo-atlas/scripts/line_checks.mjs",
+        "skills/repo-atlas/scripts/line_checks.py",
+        "skills/repo-atlas/scripts/render.py",
+        "skills/repo-atlas/template"
+      ],
+      "children": {
+        "groups": [
+          {
+            "id": "lay-out",
+            "label": "Lay out",
+            "tone": 4
+          },
+          {
+            "id": "draw-page",
+            "label": "Draw the page",
+            "tone": 3
+          }
+        ],
+        "nodes": [
+          {
+            "id": "layout",
+            "label": "Layout search",
+            "folder": "layout.mjs",
+            "icon": "route",
+            "group": "lay-out",
+            "purpose": "Tries row orders and a column fallback, and writes layout.json",
+            "sources": [
+              "skills/repo-atlas/scripts/layout.mjs"
+            ]
+          },
+          {
+            "id": "line-checks",
+            "label": "Line checks",
+            "folder": "line_checks.py",
+            "icon": "ruler",
+            "group": "lay-out",
+            "purpose": "Measures crossings, bends, spacing and labels against fixed limits",
+            "sources": [
+              "skills/repo-atlas/scripts/line_checks.py",
+              "skills/repo-atlas/scripts/line_checks.mjs"
+            ]
+          },
+          {
+            "id": "renderer",
+            "label": "Page renderer",
+            "folder": "render.py",
+            "icon": "file-code",
+            "group": "draw-page",
+            "purpose": "Fills the template with the map and its positions",
+            "sources": [
+              "skills/repo-atlas/scripts/render.py"
+            ]
+          },
+          {
+            "id": "template",
+            "label": "Page look",
+            "folder": "template",
+            "icon": "palette",
+            "group": "draw-page",
+            "purpose": "The HTML, CSS and script every map page is built from",
+            "sources": [
+              "skills/repo-atlas/template"
+            ]
+          }
+        ],
+        "edges": [
+          {
+            "from": "layout",
+            "to": "line-checks",
+            "label": "scores with",
+            "kind": "uses"
+          },
+          {
+            "from": "layout",
+            "to": "renderer",
+            "label": "feeds positions",
+            "kind": "flow"
+          },
+          {
+            "from": "renderer",
+            "to": "template",
+            "label": "fills",
+            "kind": "uses"
+          }
+        ]
+      }
+    },
+    {
+      "id": "quiz",
+      "label": "Quiz skill and page",
+      "folder": "skills/repo-quiz",
+      "icon": "list-checks",
+      "group": "draw",
+      "purpose": "Writes a checked question bank from the map and draws the quiz page",
+      "quote": {
+        "text": "Make a short quiz that teaches a newcomer how a repository fits together.",
+        "source": "skills/repo-quiz/SKILL.md#repo-quiz"
+      },
+      "sources": [
+        "skills/repo-quiz"
+      ]
+    }
   ],
   "edges": [
-    {"from": "install", "to": "skill", "label": "links", "kind": "uses"},
-    {"from": "command", "to": "scanner", "label": "runs scan", "kind": "uses"},
-    {"from": "command", "to": "drawing", "label": "runs render", "kind": "uses"},
-    {"from": "target", "to": "scanner", "label": "tracked files", "kind": "flow"},
-    {"from": "scanner", "to": "skill", "label": "feeds facts", "kind": "flow"},
-    {"from": "skill", "to": "checks", "label": "writes map.json", "kind": "flow"},
-    {"from": "checks", "to": "drawing", "label": "passes the map", "kind": "flow"},
-    {"from": "drawing", "to": "target", "label": "writes the page", "kind": "flow"},
-    {"from": "formats", "to": "checks", "label": "defines map.json", "kind": "uses"},
-    {"from": "tests", "to": "command", "label": "tests", "kind": "uses"}
+    {
+      "from": "install",
+      "to": "skill",
+      "label": "links",
+      "kind": "uses"
+    },
+    {
+      "from": "command",
+      "to": "scanner",
+      "label": "runs scan",
+      "kind": "uses"
+    },
+    {
+      "from": "command",
+      "to": "drawing",
+      "label": "runs render",
+      "kind": "uses"
+    },
+    {
+      "from": "command",
+      "to": "quiz",
+      "label": "runs quiz",
+      "kind": "uses"
+    },
+    {
+      "from": "target",
+      "to": "scanner",
+      "label": "tracked files",
+      "kind": "flow"
+    },
+    {
+      "from": "scanner",
+      "to": "skill",
+      "label": "feeds facts",
+      "kind": "flow"
+    },
+    {
+      "from": "skill",
+      "to": "checks",
+      "label": "writes map.json",
+      "kind": "flow"
+    },
+    {
+      "from": "checks",
+      "to": "drawing",
+      "label": "passes the map",
+      "kind": "flow"
+    },
+    {
+      "from": "drawing",
+      "to": "target",
+      "label": "writes the page",
+      "kind": "flow"
+    },
+    {
+      "from": "drawing",
+      "to": "quiz",
+      "label": "map it shows",
+      "kind": "flow"
+    },
+    {
+      "from": "quiz",
+      "to": "target",
+      "label": "writes the quiz",
+      "kind": "flow"
+    },
+    {
+      "from": "guides",
+      "to": "checks",
+      "label": "defines map.json",
+      "kind": "uses"
+    },
+    {
+      "from": "tests",
+      "to": "command",
+      "label": "tests",
+      "kind": "uses"
+    },
+    {
+      "from": "guides",
+      "to": "quiz",
+      "label": "defines quiz.json",
+      "kind": "uses"
+    }
   ],
   "skipped": [
-    {"path": ".gitignore", "reason": "Git housekeeping"},
-    {"path": "package-lock.json", "reason": "Pinned versions for npm ci"}
+    {
+      "path": ".gitignore",
+      "reason": "Git housekeeping"
+    },
+    {
+      "path": "package-lock.json",
+      "reason": "Pinned versions for npm ci"
+    }
   ]
 }

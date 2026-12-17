@@ -6,7 +6,8 @@ It renders a few fixture maps and opens them in Chromium through Playwright. Eve
 tools/screenshots.py reports (console errors, outside requests, text that overflows a box, a
 card that hides what it shouldn't, arrows a hovered box shows, line checks) is a failure here,
 and the colour switch is tested: a choice overrides the system setting, is kept between visits,
-and "system" follows the system again.
+and "system" follows the system again. A quiz page built from the mixed fixture's bank, with
+one level grown past 10 questions, must ask exactly 10 of them per session (Q4).
 
 Playwright is not a dependency of this repo (install it as tools/screenshots.py says), and these
 checks are not part of `python3 -m unittest discover -s tests`. Generated pages never use
@@ -141,6 +142,50 @@ class ColourSwitchTest(unittest.TestCase):
         self.assertEqual(page.evaluate(THEME_JS), [light, "system"])
         page.reload()
         self.assertEqual(page.evaluate(THEME_JS), [light, "system"])
+
+
+def quiz_page(folder: Path) -> Path:
+    """Write a quiz.html from the mixed fixture's map and bank, with 14 newcomer questions (the
+    bank's first one, copied under new ids), so a session has more than it may ask."""
+    import test_render_quiz
+    bank = test_render_quiz.good_bank()["questions"]
+    first = bank[0]
+    extra = [dict(first, id=f"{first['id']}-{n}") for n in range(14 - sum(q["level"] == "newcomer" for q in bank))]
+    page = test_render_quiz.render_quiz.render_page(
+        bank + extra, test_render_quiz.MAP, test_render_quiz.SVG, folder, folder / "docs" / "repo-quiz",
+        folder / "docs" / "repo-atlas")
+    path = folder / "quiz.html"
+    path.write_text(page, encoding="utf-8")
+    return path
+
+
+@NEEDS_BROWSER
+class QuizSessionTest(unittest.TestCase):
+    """A level with more than 10 questions asks exactly 10, then shows the score."""
+
+    def test_a_session_asks_ten_of_a_bigger_level(self) -> None:
+        url = quiz_page(Path(TMP.name)).resolve().as_uri()
+        with SYNC_PLAYWRIGHT() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            try:
+                page = browser.new_page()
+                errors: list[str] = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.goto(url)
+                page.check('input[name="level"][value="newcomer"]')
+                page.click("#start-form button[type=submit]")
+                asked = 0
+                while page.is_visible("#ask"):
+                    asked += 1
+                    self.assertEqual(page.text_content("#ask-count"), f"Question {asked} of 10")
+                    page.click("#ask-options .option >> nth=0")
+                    page.click("#answer-next")
+                summary = page.is_visible("#summary")
+            finally:
+                browser.close()
+            self.assertEqual(asked, 10)
+            self.assertTrue(summary)
+            self.assertEqual(errors, [])
 
 
 def main(argv: list[str]) -> int:
