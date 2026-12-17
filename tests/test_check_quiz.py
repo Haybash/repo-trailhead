@@ -134,6 +134,16 @@ class CheckQuizTests(unittest.TestCase):
             q["claim"]["path"], q["options"], q["answer"] = "config", ["config", "src/pipeline", "scripts"], 0
         self.assertOnly(self.problems("q-readings-go", mutate), "claim doesn't hold: 'config' is neither named")
 
+    def test_output_path_that_is_a_bare_word_in_the_purpose(self) -> None:
+        def mutate(q: dict) -> None:
+            q["claim"]["path"], q["options"], q["answer"] = "a", ["a", "config", "scripts"], 0
+        self.assertOnly(self.problems("q-readings-go", mutate), "claim doesn't hold: 'a' is neither named")
+
+    def test_paths_named_in_prose_are_whole_paths(self) -> None:
+        self.assertEqual(check_quiz.named_paths("Writes `.trailhead/facts.json` and reads data/, then settings.json."),
+                         {".trailhead/facts.json", "data", "settings.json"})
+        self.assertEqual(check_quiz.named_paths("a one-page summary, e.g pipe"), set())
+
     def test_sub_map_that_does_not_hold_the_box(self) -> None:
         self.assertOnly(self.problems("q-report-home", lambda q: q["claim"].update(holds="readings")),
                         "claim doesn't hold: 'pipeline' has no sub-map holding 'readings'")
@@ -149,6 +159,10 @@ class CheckQuizTests(unittest.TestCase):
     def test_made_up_path_option(self) -> None:
         self.assertOnly(self.problems("q-readings-go", lambda q: q["options"].__setitem__(3, "build/output")),
                         "option 'build/output' is neither a tracked path nor a path named in the map")
+
+    def test_word_fragment_path_option(self) -> None:
+        self.assertOnly(self.problems("q-readings-go", lambda q: q["options"].__setitem__(3, "pipe")),
+                        "option 'pipe' is neither a tracked path nor a path named in the map")
 
     def test_made_up_doc_option(self) -> None:
         self.assertOnly(self.problems("q-runner-doc", lambda q: q["options"].__setitem__(0, "docs/setup.md")),
@@ -255,6 +269,15 @@ class QuizCommandTests(unittest.TestCase):
         result = self.run_check(GOOD)
         self.assertEqual(result.returncode, 2)
         self.assertIn("make the atlas first", result.stderr)
+
+    def test_malformed_map_stops_with_a_clear_message(self) -> None:
+        broken = copy.deepcopy(MAP)
+        broken["nodes"][0]["sources"] = "scripts"
+        (self.repo / "docs" / "repo-atlas" / "map.json").write_text(json.dumps(broken), encoding="utf-8")
+        result = self.run_check(GOOD)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("isn't a well-formed map (node 'runner': sources is not a list)", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
 
     def test_no_bank(self) -> None:
         result = self.run_check(None)

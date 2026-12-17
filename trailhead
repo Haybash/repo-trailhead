@@ -407,8 +407,10 @@ def cmd_quiz_check(args: argparse.Namespace) -> int:
                           "(see the repo-atlas skill)")
     quiz_path = quiz_dir / "quiz.json"
     quiz = _read_json(quiz_path, "write the question bank first (see the repo-quiz skill)")
-    if not isinstance(map_data, dict):
-        raise CommandError(f"{atlas / 'map.json'} is not a JSON object; run `trailhead check` on the atlas")
+    shape = check_quiz.map_shape_problems(map_data)
+    if shape:
+        raise CommandError(f"{atlas / 'map.json'} isn't a well-formed map ({'; '.join(shape)}); "
+                           "run `trailhead check` on the atlas and fix it first")
     try:
         tracked = scan.tracked_paths(args.repo)
     except scan.ScanError as err:

@@ -73,7 +73,7 @@ only, never from `facts.json` (Q5).
 |---|---|---|---|
 | `file-owner` | `{"path", "box"}` | `box` | `path` is a tracked file or folder, and `box` is the one box (not an outside box) whose sources hold it most closely: the longest source equal to the path or a folder above it. |
 | `arrow` | `{"from", "to", "ask"}` | `from` or `to`, as `ask` says | An arrow goes from `from` to `to` on their screen. |
-| `output-path` | `{"box", "path"}` | `path` | `path` appears word for word in the box's purpose, its quote or the label of an arrow leaving it; or `path` is tracked and lies within the sources of a box the box has a `flow` arrow into. |
+| `output-path` | `{"box", "path"}` | `path` | `path` is named as a whole path in the box's purpose, its quote or the label of an arrow leaving it (a word with a `/` or a file extension, such as `.trailhead/facts.json` or `data/`; bare words and parts of words never count); or `path` is tracked and lies within the sources of a box the box has a `flow` arrow into. |
 | `doc-for` | `{"box", "doc"}` | `doc` | `doc` is a tracked Markdown file, and it is the box's quote source or lies within one of its sources. |
 | `sub-map` | `{"box", "holds"}` | `box` | `holds` is a box directly in `box`'s sub-map. |
 
@@ -90,8 +90,12 @@ A session asks 10 questions of the chosen level, or all of them when the level h
 ## What `trailhead quiz check` enforces
 
 It reads `<repo>/docs/repo-atlas/map.json` (stopping with a message when there is no atlas),
-`<repo>/docs/repo-quiz/quiz.json` and the repo's `git ls-files`. It reports every problem, one per
-line, and fails if there is any:
+`<repo>/docs/repo-quiz/quiz.json` and the repo's `git ls-files`. It stops with a message when
+`map.json` isn't well formed enough to read (run `trailhead check` on the atlas). It reports
+problems one per line, and fails if there is any. Within a question the checks run in stages:
+when the kind, the claim's fields or the claim itself fail, the checks that rest on the claim
+(`box_id`, the answer, wrong options, level) wait until it is fixed, so a fix can show new
+problems:
 
 - `note` is the exact line above, `schema_version` is 1, `atlas` has text `commit` and
   `structure_hash`, and there is at least one question;
@@ -104,7 +108,7 @@ line, and fails if there is any:
 - the option at `answer` is the claim's answer;
 - every wrong option is real and of the question's kind, and isn't also right: a box on the map
   (for `file-owner`, not an outside box; for `arrow`, on the arrow's screen, with no such arrow
-  from or to it); a tracked path or a path named in the map's text, that the claim wouldn't also
+  from or to it); a tracked path or a whole path named in the map's text (as above), that the claim wouldn't also
   hold for (`output-path`); a tracked Markdown doc that doesn't also cover the box (`doc-for`);
 - the level rules above;
 - `prompt`, `explain` and the options contain no email address, currency amount, run of 6 or more

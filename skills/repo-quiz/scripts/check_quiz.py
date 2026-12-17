@@ -27,6 +27,11 @@ SESSION_SIZE = 10  # questions a session asks (Q6)
 MIN_OPTIONS, MAX_OPTIONS = 3, 4
 MAX_EXPLAIN_SENTENCES = 2
 MARKDOWN_EXTS = (".md", ".markdown", ".mdx")
+# A path written in prose: path characters with a "/" or a file extension, like
+# `.trailhead/facts.json`, `src/pipeline`, `data/` or `settings.json`. Bare words never count.
+PATH_TOKEN = re.compile(r"^(?=.*(?:/|\.[A-Za-z0-9]+$))[\w.-]+(?:/[\w.-]+)*/?$")
+ABBREVIATION = re.compile(r"(?:[A-Za-z]\.)+[A-Za-z]")  # "e.g", "i.e": letters, not a file name
+TOKEN_EDGES = "`'\"()[]{}<>,;:!?*"
 SENTENCE = re.compile(r"[.!?](?:\s|$)")
 # Each kind's claim fields, and which of them is the right answer (Q15).
 CLAIM_FIELDS = {
@@ -49,12 +54,14 @@ class Box:
         self.node, self.screen, self.depth = node, screen, depth
         self.id = node["id"]
         self.outside = node.get("outside") is True
-        self.sources = [_clean(path) for path in node.get("sources", []) if isinstance(path, str)]
+        sources = node.get("sources")
+        self.sources = [_clean(path) for path in sources if isinstance(path, str)] if isinstance(sources, list) else []
 
 
 def _screens(screen: dict, depth: int = 0) -> Iterator[tuple[dict, int]]:
     yield screen, depth
-    for node in screen.get("nodes", []):
+    nodes = screen.get("nodes")
+    for node in nodes if isinstance(nodes, list) else []:
         if isinstance(node, dict) and isinstance(node.get("children"), dict):
             yield from _screens(node["children"], depth + 1)
 
@@ -125,7 +132,7 @@ class _Checker:
         self.tracked = set(tracked)
         self.folders = _folders(self.tracked)
         self.allowed = allowed
-        self.map_text = " ".join(_map_texts(map_data))
+        self.map_paths = {path for text in _map_texts(map_data) for path in named_paths(text)}
         self.problems: list[str] = []
 
     def add(self, where: str, message: str) -> None:
@@ -310,7 +317,7 @@ class _Checker:
                 return "is also right"
             return None
         if kind == "output-path":
-            if not self.is_path(_clean(option)) and option not in self.map_text:
+            if not self.is_path(_clean(option)) and _clean(option) not in self.map_paths:
                 return "is neither a tracked path nor a path named in the map"
             if self.is_output(claim["box"], option):
                 return "is also right"
@@ -372,7 +379,7 @@ class _Checker:
                 texts.append(edge.get("label"))
                 if edge.get("kind") == "flow" and edge.get("to") in self.boxes:
                     targets.append(self.boxes[edge["to"]])
-        if any(isinstance(text, str) and path in text for text in texts):
+        if any(isinstance(text, str) and _clean(path) in named_paths(text) for text in texts):
             return True
         clean = _clean(path)
         return self.is_path(clean) and any(_within(clean, source) for target in targets for source in target.sources)
@@ -416,6 +423,39 @@ def _map_texts(map_data: dict) -> Iterator[str]:
         for edge in screen.get("edges", []):
             if isinstance(edge, dict) and isinstance(edge.get("label"), str):
                 yield edge["label"]
+
+
+def named_paths(text: str) -> set[str]:
+    """The paths `text` names as whole words (PATH_TOKEN), cleaned like quiz paths; a sentence's
+    final full stop and quote marks around a path are dropped, and "e.g"-style abbreviations
+    don't count."""
+    found = set()
+    for word in text.split():
+        word = word.strip(TOKEN_EDGES).rstrip(".")
+        if word and PATH_TOKEN.match(word) and not ABBREVIATION.fullmatch(word):
+            found.add(_clean(word))
+    return found
+
+
+def map_shape_problems(map_data: object) -> list[str]:
+    """The shape faults in map.json that the quiz check can't work around: what it reads must be
+    lists and objects of the right kind. An empty list doesn't mean the map is good: run
+    `trailhead check` for that."""
+    if not isinstance(map_data, dict):
+        return ["map.json is not a JSON object"]
+    problems = []
+    for screen, _ in _screens(map_data):
+        for key in ("groups", "nodes", "edges"):
+            if not isinstance(screen.get(key), list):
+                problems.append(f"a screen's {key} is not a list")
+        for node in screen.get("nodes", []) if isinstance(screen.get("nodes"), list) else []:
+            if not isinstance(node, dict) or not isinstance(node.get("id"), str):
+                problems.append("a node is not an object with a text id")
+            elif not isinstance(node.get("sources"), list):
+                problems.append(f"node {node['id']!r}: sources is not a list")
+            elif "children" in node and not isinstance(node["children"], dict):
+                problems.append(f"node {node['id']!r}: children is not an object")
+    return problems
 
 
 def _within(path: str, source: str) -> bool:
