@@ -7,6 +7,8 @@ repo" and it produces one self-contained web page: a calm map of how the repo's 
 together, where every box links to the real files and docs behind it. The page works offline and
 has three depth levels: Overview, Details and Sources.
 
+[![Map of this repo](docs/repo-atlas/map.svg)](docs/repo-atlas/map.html)
+
 Status: in development. The build plan is [docs/PLAN.md](docs/PLAN.md), and future tools are in
 [ROADMAP.md](ROADMAP.md).
 
@@ -100,7 +102,9 @@ made at an older commit is re-drawn as it is, with a note; `check` still asks fo
 `scan`, `check` and `render` warn, once each, when the map's `repo.commit` isn't on the history of
 the repo's HEAD, or the repo doesn't hold it (after a history rewrite, say): the footer's link to
 that commit breaks, and a clone without that commit can't tell what changed since it, so a rerun
-holds nothing to the old map. Only a skill rerun records the current commit.
+holds nothing to the old map. Only a skill rerun records the current commit. `check` and `render`
+also warn, once each, when the map was made at an older commit, naming the boxes whose files
+changed or were removed since then (uncommitted changes included): those boxes may now describe their part wrongly.
 
 ## Development
 

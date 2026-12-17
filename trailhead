@@ -16,7 +16,8 @@ example a scratch folder; map.json is read from (and written back to) the output
 
 check (and render) hold a rerun to the previous map: a box whose files didn't change keeps
 its id, place and wording. scan, check and render warn when the map's commit isn't on the
-history of the repo's HEAD (for example after a history rewrite). render sets map.json's
+history of the repo's HEAD (for example after a history rewrite); check and render also name
+the boxes whose files changed or were removed since that commit. render sets map.json's
 repo.generated_on to today. The layout step searches the row orders itself and falls back to a
 column layout where that meets the line rules better. When the layout still fails the line checks
 (line_checks.py), render prints each failed check and draws nothing; --fallback-layout uses the
@@ -150,6 +151,28 @@ def commit_warning(name: str, repo: Path, commit: object) -> str | None:
     return f"trailhead {name}: warning: map.json's repo.commit ({shown}) {found}. Rerun the skill to record the current commit"
 
 
+def stale_warning(name: str, repo: Path, map_data: object, facts: object) -> str | None:
+    """A warning for command `name` naming the boxes whose files changed or were removed since
+    the map's commit, uncommitted changes included (check_map.stale_boxes), or None when the
+    map is of facts.json's commit, no box changed, or that can't be told (commit_warning covers
+    a commit the repo lacks). The map may then describe those boxes wrongly."""
+    if not isinstance(map_data, dict) or not isinstance(facts, dict):
+        return None
+    commit = map_commit(map_data)
+    if commit == facts.get("repo", {}).get("commit"):
+        return None  # a map of the current commit; uncommitted edits alone would warn on every fresh run
+    try:
+        changed = scan.changed_since(repo, commit)
+    except scan.ScanError as err:
+        raise CommandError(str(err)) from err
+    stale = check_map.stale_boxes(map_data, changed, facts) if changed is not None else {}
+    if not stale:
+        return None
+    named = "; ".join(f"{box_id} ({', '.join(paths)})" for box_id, paths in sorted(stale.items()))
+    return (f"trailhead {name}: warning: {len(stale)} box(es) may be out of date, because their files changed "
+            f"or were removed since the map's commit ({commit[:7]}): {named}. Rerun the skill to update them")
+
+
 def _checked_map(args: argparse.Namespace, redraw: bool = False) -> tuple[dict, dict, list[str]]:
     """Read map.json and facts.json; return the map, the facts and the map's problems (with
     `redraw`, a map made at an older commit is no problem: see check_map.check_map)."""
@@ -179,12 +202,14 @@ def _report(name: str, map_path: Path, problems: list[str]) -> int:
 
 def cmd_check(args: argparse.Namespace) -> int:
     """Check map.json against facts.json; print each problem; return 1 if there are any. Warns,
-    without failing, when the map's commit isn't on the history of the repo's HEAD."""
+    without failing, when the map's commit isn't on the history of the repo's HEAD, and names
+    the boxes whose files changed since it (stale_warning)."""
     map_path = _out_dir(args) / "map.json"
-    map_data, _, problems = _checked_map(args)
-    warning = commit_warning("check", args.repo, map_commit(map_data))
-    if warning:
-        print(warning, file=sys.stderr)
+    map_data, facts, problems = _checked_map(args)
+    for warning in (commit_warning("check", args.repo, map_commit(map_data)),
+                    stale_warning("check", args.repo, map_data, facts)):
+        if warning:
+            print(warning, file=sys.stderr)
     if _report("check", map_path, problems):
         return 1
     print(f"trailhead check: {map_path} passes", file=sys.stderr)
@@ -300,13 +325,15 @@ def cmd_render(args: argparse.Namespace) -> int:
     """Check the map, lay it out, run the line checks and write map.html and map.svg; return 1
     if the map has problems or (without --draw-anyway) its layout fails the line checks. A map
     made at an older commit is re-drawn as it is, with a note, and with a warning when that
-    commit isn't on the history of the repo's HEAD (commit_warning)."""
+    commit isn't on the history of the repo's HEAD (commit_warning), and names the boxes whose
+    files changed since it (stale_warning)."""
     out = _out_dir(args)
     map_path = out / "map.json"
     map_data, facts, problems = _checked_map(args, redraw=True)
-    warning = commit_warning("render", args.repo, map_commit(map_data))
-    if warning:
-        print(warning, file=sys.stderr)
+    for warning in (commit_warning("render", args.repo, map_commit(map_data)),
+                    stale_warning("render", args.repo, map_data, facts)):
+        if warning:
+            print(warning, file=sys.stderr)
     if _report("render", map_path, problems):
         print("trailhead render: fix these first; nothing was drawn", file=sys.stderr)
         return 1

@@ -661,5 +661,47 @@ class CommitHistoryWarningTests(unittest.TestCase):
         self.assert_warned_once(self.run_trailhead("check", clone), "isn't in this repo")
 
 
+class StaleBoxTests(unittest.TestCase):
+    """stale_boxes names the boxes whose paths changed or vanished; check warns with them."""
+
+    def test_names_boxes_whose_paths_changed_or_are_gone(self) -> None:
+        facts = copy.deepcopy(FACTS)
+        facts["files"] = [f for f in facts["files"] if f["path"] != "config/settings.json"]
+        stale = check_map.stale_boxes(GOOD_MAP, ["src/pipeline/clean.py"], facts)
+        self.assertEqual(stale, {"pipeline": ["src/pipeline"], "clean-step": ["src/pipeline/clean.py"],
+                                 "settings": ["config"]})
+
+    def test_nothing_changed_names_nothing(self) -> None:
+        self.assertEqual(check_map.stale_boxes(GOOD_MAP, [], FACTS), {})
+
+    @unittest.skipUnless((ROOT / "node_modules" / "lucide-static").is_dir(), "needs `npm ci`")
+    def test_check_warns_once_after_a_newer_commit(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_fixture_repo("mixed", Path(tmp))
+            work, out = Path(tmp) / "work", Path(tmp) / "out"
+            out.mkdir()
+            data = copy.deepcopy(GOOD_MAP)
+            data["repo"]["commit"] = git(repo, "rev-parse", "HEAD").strip()
+            (out / "map.json").write_text(json.dumps(data), encoding="utf-8")
+
+            def run(command: str) -> subprocess.CompletedProcess:
+                return subprocess.run([sys.executable, str(ROOT / "trailhead"), command, str(repo),
+                                       "--work", str(work), "--out", str(out)], capture_output=True, text=True)
+
+            self.assertEqual(run("scan").returncode, 0)
+            self.assertNotIn("may be out of date", run("check").stderr)
+            with (repo / "src" / "pipeline" / "clean.py").open("a", encoding="utf-8") as file:
+                file.write("# changed\n")
+            self.assertEqual(run("scan").returncode, 0)
+            self.assertNotIn("may be out of date", run("check").stderr)  # uncommitted only: same commit
+            git(repo, "commit", "-q", "-am", "Change clean")
+            self.assertEqual(run("scan").returncode, 0)
+            checked = run("check")
+            self.assertIn("doesn't match facts.json", checked.stdout)  # check still asks for a rerun
+            self.assertEqual(checked.stderr.count("may be out of date"), 1, checked.stderr)
+            self.assertIn("2 box(es) may be out of date", checked.stderr)
+            self.assertIn("clean-step (src/pipeline/clean.py); pipeline (src/pipeline)", checked.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
