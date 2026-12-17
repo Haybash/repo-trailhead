@@ -7,12 +7,14 @@ work and don't reopen a decision without new information.
 ## Orientation
 
 - `shared/`: code every tool uses. `shared/scan/scan.py` collects facts about a target repo;
-  `shared/schema/` holds the `facts.json` and `map.json` formats.
+  `shared/schema/` holds the `facts.json`, `map.json` and `quiz.json` formats.
 - `skills/repo-atlas/`: the map skill. `SKILL.md` (agent steps), `scripts/` (check, layout,
   line checks, render) and `template/` (the page look). `scripts/line_checks.py` holds the line
   rules' measures and limits, which `trailhead render` runs on every map.
-- `trailhead`: the command for the scripted steps (`scan`, `check`, `render`, `upgrade`), with
-  no AI.
+- `skills/repo-quiz/`: the quiz skill, being built (plan: [docs/QUIZ-PLAN.md](docs/QUIZ-PLAN.md)).
+  `scripts/check_quiz.py` checks a `quiz.json` bank; its format is `shared/schema/quiz.schema.md`.
+- `trailhead`: the command for the scripted steps (`scan`, `check`, `render`, `upgrade`, and
+  `quiz check`), with no AI.
 - `tests/`: stdlib `unittest`, with sample repos in `tests/fixtures/` and made-up map shapes in
   `tests/fixtures/shapes/`. Run all tests with
   `python3 -m unittest discover -s tests` from the repo root.

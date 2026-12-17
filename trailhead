@@ -9,6 +9,10 @@
                               run the line checks on every screen,
                               then draw the page       → <out>/map.html and <out>/map.svg
     trailhead upgrade <repo>  bring an older <out>/map.json up to the current format version
+    trailhead quiz check <repo>
+                              check <quiz>/quiz.json against <atlas>/map.json and the repo's
+                              tracked files (repo-quiz; the quiz folder defaults to
+                              <repo>/docs/repo-quiz, the atlas folder to <repo>/docs/repo-atlas)
 
 By default the work folder is <repo>/.trailhead (keep it git-ignored in that repo) and the
 output folder is <repo>/docs/repo-atlas. Pass --work and --out to use other folders, for
@@ -42,8 +46,10 @@ from pathlib import Path
 HOME = Path(__file__).resolve().parent
 sys.path.insert(0, str(HOME / "shared" / "scan"))
 sys.path.insert(0, str(HOME / "skills" / "repo-atlas" / "scripts"))
+sys.path.insert(0, str(HOME / "skills" / "repo-quiz" / "scripts"))
 
 import check_map
+import check_quiz
 import line_checks
 import render
 import scan
@@ -391,6 +397,35 @@ def cmd_upgrade(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_quiz_check(args: argparse.Namespace) -> int:
+    """Check quiz.json against the atlas's map.json and the repo's tracked files (never
+    facts.json, Q5); print each problem; return 1 if there are any. Warns, without failing, when
+    the atlas changed since the bank was built, and notes the levels with few questions."""
+    atlas = args.atlas if args.atlas is not None else args.repo / "docs" / "repo-atlas"
+    quiz_dir = args.out if args.out is not None else args.repo / "docs" / "repo-quiz"
+    map_data = _read_json(atlas / "map.json", "the quiz is built from the repo's atlas: make the atlas first "
+                          "(see the repo-atlas skill)")
+    quiz_path = quiz_dir / "quiz.json"
+    quiz = _read_json(quiz_path, "write the question bank first (see the repo-quiz skill)")
+    if not isinstance(map_data, dict):
+        raise CommandError(f"{atlas / 'map.json'} is not a JSON object; run `trailhead check` on the atlas")
+    try:
+        tracked = scan.tracked_paths(args.repo)
+    except scan.ScanError as err:
+        raise CommandError(str(err)) from err
+    allowed = check_map.read_allow_list(_work_dir(args) / "allow.txt")
+    problems = check_quiz.check_quiz(quiz, map_data, tracked, allowed)
+    warning = check_quiz.stale_warning(quiz, map_data)
+    if warning:
+        print(f"trailhead quiz check: warning: {warning}", file=sys.stderr)
+    for note in check_quiz.level_notes(quiz):
+        print(f"trailhead quiz check: note: {note}", file=sys.stderr)
+    if _report("quiz check", quiz_path, problems):
+        return 1
+    print(f"trailhead quiz check: {quiz_path} passes", file=sys.stderr)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Return the command-line parser for every subcommand."""
     parser = argparse.ArgumentParser(
@@ -419,6 +454,15 @@ def build_parser() -> argparse.ArgumentParser:
     render_command.add_argument("--draw-anyway", action="store_true",
                                 help="draw the page even when the line checks fail, with a warning")
     add("upgrade", "bring an older map.json up to the current format version", cmd_upgrade, with_out=True)
+
+    quiz = sub.add_parser("quiz", help="the scripted steps of repo-quiz")
+    quiz_sub = quiz.add_subparsers(dest="quiz_command", required=True)
+    quiz_check = quiz_sub.add_parser("check", help="check quiz.json against the atlas and the repo's tracked files")
+    quiz_check.add_argument("repo", type=Path, help="root of the git repo")
+    quiz_check.add_argument("--work", type=Path, help="work folder, for allow.txt (default: <repo>/.trailhead)")
+    quiz_check.add_argument("--atlas", type=Path, help="folder holding map.json (default: <repo>/docs/repo-atlas)")
+    quiz_check.add_argument("--out", type=Path, help="folder holding quiz.json (default: <repo>/docs/repo-quiz)")
+    quiz_check.set_defaults(func=cmd_quiz_check, command_name="quiz check")
     return parser
 
 

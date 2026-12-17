@@ -172,6 +172,12 @@ def _repo_root(repo: Path) -> Path:
     return Path(top)
 
 
+def tracked_paths(repo: Path) -> list[str]:
+    """Every path `git ls-files` lists in `repo`, sorted, with none left out (unlike the facts,
+    which skip EXCLUDED_PREFIXES). Raises ScanError when `repo` isn't a git repo."""
+    return _tracked_paths(_repo_root(repo))
+
+
 def _tracked_paths(root: Path) -> list[str]:
     output = _git(root, "ls-files", "-z")
     return sorted(p for p in output.split("\0") if p)
