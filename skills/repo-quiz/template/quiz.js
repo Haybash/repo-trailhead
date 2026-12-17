@@ -39,6 +39,7 @@
   var DATA = JSON.parse(document.getElementById("quiz-data").textContent);
   var NARROW = window.matchMedia("(max-width: 640px)");
   var ZOOM_PAD = 0.45;   /* at narrow widths, show this much of a box's width on each side of it */
+  var ZOOM_PAD_Y = 0.6;  /* and this much of its height above and below it */
   var MARK_GAP = 5;      /* px between a box and its highlight ring, in picture units */
   var TICK = '<svg class="option-mark" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   var CROSS = '<svg class="option-mark" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>';
@@ -164,7 +165,7 @@
     var region = { x: 0, y: 0, width: DATA.width, height: DATA.height };
     if (NARROW.matches) {
       var padX = box.width * ZOOM_PAD;
-      var padY = box.height * 0.6;
+      var padY = box.height * ZOOM_PAD_Y;
       region.x = Math.max(0, box.x - padX);
       region.y = Math.max(0, box.y - padY);
       region.width = Math.min(DATA.width, box.x + box.width + padX) - region.x;
