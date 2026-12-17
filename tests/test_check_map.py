@@ -703,5 +703,55 @@ class StaleBoxTests(unittest.TestCase):
             self.assertIn("clean-step (src/pipeline/clean.py); pipeline (src/pipeline)", checked.stderr)
 
 
+class DocGapTests(unittest.TestCase):
+    """undocumented_boxes names the boxes no doc covers; check notes them without failing."""
+
+    def test_a_box_with_a_doc_a_quote_or_a_doc_link_is_covered(self) -> None:
+        facts = copy.deepcopy(FACTS)
+        for doc in facts["docs"]:
+            doc["links"] = []
+        gaps = check_map.undocumented_boxes(GOOD_MAP, facts)
+        self.assertIn("settings", gaps)          # sources: config only
+        self.assertNotIn("pipeline", gaps)       # docs/pipeline.md among its sources
+        self.assertNotIn("guides", gaps)         # README.md among its sources
+        facts["docs"][0]["links"] = ["config/settings.json"]
+        self.assertNotIn("settings", check_map.undocumented_boxes(GOOD_MAP, facts))  # a link inside it
+
+    def test_a_link_to_a_folder_covers_the_boxes_inside_it(self) -> None:
+        facts = copy.deepcopy(FACTS)
+        for doc in facts["docs"]:
+            doc["links"] = []
+        facts["docs"][0]["links"] = ["src"]
+        gaps = check_map.undocumented_boxes(GOOD_MAP, facts)
+        self.assertNotIn("load-step", gaps)
+        self.assertNotIn("clean-step", gaps)
+
+    def test_outside_boxes_are_left_out(self) -> None:
+        data = copy.deepcopy(GOOD_MAP)
+        data["nodes"].append({"id": "host", "label": "Host", "icon": "play", "group": "run", "outside": True,
+                              "purpose": "Serves it", "sources": ["config"]})
+        facts = copy.deepcopy(FACTS)
+        for doc in facts["docs"]:
+            doc["links"] = []
+        self.assertNotIn("host", check_map.undocumented_boxes(data, facts))
+
+    @unittest.skipUnless((ROOT / "node_modules" / "lucide-static").is_dir(), "needs `npm ci`")
+    def test_check_notes_the_gaps_once_and_still_passes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_fixture_repo("mixed", Path(tmp))
+            work, out = Path(tmp) / "work", Path(tmp) / "out"
+            out.mkdir()
+            data = copy.deepcopy(GOOD_MAP)
+            data["repo"]["commit"] = git(repo, "rev-parse", "HEAD").strip()
+            (out / "map.json").write_text(json.dumps(data), encoding="utf-8")
+            run = [sys.executable, str(ROOT / "trailhead"), "{}", str(repo), "--work", str(work), "--out", str(out)]
+            subprocess.run([a.format("scan") if a == "{}" else a for a in run], capture_output=True, check=True)
+            checked = subprocess.run([a.format("check") if a == "{}" else a for a in run], capture_output=True, text=True)
+            self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+            self.assertEqual(checked.stderr.count("have no doc that covers them"), 1, checked.stderr)
+            self.assertIn("1 box(es) have no doc that covers them", checked.stderr)
+            self.assertIn("files): readings.", checked.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

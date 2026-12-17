@@ -87,6 +87,8 @@ suggest the change. Every `map.json` starts with the `note` field from the forma
 11. Run `trailhead render REPO`, which computes the layout, checks its lines on every screen
     and writes the page. Report the paths of `map.html`, `map.json` and `map.svg`, and
     summarise the boxes in a few lines. If it reports line problems, follow the next section.
+    If `check` or `render` notes boxes no doc covers, list them in your report and suggest
+    where the repo's docs could describe or link them; don't change the map for it.
 12. Offer to show the map in the repo's top README. If the README already links `map.svg`,
     skip this step. Otherwise ask the user, and only if they agree, add this line near the top
     of the README, with paths from the README's folder to the output folder:

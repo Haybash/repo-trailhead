@@ -105,6 +105,8 @@ that commit breaks, and a clone without that commit can't tell what changed sinc
 holds nothing to the old map. Only a skill rerun records the current commit. `check` and `render`
 also warn, once each, when the map was made at an older commit, naming the boxes whose files
 changed or were removed since then (uncommitted changes included): those boxes may now describe their part wrongly.
+They also note the boxes no doc covers: no quote, no doc among their sources and no doc linking to
+their files. That never fails the check; it shows where the mapped repo's docs could say more.
 
 ## Development
 

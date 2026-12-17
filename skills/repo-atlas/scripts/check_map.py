@@ -140,6 +140,26 @@ def stale_boxes(map_data: dict, changed: list[str], facts: dict) -> dict[str, li
     return {box_id: paths for box_id, paths in found.items() if paths}
 
 
+def undocumented_boxes(map_data: dict, facts: dict) -> list[str]:
+    """The ids of the map's boxes that no doc covers, in map order. A box is covered when it
+    has a quote, one of its sources is a Markdown doc in `facts`, or a doc links to one of its
+    paths, to something inside one, or to a folder holding one. Outside boxes are left out:
+    their sources are docs already."""
+    docs = {d["path"] for d in facts.get("docs", [])}
+    links = {_clean_path(link) for d in facts.get("docs", []) for link in d.get("links", [])}
+
+    def near(path: str, link: str) -> bool:
+        return path == link or link.startswith(path + "/") or path.startswith(link + "/")
+
+    def covered(node: dict) -> bool:
+        paths = _box_paths(node)
+        return bool(node.get("quote")) or any(p in docs for p in paths) or \
+            any(near(p, link) for p in paths for link in links)
+
+    return [box_id for box_id, (_, node) in _boxes(map_data).items()
+            if not node.get("outside") and not covered(node)]
+
+
 def broken_fields(problems: list[str]) -> set[tuple[str, str]]:
     """The (box id, field) pairs that `problems` (check_map's messages) name, such as
     ("dashboard", "quote") for "map.nodes[dashboard].quote.text: ..."."""
