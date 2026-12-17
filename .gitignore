@@ -1,2 +1,12 @@
 # Local design references, not shared in the repo
 docs/reference/
+
+# Node packages (installed by npm ci)
+node_modules/
+
+# Intermediate files the map skill writes in a target repo
+.trailhead/
+
+# Python bytecode
+__pycache__/
+.handoff/

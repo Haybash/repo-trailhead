@@ -2,7 +2,7 @@
 
 **Purpose:** build the first repo-trailhead tool, a skill that reads a repository and produces a one-screen visual map of how its parts fit together, with deeper levels a reader opens on demand.
 
-**TL;DR:** Scripts collect plain facts about the repo. The agent running the skill groups those facts into a small map file, where every box cites the files behind it. Checks then verify the map file. A layout step places the boxes with ELK.js, and a renderer pours everything into a pre-designed HTML template. The result is one self-contained page with no ELK code inside it. The first real test is the IBKR repo.
+**TL;DR:** Scripts collect plain facts about the repo. The agent running the skill groups those facts into a small map file, where every box cites the files behind it. Checks then verify the map file. A layout step places the boxes and routes the arrows (D18, with ELK.js as its fallback), and a renderer pours everything into a pre-designed HTML template. The result is one self-contained page with no ELK code inside it. The first real test is the IBKR repo.
 
 | Field | Value |
 |---|---|
@@ -26,7 +26,7 @@ The reader is someone new to the repo who wants its shape before its details. Th
 
 Goals for the MVP:
 
-- One skill, `trailhead-map`, that any agent able to run shell commands can use. That includes Claude Code and GitHub Copilot.
+- One skill, `repo-atlas`, that any agent able to run shell commands can use. That includes Claude Code and GitHub Copilot.
 - A single self-contained HTML page per repo that works offline and has three depth levels.
 - A map grounded in facts, where every box points to real files and a check rejects any box that doesn't.
 - The same polished look on every run, whatever the repo.
@@ -50,7 +50,7 @@ These were settled in the design discussion on 2026-12-15. Don't reopen them wit
 | D2 | Work happens in three stages: scripts collect facts, the agent groups them into a map file, then scripts draw it. | The hard part is choosing the boxes. A pretty map built on weak grouping is just more noise. |
 | D3 | Each screen has at most 9 boxes. Small repos use fewer, and the map is never padded. Large repos nest: a box can open its own sub-map with its own limit of 9. | Complexity goes into depth, not width, so the first screen stays calm. |
 | D4 | The template fixes the look: colours, type, icon style, card shape, side panel and depth switch. The layout is computed per repo. | Think of a slide theme: every deck looks alike, but every slide differs. |
-| D5 | ELK.js does the layout. It runs at generation time, and only the computed positions go into the page. | ELK's browser bundle is 1.6 MB, while the target for the page itself is well under 0.1 MB. This also keeps ELK's EPL-2.0 code out of every generated page. |
+| D5 | The layout runs at generation time (`layout.mjs`, D18), and only the computed positions go into the page. | No layout library in the page: ELK's browser bundle, the first plan, is 1.6 MB, while the target for the page itself is well under 0.1 MB. |
 | D6 | The generator saves two layouts, wide and narrow, and the page picks one by screen width. | A single fixed layout would be cramped on phones. |
 | D7 | The look comes from the impeccable skill, used once to design the template, plus Lucide icons. | The look stays consistent, and the skill works without impeccable installed. Impeccable doesn't place boxes, which is why D5 exists. |
 | D8 | Side-card text is quoted from the repo's existing docs, with a link. A one-line written summary is used only when no doc covers the box. | Writing fresh text brings back the overload the tool exists to remove. |
@@ -60,6 +60,15 @@ These were settled in the design discussion on 2026-12-15. Don't reopen them wit
 | D12 | The repo adopts only the core of AI Guidance Toolkit 2.8.0 for now. | Essentials first. More rules can come later. |
 | D13 | Building starts directly from this plan, with no PRD. Bugs are fixed as they turn up during real use. | Speed to a working MVP. |
 | D14 | The skill is the single entry point. Saying "map this repo" makes the agent run the whole process, from scan to finished page. A small `trailhead` command runs the scripted steps (`scan`, `check`, `render`) without AI, and the skill calls that same command for those steps. Grouping is the only step that needs AI. | A person can edit `map.json` by hand and rebuild the page without an AI session. Later automated checks, such as the staleness check, can use it. There is one code path, not two. |
+| D15 | The skill is named `repo-atlas`, and its page goes into the mapped repo's `docs/repo-atlas/`. The repo keeps its name, `repo-trailhead`, and so do the `trailhead` command and the `.trailhead/` working folder. | Decided by the owner during M6 (2026-12-15): the skill's name says what it makes, a map of the repo. Renaming the repo, the command or the working folder would gain nothing. |
+| D16 | On wide screens each group is one row of boxes, and the groups stack top to bottom (D18 says how the rows are placed and the arrows routed). The top screen's Overview must fit a 1280 x 800 screen without scrolling, and `tools/screenshots.py` checks that. | Decided during M6 (2026-12-15). The IBKR map's longest chain of arrows has 6 steps: top to bottom it was 1042 px tall, and left to right 2304 px wide. ELK can't give groups their own direction while it routes arrows between them, so those arrows are routed from ports under and over the boxes. |
+| D17 | A box can stand for something outside the repo (`"outside": true`): a data source, a host or a platform the repo's parts depend on or deliver to. It is drawn dashed and marked "outside this repo", and its sources are the repo docs that describe it. Outside boxes don't count toward D3's 9; a screen holds at most 3 of them. | Decided by the owner during M6 (2026-12-15). The IBKR map left out its data source (the IBKR connector) and its destinations (Cloudflare Pages, YouTube), so the main path had no start or end. |
+| D18 | On wide screens `layout.mjs` orders, places and routes the rows itself. Rows sit in tiers that follow the arrows; boxes in each row, and rows in each tier, take the order with the fewest crossings; boxes slide sideways so most arrows run straight down. An arrow leaves the bottom of its box and enters the top of the other, with at most 2 bends; arrows between neighbours in a row run straight across at mid-height; horizontal pieces run on tracks 14 px apart in the gap between tiers. The order is searched, not guessed: layerings, row orders and tier orders are ranked by a quick cost and the best are drawn at every level and both widths and scored by the line checks together (a fixed budget of candidates, so one map.json always gives one layout); an arrow that points up counts against a candidate like a crossing, and among candidates that tie on the line checks the one with fewer band crossings wins, then the one with fewer bends, then the balanced one: the drawing is no wider than its widest row, and each row is centred unless that bends an arrow more (round 8, 2026-12-16: the round-7 IBKR map put two rows under its right half, sticking out past the widest row). Balance is measured and reported, never fatal. Arrows are routed by three rules in order (round 9, 2026-12-16, after the owner found the IBKR map's revealed arrows running through boxes): never through or within 8 px of a box an arrow doesn't connect to (a line rule, limit 0); the line rules; and around bands an arrow doesn't feed, through a gap between boxes when going around would break one of the first two (scored and reported, never fatal). Every hover view (a box's arrows as the page shows them while it is hovered or open) is checked like a view. A spanning group's arrows, drawn only on demand, get their routes after the layout, by the same rules; on a phone, when its lanes are too few for them, the boxes narrow by up to three lanes. In a row, flow runs left to right: a box with only arrows out starts its row, one with only arrows in ends it, and arrows inside the row point right whenever some order allows it. When the best still breaks a line rule, or a row is too wide for the page, the wide views use the phone column drawn at wide box width, or the phone layout itself, whichever breaks fewer, if that beats the rows; since the phone views are checked anyway, the fallback never breaks a rule they keep. ELK is no longer used. Phones keep one column, ordered within tiers to cut crossings, with lanes 14 px apart; bands side by side in one tier come in the order of their arrows. | Decided during M6 (2026-12-16), after the owner found the IBKR map's lines disorganised: needless bends, uneven gaps, arrows leaving boxes at random points, detours round bands. The cause was ELK routing groups packed as fixed blocks. ELK's documented options can't keep each group as one row while it lays out the whole graph; tried with elkjs 0.12.2: partitioning (`elk.partitioning`) spreads a connected group over several layers, `crossingMinimization.inLayerPredOf` doesn't keep two boxes in one layer, and with `hierarchyHandling: INCLUDE_CHILDREN` a group's own direction is ignored. On the IBKR top screen, wide, with all 11 arrows drawn, this took crossings from 5 to 1, arrows over 2 bends from 6 to 0 and spacing problems from 13 to 0. The search and the column fallback were decided by the owner in round 6 (2026-12-16): the skill's own IBKR map got a row order with its data source at the end of its row, and the ELK fallback scored 25 line-check failures on the busy fixture, so it was no fallback. |
+| D19 | A group whose boxes apply to most of the repo (rules, guides, tests) is marked `"spans": "all"` in `map.json` (format version 3). Its band sits on top, marked "Applies to everything below", and no level draws its arrows (D22); each box's card lists every arrow to and from it. While a box is hovered, focused or open in the card, its own arrows stay at full strength and the others fade. | Decided by the owner during M6 (2026-12-16): on the IBKR top screen, the rules' and tests' arrows crossed the main path without saying much. Without them its wide Overview draws 7 arrows instead of 11, with no crossings and no bends. |
+| D20 | The line rules (docs/DESIGN.md, "Line rules") hold on every screen of every map: the top screen and each sub-map, wide and narrow, at every level. `trailhead render` measures each one against the limits in `line_checks.py` and draws nothing while one fails; the agent may then change only `map.json`'s content, once, before trying the fallback layout and finally drawing with a warning. The limits are the same for every repo and every view, the top Overview included: crossings may be one per 4 arrows a view draws, every other measure is 0 (owner, 2026-12-16, round 6), each with its reason beside it, and a layout change must pass every fixture shape. Phones get lanes on both sides of the column, boxes ordered along their chains of arrows, and tight gaps where no arrow runs; on wide screens a corridor may pass through a band between two boxes when that leaves fewer arrows with more than 2 bends. | Decided by the owner during M6 (2026-12-16). The top Overview passed its checks, but only it was measured, and only in development: the IBKR map's phone Details had 2 labels nearer another arrow, and its 1280 Details ran an arrow's lane over another arrow's label. A check that runs only on the developer's fixtures doesn't protect another repo's map. |
+| D21 | `map.json`, `map.html` and `map.svg` are outputs. Nobody edits them by hand, neither people nor build sessions. When a map is wrong or missing something, fix the cause and regenerate: a skill or tool problem is fixed in this repo (SKILL.md, the scanner, the checks, the template); a fact the mapped repo's docs don't state is reported to its owner with a suggested doc change, never patched into the map. `trailhead render` and `trailhead upgrade` re-draw or upgrade a map without changing its content (render stamps the date and, from format version 5, `repo.drawn_by`, the repo-trailhead commit that drew it, also shown in the footer); a content change comes only from a skill run. Every map.json carries a "don't edit, rerun the skill" `note` (format version 4) and the page footer says the same. This replaces D14's reason that a person can edit `map.json` by hand. | Decided by the owner during M6 (2026-12-16): the round-3 and round-4 IBKR maps had a hand edit (YouTube added as an outside box), so they showed what a person wrote, not what the skill produces. Only a map the skill makes on its own shows whether the skill works. |
+| D22 | A spanning group's arrows are drawn at no level: Overview, Details and Sources leave them out. They appear, with their labels, while one of the group's boxes is hovered, focused or open in the card, and each box's card lists them. The line checks measure only the arrows a view draws. | Decided by the owner during M6 (2026-12-16, round 6). The skill's own IBKR map drew the rules' and tests' arrows at Details, where they crossed the main path (5 crossings on the top screen) though they say little more than "applies to everything". |
+| D23 | Every file link in the page is a path from the page's own folder to the file (`../../CLAUDE.md` from `docs/repo-atlas/`), even when the repo is on GitHub. `trailhead render` works the links out from the folder it writes to, checks that each one reaches its file inside the repo from there, and writes nothing if one doesn't; it notes when that folder is outside the repo. A page is rendered where it will live, never rendered elsewhere and copied. This replaces M4's GitHub blob links. | Decided by the owner during M6 (2026-12-16, round 8). The round-7 IBKR page was rendered in a scratch folder and copied into the repo, so all 39 links read `../IBKR/CLAUDE.md`. Paths work in a clone, offline and at whatever commit is checked out; blob links pinned the page to GitHub. |
 
 ## How it works
 
@@ -73,13 +82,13 @@ target repo ──► 1. scan.py ──► facts.json          (scripts: certain
                  3. check_map.py ──► pass / list of problems  (loop back to step 2 until it passes)
                                   │
                                   ▼
-                 4. layout.mjs (ELK) ──► layout.json  (wide + narrow positions, every level)
+                 4. layout.mjs ──► layout.json  (wide + narrow positions, every level)
                                   │
                                   ▼
                  5. render.py + template ──► map.html (+ map.svg of level 1)
 ```
 
-The output goes into the target repo under `docs/trailhead/`. That folder holds `map.html` and `map.json`, which the quiz will reuse later, plus an optional `map.svg` that a README can embed. The files `facts.json` and `layout.json` are intermediate and go in `.trailhead/`, which should be git-ignored in the target repo.
+The output goes into the target repo under `docs/repo-atlas/`. That folder holds `map.html` and `map.json`, which the quiz will reuse later, plus an optional `map.svg` that a README can embed. The files `facts.json` and `layout.json` are intermediate and go in `.trailhead/`, which should be git-ignored in the target repo.
 
 ### The three depth levels
 
@@ -102,7 +111,7 @@ repo-trailhead/
 ├── ai-guidance.lock.json      toolkit adoption record
 ├── install.sh                 links skills into ~/.claude/skills and ~/.copilot/skills (pattern: lenses/copilot.sh)
 ├── trailhead                  command for the scripted steps: trailhead scan | check | render <repo> (Python, stdlib only)
-├── package.json               Node dependencies: elkjs, lucide-static, pinned with package-lock.json
+├── package.json               Node dependency: lucide-static, pinned with package-lock.json
 ├── .claude-plugin/            plugin.json + marketplace.json (pattern: lenses)
 ├── shared/                    used by every tool, present and future
 │   ├── scan/scan.py           facts collector → facts.json
@@ -110,11 +119,13 @@ repo-trailhead/
 │       ├── facts.schema.md    the facts.json format
 │       └── map.schema.md      the map.json format (the quiz reads this too)
 ├── skills/
-│   └── trailhead-map/
+│   └── repo-atlas/
 │       ├── SKILL.md           agent instructions: run, group, check, render
 │       ├── scripts/
 │       │   ├── check_map.py   validates map.json against facts.json
-│       │   ├── layout.mjs     ELK layout → layout.json
+│       │   ├── layout.mjs     searched rows layout (column fallback) → layout.json
+│       │   ├── line_checks.py measures every screen's arrows against the line limits (D20)
+│       │   ├── line_checks.mjs the same measures, for the layout's search
 │       │   └── render.py      map.json + layout.json + template → map.html, map.svg
 │       └── template/
 │           ├── map.html       page shell with placeholders
@@ -125,14 +136,18 @@ repo-trailhead/
 │   ├── reference/             ai-workflow-map.pdf, the visual direction for M3 (git-ignored, local only)
 │   ├── PRODUCT.md             impeccable context: audience, tone, anti-references
 │   └── DESIGN.md              impeccable context: colours, type, components (written in M3)
+├── tools/
+│   ├── screenshots.py         developer script: browser screenshots of a map page (Playwright, installed outside the repo)
+│   ├── layout_metrics.py      developer script: prints a layout.json's line measures and problems
+│   └── fixture_maps.py        developer script: renders, measures and screenshots every fixture map
 └── tests/
-    ├── fixtures/              2–3 tiny sample repos: code-only, docs-only, mixed
+    ├── fixtures/              2–3 tiny sample repos: code-only, docs-only, mixed; shapes/: made-up maps of other shapes
     └── test_*.py              stdlib unittest
 ```
 
 The quiz will later sit in `skills/trailhead-quiz/` and reuse `shared/scan/` and `map.json`. Nothing for it gets built now.
 
-Language split: Python 3 with only the standard library for the scanner, checks, renderer and tests, matching IBKR. A small Node script runs ELK only, because ELK is a JavaScript library. The skill needs Python 3.10+ and Node 18+ on the machine running it. `[TODO: confirm the minimum versions during M4; the dev machine has Python 3.11 and Node 26]`
+Language split: Python 3 with only the standard library for the scanner, checks, renderer and tests, matching IBKR. A small Node script does the layout, a choice made when ELK, a JavaScript library, was its engine; it now uses no package. The skill needs Python 3.10+ and Node 18+ on the machine running it. Checked by reading the code (2026-12-15): it uses nothing newer than Python 3.10 or Node 18, and `install.sh` checks both. Only Python 3.11 and Node 26 have been run.
 
 ## Milestones
 
@@ -154,11 +169,11 @@ Rule dispositions for the bootstrap:
 | R03, R04, R08, R09, R13, R14 | One-line reminders, core | `AGENTS.md` |
 | R05, R06, R07, R19 | Adapt as a compact Python section | `AGENTS.md` |
 | R15, R16 | Adapt as a short note on docs and agent files | `AGENTS.md` |
-| R20 (browser end-to-end) | Needs decision, deferred | The output is a browser page, so this applies eventually. For the MVP, Python tests check the generated HTML's structure. |
+| R20 (browser end-to-end) | Needs decision, deferred | The output is a browser page, so this applies eventually. For the MVP, Python tests check the generated HTML's structure, and M3 and M4 add browser screenshots with the developer script `tools/screenshots.py`. A Playwright test suite stays on the roadmap. |
 
 Repo-specific rule to add to the core: generated maps show structure, never values (D10), and the scanner reads only git-tracked files.
 
-Dependencies: elkjs and lucide-static were approved in the design discussion. Under R08 and R13, record them in `package.json` with exact pinned versions and commit `package-lock.json`. The versions checked on 2026-12-15 were elkjs 0.12.2 (EPL-2.0 OR GPL-3.0-or-later) and lucide-static 1.92.0 (ISC).
+Dependencies: elkjs and lucide-static were approved in the design discussion; elkjs was removed again on 2026-12-16 (D18). Under R08 and R13, record them in `package.json` with exact pinned versions and commit `package-lock.json`. The versions checked on 2026-12-15 were elkjs 0.12.2 (EPL-2.0 OR GPL-3.0-or-later) and lucide-static 1.92.0 (ISC).
 
 **Done when:** `AGENTS.md`, `CLAUDE.md`, lock file, `.gitignore`, `README.md` and `ROADMAP.md` exist. A fresh Claude Code session in the repo can quote a rule from `AGENTS.md`. `npm ci` installs the two pinned packages.
 
@@ -173,7 +188,7 @@ What it collects:
 - **Docs:** for each markdown file, its title, headings to level 3, the first sentence under the title, and every link to another file in the repo. The link graph matters most for docs-heavy repos.
 - **Code links:** Python imports parsed with `ast`, plus JS/TS `import` and `require` lines matched with a regex. Keep only links between files inside the repo.
 - **Entry points:** Python files with `if __name__ == "__main__"`, `package.json` `bin` and `scripts`, Makefile targets, and files under `.github/workflows/`.
-- **Repo info:** name, current commit, the remote URL when it's on GitHub (for building links), and the top README's first paragraph.
+- **Repo info:** name, current commit, the remote URL when it's on GitHub (for the footer's link to the commit), and the top README's first paragraph.
 
 Limits: skip files over 1 MB and binary files. Read at most the first 200 lines of a code file. Collect no values from config or data files, only their paths.
 
@@ -208,7 +223,7 @@ This is the heart of the tool. Spend the most care here.
 
 `quote` and `children` are optional. A `children` sub-map has the same shape and the same limits. `tone` is a whole number from 1 to 6 and picks one of the template's six group colours.
 
-**`skills/trailhead-map/SKILL.md`** tells the agent how to run the steps and how to group:
+**`skills/repo-atlas/SKILL.md`** tells the agent how to run the steps and how to group:
 
 1. Run `trailhead scan`, then read `facts.json` and the top README before anything else.
 2. Find the repo's purpose in one line, using the README's own words where possible.
@@ -250,28 +265,33 @@ Requirements for the template:
 - Motion is limited to the card sliding in, and turned off under `prefers-reduced-motion`.
 - Page weight under 100 KB before map data.
 
-**Done when:** the mock opens offline in a browser, passes impeccable's `audit` with no high-severity issues, and the owner approves the look.
+**Done when:** the mock opens offline in a browser, passes impeccable's `audit` with no high-severity issues, and the owner approves the look. Before asking for approval, take browser screenshots of the mock with `tools/screenshots.py` (Python Playwright with its Chromium, installed for the user, outside this repo): 1280 px and 390 px wide, light and dark mode, each with a card open and with a sub-map open. The same run records console errors, page errors, any network request, box text that doesn't fit its box, and an open card that covers the level switch or the selected box. Save the screenshots to a scratch folder, never to the repo, and give the owner their paths to review with the mock.
 
 ### M4: Layout and renderer
 
 **`layout.mjs`** reads `map.json` and runs ELK's layered algorithm once per screen, including every sub-map, twice each:
 
 - wide: direction `DOWN`, so the flow runs top to bottom like the reference image and fits a screen about 1200 px wide
-- narrow: about 360 px wide. Direction `DOWN` won't do here, because boxes in the same layer sit side by side. The first thing to try is direction `RIGHT`, which stacks each layer's boxes in a column. Then turn on graph wrapping (`org.eclipse.elk.layered.wrapping.strategy`, which is `OFF` by default, set to `MULTI_EDGE`) and use a tall aspect ratio, so the left-to-right chain folds downward. Confirm this on the fixtures. If it looks poor, fall back to stacking the groups top to bottom, one column per group.
+- narrow: about 360 px wide. Direction `DOWN` won't do here, because boxes in the same layer sit side by side. The first thing to try is direction `RIGHT`, which stacks each layer's boxes in a column. Then turn on graph wrapping (`org.eclipse.elk.layered.wrapping.strategy`, which is `OFF` by default, set to `MULTI_EDGE`) and use a tall aspect ratio, so the left-to-right chain folds downward. Confirm this on the fixtures. If it looks poor, fall back to stacking the groups top to bottom, one column per group. Result on the fixtures (2026-12-15): wrapping does nothing once groups are compound nodes (the mixed fixture came out 1086 px wide), so the narrow layout uses the fallback.
 
-Groups become ELK compound nodes, so each group's boxes sit together inside a band. The script writes box positions, sizes, group bands and edge routes to `layout.json`.
+Groups become ELK compound nodes, so each group's boxes sit together inside a band. Box heights follow rows: boxes side by side in one row share a height, set by the tallest of them once its text is estimated, and a box alone in its row (as on phones, where boxes stack) takes its own height. Short boxes then never leave big gaps. The M3 mock used a simpler rule (the tallest box on the screen), which left gaps on phones. The script writes box positions, sizes, group bands and edge routes to `layout.json`. During M6 the wide layout moved to `layout.mjs`'s own rows-and-channels code, with ELK as its fallback (D16, D18).
 
-**`render.py`** puts `map.json`, `layout.json` and the needed Lucide SVGs into the template and writes one `map.html`. It also writes `map.svg`, the wide level-1 view as a static image for READMEs. Links point to GitHub blob URLs at the recorded commit when the repo is on GitHub, and to relative paths otherwise. Add `trailhead render <repo>`, which runs `layout.mjs` and then `render.py`.
+**`render.py`** puts `map.json`, `layout.json` and the needed Lucide SVGs into the template and writes one `map.html`. It also writes `map.svg`, the wide level-1 view as a static image for READMEs. Links are paths from the page's own folder to the files (D23). Add `trailhead render <repo>`, which runs `layout.mjs` and then `render.py`.
 
-**Done when:** rendering each fixture gives a page that opens offline. All three levels, the breadcrumb and the hash links work. The page has no `elk` code in it, and the size limit from M3 holds. Tests check the HTML structure: every node rendered, every link target present.
+**Done when:** rendering each fixture gives a page that opens offline. All three levels, the breadcrumb and the hash links work. The page has no `elk` code in it, and the size limit from M3 holds. Tests check the HTML structure: every node rendered, every link target present. Browser screenshots, taken with `tools/screenshots.py` as in M3 (scratch folder, not committed, no problems reported), cover:
+
+- a rendered fixture page at 1280 px and 390 px, light and dark, each with a card open and with a sub-map open;
+- every fixture's rendered map at both widths.
+
+Judge the narrow layout from the 390 px screenshots, not from the layout numbers alone: no clipped edge labels, no boxes or arrows running off the screen, and an order that reads top to bottom. If it looks poor, apply the fallback above (groups stacked top to bottom). The screenshots are a developer check, never part of the skill or of a generated page. A full Playwright test suite (toolkit rule R20) stays on the [roadmap](#roadmap).
 
 ### M5: Install for Claude Code and Copilot
 
-1. `install.sh` links `skills/trailhead-map` into `~/.claude/skills/` and `~/.copilot/skills/`, runs `npm ci` once, and has a `--check` mode. Copy the approach of `~/.claude/lenses/copilot.sh`.
+1. `install.sh` links `skills/repo-atlas` into `~/.claude/skills/` and `~/.copilot/skills/`, runs `npm ci` once, and has a `--check` mode. Copy the approach of `~/.claude/lenses/copilot.sh`.
 2. Add `.claude-plugin/plugin.json` and `marketplace.json`, following the lenses repo.
-3. README sections: install; run ("map this repo" in Claude Code or Copilot, the main way); where the output goes; how to embed `map.svg` and link `map.html` from a README; and "Edit and rebuild without AI" (change `map.json` by hand, then run `trailhead check` and `trailhead render`).
+3. README sections: install; run ("map this repo" in Claude Code or Copilot, the main way); where the output goes; how to embed `map.svg` and link `map.html` from a README; and "Rebuild without AI" (`trailhead check`, `render` and `upgrade` re-check, re-draw or upgrade a map without changing its content; D21).
 
-**Done when:** in a fresh Claude Code session and in a fresh VS Code Copilot agent session, asking "map this repo" in a fixture repo runs the skill to a finished page. The Copilot session is a required real test, not an assumption. Confirm that VS Code's Copilot agent loads skills from `~/.copilot/skills`, which the lenses installer relies on. If it doesn't, fall back to installing into the target repo's `.github/skills/`.
+**Done when:** in a fresh Claude Code session and in a fresh VS Code Copilot agent session, asking "map this repo" in a fixture repo runs the skill to a finished page. The Copilot session is a required real test, not an assumption. Confirm that VS Code's Copilot agent loads skills from `~/.copilot/skills`, which the lenses installer relies on. If it doesn't, fall back to installing into the target repo's `.github/skills/`. Result (2026-12-15): both sessions finished a page that passes `trailhead check`. VS Code's Copilot agent loaded the skill from `~/.copilot/skills`, so the fallback isn't needed.
 
 ### M6: First real run on IBKR
 
@@ -296,7 +316,7 @@ Listed only. None of these are built in the MVP.
 | Doc-gap finder | Parts of the map no doc covers. | `map.json` coverage |
 | More layout types | Pipeline and hub-and-spoke, added when a real repo doesn't fit "layered". | layout step |
 | Exports | Confluence and PDF. | renderer |
-| Browser end-to-end check | Playwright smoke test of a rendered page (toolkit rule R20). | renderer |
+| Browser end-to-end check | A Playwright test suite for rendered pages (toolkit rule R20), growing `tools/screenshots.py` into repeatable tests. It stays a developer tool: generated maps never run Playwright. | renderer, `tools/screenshots.py` |
 
 ## Risks
 
@@ -306,8 +326,8 @@ Listed only. None of these are built in the MVP.
 | Values leaking into the page | Account numbers or amounts in quotes or labels | Scanner reads tracked files only, value patterns in `check_map.py`, and the manual check in M6 |
 | Layout looks cramped | Long labels or many edges | 8-word label limit, 9-box limit, and the narrow layout |
 | Copilot loads skills differently | Skill not found, or scripts run from the wrong folder | The SKILL.md resolves script paths relative to itself, and M5 tests a real Copilot session |
-| ELK licence | EPL-2.0 conditions | ELK stays a build-time tool and never ships inside generated pages |
+| ELK licence | EPL-2.0 conditions | ELK is no longer used (D18); no layout library ships inside generated pages |
 
 ## Open questions
 
-- When IBKR's generated map goes into IBKR's `docs/trailhead/`. The owner approves the timing during M6.
+- When IBKR's generated map goes into IBKR's `docs/repo-atlas/`. The owner approves the timing during M6.

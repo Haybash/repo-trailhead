@@ -1,0 +1,16 @@
+{
+  "name": "repo-trailhead",
+  "owner": {
+    "name": "Haybash"
+  },
+  "metadata": {
+    "description": "repo-trailhead: see a repository's shape before its details."
+  },
+  "plugins": [
+    {
+      "name": "repo-trailhead",
+      "source": "./",
+      "description": "Its repo-atlas skill: ask \"map this repo\" and get one calm, offline web page that shows how a repository's parts fit together, with every box linked to the real files and docs behind it."
+    }
+  ]
+}

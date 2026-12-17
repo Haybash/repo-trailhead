@@ -1,0 +1,155 @@
+{
+  "schema_version": 1,
+  "repo": {
+    "name": "docs-only",
+    "commit": "<commit>",
+    "dirty": false,
+    "github_url": null,
+    "readme": "README.md",
+    "readme_intro": "The Field Handbook explains how the volunteer team runs its weekend clean-ups. Start with the guide, then read how to contribute."
+  },
+  "files": [
+    {
+      "path": "CONTRIBUTING.md",
+      "size": 189,
+      "ext": ".md",
+      "language": "Markdown"
+    },
+    {
+      "path": "README.md",
+      "size": 351,
+      "ext": ".md",
+      "language": "Markdown"
+    },
+    {
+      "path": "docs/guide.md",
+      "size": 536,
+      "ext": ".md",
+      "language": "Markdown"
+    },
+    {
+      "path": "docs/reference/README.md",
+      "size": 128,
+      "ext": ".md",
+      "language": "Markdown"
+    },
+    {
+      "path": "docs/reference/kit.md",
+      "size": 118,
+      "ext": ".md",
+      "language": "Markdown"
+    }
+  ],
+  "folders": [
+    {
+      "path": "docs",
+      "depth": 1,
+      "file_count": 3,
+      "readme": null
+    },
+    {
+      "path": "docs/reference",
+      "depth": 2,
+      "file_count": 2,
+      "readme": "docs/reference/README.md"
+    }
+  ],
+  "docs": [
+    {
+      "path": "CONTRIBUTING.md",
+      "title": "Contributing",
+      "headings": [
+        {
+          "level": 1,
+          "text": "Contributing"
+        }
+      ],
+      "first_sentence": "Thanks for helping out!",
+      "links": [
+        "README.md"
+      ]
+    },
+    {
+      "path": "README.md",
+      "title": "Field Handbook",
+      "headings": [
+        {
+          "level": 1,
+          "text": "Field Handbook"
+        },
+        {
+          "level": 2,
+          "text": "Sections"
+        }
+      ],
+      "first_sentence": "The Field Handbook explains how the volunteer team runs its weekend clean-ups.",
+      "links": [
+        "CONTRIBUTING.md",
+        "docs/guide.md",
+        "docs/reference"
+      ]
+    },
+    {
+      "path": "docs/guide.md",
+      "title": "Weekend guide",
+      "headings": [
+        {
+          "level": 1,
+          "text": "Weekend guide"
+        },
+        {
+          "level": 2,
+          "text": "Before the day"
+        },
+        {
+          "level": 3,
+          "text": "Booking"
+        },
+        {
+          "level": 2,
+          "text": "On the day"
+        }
+      ],
+      "first_sentence": "Each clean-up has a lead, a kit list and a short safety talk.",
+      "links": [
+        "README.md",
+        "docs/reference/README.md",
+        "docs/reference/kit.md"
+      ]
+    },
+    {
+      "path": "docs/reference/README.md",
+      "title": "Reference",
+      "headings": [
+        {
+          "level": 1,
+          "text": "Reference"
+        },
+        {
+          "level": 2,
+          "text": "Safety notes"
+        }
+      ],
+      "first_sentence": "Reference pages for leads: the kit list and the safety notes.",
+      "links": []
+    },
+    {
+      "path": "docs/reference/kit.md",
+      "title": "Kit list",
+      "headings": [
+        {
+          "level": 1,
+          "text": "Kit list"
+        },
+        {
+          "level": 2,
+          "text": "Booking"
+        }
+      ],
+      "first_sentence": "Every lead carries gloves, bags and a first-aid kit.",
+      "links": []
+    }
+  ],
+  "code_links": [],
+  "entry_points": []
+}

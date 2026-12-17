@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="generator" content="repo-trailhead">
+<title>__TITLE__</title>
+<style>
+__CSS__
+</style>
+</head>
+<body>
+<a class="skip-link" href="#map-canvas">Skip to the map</a>
+
+<header class="page-head">
+  <div class="title-block">
+    <p class="eyebrow">Repo map</p>
+    <h1>__REPO_NAME__</h1>
+    <p class="purpose">__REPO_PURPOSE__</p>
+  </div>
+  <fieldset class="depth-switch" id="depth-switch">
+    <legend class="visually-hidden">How much each box shows</legend>
+    <input type="radio" name="depth" id="depth-overview" value="overview" checked>
+    <label for="depth-overview">Overview</label>
+    <input type="radio" name="depth" id="depth-details" value="details">
+    <label for="depth-details">Details</label>
+    <input type="radio" name="depth" id="depth-sources" value="sources">
+    <label for="depth-sources">Sources</label>
+  </fieldset>
+</header>
+
+<nav class="crumbs" aria-label="Where you are">
+  <ol id="crumbs"></ol>
+</nav>
+
+<main class="stage" id="stage">
+  <h2 class="visually-hidden" id="screen-title" aria-live="polite"></h2>
+  <div class="map-scroll">
+    <div class="map-canvas" id="map-canvas" tabindex="-1"></div>
+  </div>
+
+  <aside class="card" id="card" aria-labelledby="card-title" hidden>
+    <div class="card-head">
+      <span class="card-icon" id="card-icon"></span>
+      <div class="card-heading">
+        <h2 id="card-title" tabindex="-1"></h2>
+        <p class="card-folder" id="card-folder"></p>
+      </div>
+      <button type="button" class="card-close" id="card-close" aria-label="Close details">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <p class="card-purpose" id="card-purpose"></p>
+    <figure class="card-quote" id="card-quote">
+      <blockquote><p id="card-quote-text"></p></blockquote>
+      <figcaption>From <a id="card-quote-link"></a></figcaption>
+    </figure>
+    <a class="card-open" id="card-open" href="#">
+      <span>Open its map</span>
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+    </a>
+    <section class="card-connections" id="card-connections" aria-labelledby="card-connections-title">
+      <h3 id="card-connections-title">Connections</h3>
+      <ul id="card-connections-list"></ul>
+    </section>
+    <section class="card-sources" aria-labelledby="card-sources-title">
+      <h3 id="card-sources-title">Sources</h3>
+      <ul id="card-sources"></ul>
+    </section>
+  </aside>
+</main>
+
+<footer class="page-foot">
+  <dl class="key">
+    <div><dt><svg aria-hidden="true" viewBox="0 0 32 8"><path d="M1 4h26"/><path class="key-head" d="M25 1l5 3-5 3z"/></svg></dt><dd>feeds or uses</dd></div>
+    <div><dt><svg aria-hidden="true" viewBox="0 0 32 8"><path class="key-dash" d="M1 4h26"/><path class="key-head" d="M25 1l5 3-5 3z"/></svg></dt><dd>only sometimes</dd></div>
+    <div id="key-outside" hidden><dt><span class="key-outside"></span></dt><dd>outside this repo</dd></div>
+    <div><dt><span class="key-link">underlined</span></dt><dd>opens the file</dd></div>
+  </dl>
+  <p class="snapshot">__SNAPSHOT__</p>
+  <p class="generated">__GENERATED__</p>
+</footer>
+
+<noscript>
+  <div class="no-script">
+    <p>This map needs JavaScript to draw. Here are its parts as a list.</p>
+    __OUTLINE__
+  </div>
+</noscript>
+
+<svg class="icon-sprite" aria-hidden="true">__ICONS__</svg>
+<script type="application/json" id="trailhead-data">__DATA__</script>
+<script>
+__JS__
+</script>
+</body>
+</html>

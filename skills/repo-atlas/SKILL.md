@@ -1,0 +1,185 @@
+---
+name: repo-atlas
+description: Builds a one-screen visual map of a repository, a self-contained HTML page showing how its parts fit together, with every box linked to the real files and docs behind it. Use when asked to map, visualise or give an overview of a repository's structure, for example "map this repo".
+---
+
+# repo-atlas
+
+Make a calm, one-screen map of a repository for someone new to it. Scripts collect the facts and
+draw the page. Your job is the judgment in the middle: choosing the boxes, naming them and
+connecting them, in `map.json`. Run every step yourself, from scan to finished page.
+
+## Setup
+
+- **The command.** Let `SKILL_DIR` be the folder that holds this file. Every scripted step runs
+  through `python3 "$SKILL_DIR/../../trailhead"` (below, just `trailhead`). Passed to a program,
+  that path works when this folder is a symlink, because the system resolves the link first. A
+  shell's `cd` doesn't: to work in the tool's folder, use `cd -P "$SKILL_DIR/../.."`. Lucide icon
+  names are the file names in its `node_modules/lucide-static/icons/`.
+- **Needs** Python 3.10+, Node 18+ and git. If a `trailhead` command says to run `npm ci`
+  (lucide-static missing, as after a plugin install), run `npm ci --ignore-scripts` once
+  in `$SKILL_DIR/../..`.
+- **The repo** is the root of the git repo the user wants mapped (`REPO` below), usually the
+  current workspace.
+- **Folders.** By default facts go to `REPO/.trailhead/` and the page to `REPO/docs/repo-atlas/`.
+  If the user wants the output somewhere else (for example a scratch folder, to review it before
+  it goes into the repo), add `--work <folder>` and `--out <folder>` to every command, and write
+  `map.json` into the `--out` folder. Suggest adding `.trailhead/` to the repo's `.gitignore`, but
+  don't edit it unasked.
+- **Render where the page will live.** The page's file links are paths from the folder `render`
+  writes to, so never copy a rendered page to another folder: its links break. To move a map
+  reviewed in a scratch folder into the repo, copy only `map.json` there and run `trailhead
+  render` again with that folder as `--out` (or the default).
+- **Check the output folder is allowed.** Before writing into the repo, read its contributor
+  rules (README, CONTRIBUTING, AGENTS.md or CLAUDE.md) and any test that checks which files or
+  folders may exist (for example a test listing the allowed top-level docs). If they don't allow
+  `docs/repo-atlas/`, or you can't tell, tell the user what you found and ask where to put the
+  map; until they answer, write to a scratch folder with `--work` and `--out`. Never edit the
+  repo's tests, rules or `.gitignore` to make room for the map yourself.
+
+## Maps are outputs
+
+`map.json`, `map.html` and `map.svg` come only from running this skill. Never edit them by hand
+afterwards, and never ask the user to. If the map needs something the facts and the repo's docs
+don't give you, don't invent it or patch it in: tell the user which doc should say it, and
+suggest the change. Every `map.json` starts with the `note` field from the format, word for word.
+
+## Steps
+
+1. Run `trailhead scan REPO`. Then read `facts.json` and the repo's top README before anything
+   else. `shared/schema/facts.schema.md` (in `$SKILL_DIR/../..`) explains each field.
+   If the scan says it found the previous map, this is a rerun: see "Rerunning" below first.
+2. Find the repo's purpose in one line, in the README's own words where possible.
+3. Choose the top-level boxes by what each part is for, seen from the reader's side. Merge folders
+   that serve one purpose. Split a folder only when it does two unrelated jobs.
+4. Use at most 9 boxes per screen; fewer is better for a small repo. When more parts matter, nest
+   them under a parent box as a sub-map (`children`). Never add a box just to fill space.
+5. Name each box in plain words, at most 8 words, by purpose: "Weekly dashboard", not `scripts/`.
+   Put the main folder or file in `folder`. Pick a Lucide icon that fits the purpose.
+6. Add an outside box (`"outside": true`) for something beyond the repo that the main path
+   starts from or ends in, when a repo doc describes it: a data source, a service the code
+   calls, a host or platform it publishes to. Always include where the repo's output is
+   published or deployed (for example YouTube for videos, Cloudflare Pages for a site): that is
+   where the main path ends. Give it no `folder`; its `sources` are the docs that describe it.
+   Put it in the group whose work it feeds or receives. Use at most 3 per screen (they don't
+   count toward the 9). When there are more, keep the data sources and the publish destinations
+   on the top screen and move the services the work passes through into the sub-map of the box
+   that uses them. None for tools every repo uses (git, Python).
+7. Draw an edge only when the facts show a link: an import (`code_links`), a doc link
+   (`docs[].links`), a script that reads or writes another part's files, or a doc saying so.
+   Label it with a short verb phrase: "builds", "feeds", "documents".
+8. Quote the side-card text from the doc that owns the part: copy one or two whole sentences
+   word for word from its prose, at most 160 characters, with the doc's path and heading as
+   `source`. Prefer a sentence from running text; never quote a code block, a folder tree or a
+   comment in one. Never cut a sentence short or add "…". Drop Markdown marks (link brackets,
+   backticks, emphasis), since the page shows plain text. Write a one-line `purpose` for every
+   box. Leave the quote out when it would only repeat the purpose: a quote must add something.
+   Quote only a sentence that makes sense on its own: skip one that points at text around it
+   in its doc and not on the map, with words such as "below", "above", "the following" or a
+   "this" or "here" that means the doc ("Every step below is required." says nothing on a
+   card). `check` refuses the plainest of these words.
+   Never write values (see below).
+9. Put every top-level folder and top-level doc in some box's `sources` or in `skipped`, with a
+   reason.
+10. Run `trailhead check REPO`. Fix everything it reports and run it again, until it passes.
+11. Run `trailhead render REPO`, which computes the layout, checks its lines on every screen
+    and writes the page. Report the paths of `map.html`, `map.json` and `map.svg`, and
+    summarise the boxes in a few lines. If it reports line problems, follow the next section.
+
+## When render reports line problems
+
+`render` measures the arrows of every screen, wide and narrow, at every level, against fixed
+limits: crossings, arrows with more than 2 bends, short jogs, lines closer than 14 px, labels off
+their arrow or nearer another arrow. Before it reports anything, the layout step has already
+tried the row orders and a column layout by itself. When a check still fails, it prints a
+`lines:` line for each, naming the screen, width, level, measure, how far over the limit it is
+and the arrows involved, and draws nothing (exit 1).
+
+The map must stay true: never trade truth for tidy lines.
+
+1. Never edit positions, routes or `layout.json`. Read each `lines:` line and ask whether the
+   content is actually wrong. Change `map.json` only where it is. What is often wrong:
+   - A box that several main-path boxes use (a shared check, helper or library) drawn as a step
+     on the main path: it isn't one. Move it into the spanning group of rules and checks, or
+     into the sub-map of the part that uses it most; keep its arrows.
+   - A group of more than 4 boxes (outside boxes count: they share its row): split it, or move
+     detail into a sub-map.
+   - Rules, guides or tests on the main path: mark their group `"spans": "all"`.
+
+   Never drop a real arrow, one the facts or a doc support, just to pass a check. If you drop an
+   arrow, it is because it was wrong: say in your summary which one and why.
+   Then run `trailhead check REPO` and `trailhead render REPO` again, once.
+2. **On a rerun,** don't change boxes, groups or arrows the repo didn't change just to pass:
+   if passing would need that, stop and ask the user, saying which checks fail and what you
+   would change.
+3. If the content is right and a check still fails, run `trailhead render REPO --draw-anyway`.
+   It draws the page and warns. Tell the user plainly which checks failed and that the lines
+   are untidy. Never leave a failure out of the report.
+
+## Rerunning
+
+When the output folder already holds a `map.json`, `trailhead scan` saves it in the work folder
+as `previous.json`: `map` is the last run's map, `commit` its commit and `changed` the repo paths
+changed since (`null` when that can't be told: `scan` then warns that the old commit isn't in
+the repo, as after a history rewrite). Read it before anything else, and start from
+that map, not from a blank page:
+
+- Keep every group name, box id, order and wording for parts of the repo that haven't changed.
+  Change only what the repo changed: add, remove or reword the boxes whose files are in
+  `changed`, and their arrows. A small repo change gives a small diff; with nothing changed,
+  write the same map with the new commit.
+- `trailhead check` holds you to this: it refuses a map that drops, moves or rewords a box none
+  of whose sources (or quote's doc) changed, renames or recolours its group, reorders such boxes,
+  or drops or relabels an arrow between two of them.
+- If the previous map broke a rule that `check` now enforces, the check's other problems say so;
+  fix those (the check doesn't hold a field it finds wrong), and say in your report what
+  changed and why.
+
+## Writing map.json
+
+The format, with an example, is `shared/schema/map.schema.md` (in `$SKILL_DIR/../..`). Read it
+before writing the file. Points that are easy to miss:
+
+- `repo.commit` is `facts.json`'s `repo.commit`; `generated_on` is today's date (`render`
+  sets it to the day it draws the page). Leave out `repo.drawn_by`: `render` sets it.
+- Ids are lower-case words joined by hyphens, unique across the whole map, sub-maps included.
+- Groups are coloured bands of related boxes. Use 2 to 4 groups per screen, each with its own
+  `tone` from 1 to 6. A group needs at least one box, and at most 4 (outside boxes included)
+  keeps it to one row on wide screens.
+- Add `"spans": "all"` to a group whose boxes apply to most of the repo rather than to one
+  step: rules, guides for agents or contributors, tests, CI, shared settings. Every level
+  draws it as a band on top, marked "applies to everything below", without its arrows, so the
+  main path stays easy to follow. Still write its edges: each box's card lists them, and the
+  map shows them while one of the group's boxes is hovered, focused or open. Leave `spans` off
+  the groups on the main path; at least one group on a screen must have none.
+- Icons: any name from `node_modules/lucide-static/icons/` without `.svg`. To find one, search
+  `node_modules/lucide-static/tags.json`, which lists keywords for each icon.
+- `sources` can name folders (`src/pipeline`) or files. Cite what the box really stands for.
+- `kind` on edges: `flow` when data or work moves along it, `uses` when one part calls or reads
+  the other, `optional` when it happens only sometimes.
+
+## Judging the grouping
+
+Before running the check, read your boxes as the newcomer would:
+
+- Would they recognise each box from its label alone, without knowing the folder names?
+- Does the first screen show the main path through the repo (what goes in, what happens, what
+  comes out), with supporting parts (tests, docs, tooling) grouped apart from it?
+- Is a helper that several main-path parts call (a shared check, a library, a config loader)
+  drawn as a step on the main path? It isn't one: put it with the rules and checks in a spanning
+  group, or in the sub-map of the part that uses it most.
+- Is anything the repo's own docs call archived, old or superseded shown as a main part? Put it
+  in `skipped`, or in one small "Archive" box if a newcomer needs to know it exists.
+- Is every edge backed by a fact you can point to?
+
+## Structure, never values
+
+The page may be shared more widely than the repo. Show what the parts are and how they connect,
+never what they hold: no account numbers, balances, amounts, prices, tokens, keys, emails, names
+of people or other personal details, even when the repo's docs contain them. When a quote would
+carry a value, pick another sentence or write the purpose line instead. `trailhead check` catches
+common patterns (emails, amounts, long digit runs, tokens), but not everything: you are the first
+check.
+
+If the check flags text that is not a value (for example a version string), add that exact text
+as a line in the work folder's `allow.txt`, and say so in your report.

@@ -1,0 +1,207 @@
+{
+  "schema_version": 1,
+  "repo": {
+    "name": "code-only",
+    "commit": "<commit>",
+    "dirty": false,
+    "github_url": null,
+    "readme": null,
+    "readme_intro": null
+  },
+  "files": [
+    {
+      "path": ".github/workflows/ci.yml",
+      "size": 95,
+      "ext": ".yml",
+      "language": "YAML"
+    },
+    {
+      "path": "Makefile",
+      "size": 96,
+      "ext": "",
+      "language": "Makefile"
+    },
+    {
+      "path": "app/__init__.py",
+      "size": 26,
+      "ext": ".py",
+      "language": "Python"
+    },
+    {
+      "path": "app/main.py",
+      "size": 246,
+      "ext": ".py",
+      "language": "Python"
+    },
+    {
+      "path": "app/models.py",
+      "size": 93,
+      "ext": ".py",
+      "language": "Python"
+    },
+    {
+      "path": "app/store.py",
+      "size": 232,
+      "ext": ".py",
+      "language": "Python"
+    },
+    {
+      "path": "logo.png",
+      "size": 20,
+      "ext": ".png",
+      "language": "Image",
+      "skipped": "binary"
+    },
+    {
+      "path": "package.json",
+      "size": 181,
+      "ext": ".json",
+      "language": "JSON"
+    },
+    {
+      "path": "tools/build.js",
+      "size": 114,
+      "ext": ".js",
+      "language": "JavaScript"
+    },
+    {
+      "path": "tools/lib/helper.js",
+      "size": 49,
+      "ext": ".js",
+      "language": "JavaScript"
+    },
+    {
+      "path": "web/index.ts",
+      "size": 172,
+      "ext": ".ts",
+      "language": "TypeScript"
+    },
+    {
+      "path": "web/types.ts",
+      "size": 43,
+      "ext": ".ts",
+      "language": "TypeScript"
+    },
+    {
+      "path": "web/util.ts",
+      "size": 166,
+      "ext": ".ts",
+      "language": "TypeScript"
+    }
+  ],
+  "folders": [
+    {
+      "path": ".github",
+      "depth": 1,
+      "file_count": 1,
+      "readme": null
+    },
+    {
+      "path": ".github/workflows",
+      "depth": 2,
+      "file_count": 1,
+      "readme": null
+    },
+    {
+      "path": "app",
+      "depth": 1,
+      "file_count": 4,
+      "readme": null
+    },
+    {
+      "path": "tools",
+      "depth": 1,
+      "file_count": 2,
+      "readme": null
+    },
+    {
+      "path": "tools/lib",
+      "depth": 2,
+      "file_count": 1,
+      "readme": null
+    },
+    {
+      "path": "web",
+      "depth": 1,
+      "file_count": 3,
+      "readme": null
+    }
+  ],
+  "docs": [],
+  "code_links": [
+    {
+      "from": "app/main.py",
+      "to": "app/models.py",
+      "kind": "python-import"
+    },
+    {
+      "from": "app/main.py",
+      "to": "app/store.py",
+      "kind": "python-import"
+    },
+    {
+      "from": "app/store.py",
+      "to": "app/models.py",
+      "kind": "python-import"
+    },
+    {
+      "from": "tools/build.js",
+      "to": "tools/lib/helper.js",
+      "kind": "js-require"
+    },
+    {
+      "from": "web/index.ts",
+      "to": "web/types.ts",
+      "kind": "js-import"
+    },
+    {
+      "from": "web/index.ts",
+      "to": "web/util.ts",
+      "kind": "js-import"
+    },
+    {
+      "from": "web/util.ts",
+      "to": "web/types.ts",
+      "kind": "js-import"
+    }
+  ],
+  "entry_points": [
+    {
+      "path": ".github/workflows/ci.yml",
+      "kind": "workflow",
+      "name": "CI"
+    },
+    {
+      "path": "Makefile",
+      "kind": "make-target",
+      "name": "build"
+    },
+    {
+      "path": "Makefile",
+      "kind": "make-target",
+      "name": "test"
+    },
+    {
+      "path": "app/main.py",
+      "kind": "python-main"
+    },
+    {
+      "path": "package.json",
+      "kind": "npm-bin",
+      "name": "code-only-build",
+      "command": "tools/build.js"
+    },
+    {
+      "path": "package.json",
+      "kind": "npm-script",
+      "name": "build",
+      "command": "node tools/build.js"
+    },
+    {
+      "path": "package.json",
+      "kind": "npm-script",
+      "name": "start",
+      "command": "tsc && node web/index.js"
+    }
+  ]
+}

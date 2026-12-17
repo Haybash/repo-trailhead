@@ -1,0 +1,391 @@
+#!/usr/bin/env python3
+"""trailhead: run the scripted steps of repo-trailhead, with no AI.
+
+    trailhead scan <repo>     collect facts            → <work>/facts.json
+                              and save <out>/map.json, if there is one, with the paths
+                              changed since its commit → <work>/previous.json
+    trailhead check <repo>    check <out>/map.json against <work>/facts.json
+    trailhead render <repo>   check, lay out           → <work>/layout.json,
+                              run the line checks on every screen,
+                              then draw the page       → <out>/map.html and <out>/map.svg
+    trailhead upgrade <repo>  bring an older <out>/map.json up to the current format version
+
+By default the work folder is <repo>/.trailhead (keep it git-ignored in that repo) and the
+output folder is <repo>/docs/repo-atlas. Pass --work and --out to use other folders, for
+example a scratch folder; map.json is read from (and written back to) the output folder.
+
+check (and render) hold a rerun to the previous map: a box whose files didn't change keeps
+its id, place and wording. scan, check and render warn when the map's commit isn't on the
+history of the repo's HEAD (for example after a history rewrite). render sets map.json's
+repo.generated_on to today. The layout step searches the row orders itself and falls back to a
+column layout where that meets the line rules better. When the layout still fails the line checks
+(line_checks.py), render prints each failed check and draws nothing; --fallback-layout uses the
+column layout on every screen, and --draw-anyway draws the page despite the problems, with a
+warning.
+
+Exit codes: 0 success, 1 the map has problems, 2 the command couldn't run.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import shutil
+import subprocess
+import sys
+from datetime import date
+from pathlib import Path
+
+HOME = Path(__file__).resolve().parent
+sys.path.insert(0, str(HOME / "shared" / "scan"))
+sys.path.insert(0, str(HOME / "skills" / "repo-atlas" / "scripts"))
+
+import check_map
+import line_checks
+import render
+import scan
+
+LUCIDE_DIR = HOME / "node_modules" / "lucide-static"
+LAYOUT_SCRIPT = HOME / "skills" / "repo-atlas" / "scripts" / "layout.mjs"
+
+
+class CommandError(Exception):
+    """A subcommand can't run; the message says what to do."""
+
+
+def _work_dir(args: argparse.Namespace) -> Path:
+    return args.work if args.work is not None else args.repo / ".trailhead"
+
+
+def _out_dir(args: argparse.Namespace) -> Path:
+    return args.out if args.out is not None else args.repo / "docs" / "repo-atlas"
+
+
+def json_hint(text: str, err: json.JSONDecodeError) -> str:
+    """A plain-words hint for a JSON error, or "": names a trailing comma, which JSON forbids."""
+    before = text[:err.pos].rstrip()
+    if err.pos < len(text) and text[err.pos] in "}]" and before.endswith(","):
+        line = text.count("\n", 0, len(before)) + 1
+        return f"; remove the trailing comma on line {line}, before '{text[err.pos]}'"
+    return ""
+
+
+def _read_json(path: Path, hint: str) -> object:
+    if not path.is_file():
+        raise CommandError(f"{path} not found; {hint}")
+    try:
+        text = path.read_text(encoding="utf-8")
+        return json.loads(text)
+    except json.JSONDecodeError as err:
+        raise CommandError(f"{path} is not valid JSON: {err}{json_hint(text, err)}") from err
+
+
+def cmd_scan(args: argparse.Namespace) -> int:
+    """Scan the repo and write facts.json into the work folder."""
+    try:
+        facts = scan.scan_repo(args.repo)
+    except scan.ScanError as err:
+        raise CommandError(str(err)) from err
+    out = _work_dir(args) / "facts.json"
+    scan.write_facts(facts, out)
+    print(f"trailhead scan: {len(facts['files'])} tracked files → {out}", file=sys.stderr)
+    save_previous(args)
+    return 0
+
+
+def save_previous(args: argparse.Namespace) -> None:
+    """Save the map already in the output folder, if any, as <work>/previous.json, with its
+    commit and the paths changed since, so check holds a rerun to the parts that didn't change;
+    warn when that commit isn't on the history of the repo's HEAD. With no map there, remove an
+    old record."""
+    record = _work_dir(args) / "previous.json"
+    map_path = _out_dir(args) / "map.json"
+    if not map_path.exists():
+        record.unlink(missing_ok=True)
+        return
+    old = _read_json(map_path, "")
+    commit = map_commit(old)
+    try:
+        changed = scan.changed_since(args.repo, commit)
+    except scan.ScanError as err:
+        raise CommandError(str(err)) from err
+    record.write_text(json.dumps({"commit": commit, "changed": changed, "map": old}, indent=1) + "\n", encoding="utf-8")
+    warning = commit_warning("scan", args.repo, commit)
+    if changed is not None:
+        print(f"trailhead scan: found the previous map ({commit[:7]}); {len(changed)} path(s) changed since. "
+              f"check holds every part that didn't change to it → {record}", file=sys.stderr)
+    elif warning is None:
+        print(f"trailhead scan: found a previous map, but can't tell what changed since its commit "
+              f"({commit!r}); nothing is held to it", file=sys.stderr)
+    if warning:
+        print(warning, file=sys.stderr)
+
+
+def map_commit(map_data: object) -> object:
+    """The map's repo.commit, or None when the map has no repo object."""
+    repo = map_data.get("repo") if isinstance(map_data, dict) else None
+    return repo.get("commit") if isinstance(repo, dict) else None
+
+
+def commit_warning(name: str, repo: Path, commit: object) -> str | None:
+    """A warning for command `name` when the map's `commit` isn't on the history of `repo`'s
+    HEAD (scan.commit_standing), or None when it is. Once history is rewritten, the page's
+    link to that commit breaks, and a clone without the old commit can't tell what changed
+    since it, so a rerun would hold nothing to the map. Only a skill rerun records a new commit."""
+    try:
+        standing = scan.commit_standing(repo, commit)
+    except scan.ScanError as err:
+        raise CommandError(str(err)) from err
+    if standing == "ancestor":
+        return None
+    shown = commit[:7] if isinstance(commit, str) else repr(commit)
+    if standing == "missing":
+        found = ("isn't in this repo (was its history rewritten?): the page's link to that commit is "
+                 "broken, and scan can't tell what changed since it, so a rerun holds nothing to this map")
+    else:
+        found = ("isn't on the history of HEAD (was its history rewritten?): the page's link to that "
+                 "commit breaks once the old history is gone, and a fresh clone can't tell what changed "
+                 "since it, so a rerun there holds nothing to this map")
+    return f"trailhead {name}: warning: map.json's repo.commit ({shown}) {found}. Rerun the skill to record the current commit"
+
+
+def _checked_map(args: argparse.Namespace, redraw: bool = False) -> tuple[dict, dict, list[str]]:
+    """Read map.json and facts.json; return the map, the facts and the map's problems (with
+    `redraw`, a map made at an older commit is no problem: see check_map.check_map)."""
+    work = _work_dir(args)
+    facts = _read_json(work / "facts.json", "run `trailhead scan` first")
+    map_data = _read_json(_out_dir(args) / "map.json", "write the map first (see the repo-atlas skill)")
+    try:
+        icons = check_map.lucide_icon_names(LUCIDE_DIR)
+    except FileNotFoundError as err:
+        raise CommandError(str(err)) from err
+    allowed = check_map.read_allow_list(work / "allow.txt")
+    read_doc = check_map.doc_reader(args.repo, facts) if isinstance(facts, dict) else None
+    record = work / "previous.json"
+    previous = _read_json(record, "") if record.exists() else None
+    return map_data, facts, check_map.check_map(map_data, facts, icons, allowed, read_doc, previous, redraw)
+
+
+def _report(name: str, map_path: Path, problems: list[str]) -> int:
+    """Print each problem; return 1 if there are any, else 0."""
+    for problem in problems:
+        print(problem)
+    if problems:
+        print(f"trailhead {name}: {len(problems)} problem(s) in {map_path}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def cmd_check(args: argparse.Namespace) -> int:
+    """Check map.json against facts.json; print each problem; return 1 if there are any. Warns,
+    without failing, when the map's commit isn't on the history of the repo's HEAD."""
+    map_path = _out_dir(args) / "map.json"
+    map_data, _, problems = _checked_map(args)
+    warning = commit_warning("check", args.repo, map_commit(map_data))
+    if warning:
+        print(warning, file=sys.stderr)
+    if _report("check", map_path, problems):
+        return 1
+    print(f"trailhead check: {map_path} passes", file=sys.stderr)
+    return 0
+
+
+def run_layout(map_path: Path, layout_path: Path, fallback: bool = False) -> dict:
+    """Run layout.mjs on map.json (with `fallback`, the column layout for every wide view),
+    pass on its notes, write layout.json and return its content."""
+    node = shutil.which("node")
+    if node is None:
+        raise CommandError("Node.js 18 or later is needed for the layout step; install it")
+    layout_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        command = [node, str(LAYOUT_SCRIPT), *(["--fallback"] if fallback else []), str(map_path), str(layout_path)]
+        result = subprocess.run(command,
+                                capture_output=True, text=True, timeout=300, check=False)
+    except subprocess.TimeoutExpired as err:
+        raise CommandError("the layout step took over 5 minutes and was stopped") from err
+    if result.returncode != 0:
+        raise CommandError(f"the layout step failed: {result.stderr.strip() or 'no message'}")
+    for line in result.stderr.splitlines():
+        if line.startswith("layout: ") and " screen(s), " not in line:
+            print(f"trailhead render: {line[len('layout: '):]}", file=sys.stderr)
+    return _read_json(layout_path, "the layout step wrote nothing")
+
+
+LINE_FIXES = (
+    "the layout step already tried the row orders and the column fallback. Change map.json's content "
+    "only where it is wrong, never positions: a helper several boxes use goes with the rules and checks, "
+    "or into a sub-map; move detail into a sub-map; mark a group of rules, guides or tests "
+    "\"spans\": \"all\". Never drop a real, sourced arrow just to pass a check (if you drop one, say "
+    "which and why). On a rerun, don't change parts the repo didn't change: ask the user. Then run "
+    "`trailhead check` and `trailhead render` again; if the content is right and it still fails, "
+    "add --draw-anyway and say so"
+)
+
+
+def arrow_names(problem: line_checks.LineProblem, screens: dict[str, dict]) -> str:
+    """The arrows a line problem involves, by their ends and labels, or ""."""
+    edges = screens.get(problem.screen, {}).get("edges", [])
+    names = [f'{edges[i]["from"]} → {edges[i]["to"]} ("{edges[i].get("label", "")}")'
+             for i in problem.arrows if i < len(edges)]
+    return f"; arrows: {', '.join(names)}" if names else ""
+
+
+def line_problems(layout: dict, map_data: dict, draw_anyway: bool) -> bool:
+    """Print the layout's line problems, naming the arrows involved; return True when the page
+    should still be drawn."""
+    try:
+        problems = line_checks.layout_problems(layout, map_data)
+    except line_checks.LineCheckError as err:
+        raise CommandError(str(err)) from err
+    screens = line_checks.screens_of(map_data)
+    for problem in problems:
+        print(f"lines: {problem}{arrow_names(problem, screens)}")
+    if not problems:
+        return True
+    if draw_anyway:
+        print(f"trailhead render: warning: {len(problems)} line check(s) failed (above); the page is "
+              "drawn anyway, with untidy lines", file=sys.stderr)
+        return True
+    print(f"trailhead render: {len(problems)} line check(s) failed (above); nothing was drawn. To fix: "
+          f"{LINE_FIXES}", file=sys.stderr)
+    return False
+
+
+DATE_FIELD = re.compile(r'("generated_on"\s*:\s*)"[^"]*"')
+DRAWN_FIELD = re.compile(r'("drawn_by"\s*:\s*)"[^"]*"')
+
+
+def tool_version() -> str:
+    """The repo-trailhead commit drawing the map (short), with "+changes" when its tracked files
+    have uncommitted changes, or "unknown" when it isn't a git checkout (a copied plugin)."""
+    def git(*args: str) -> str:
+        return subprocess.run(["git", "-C", str(HOME), *args], capture_output=True, text=True,
+                              check=True).stdout.strip()
+    try:
+        commit = git("rev-parse", "--short", "HEAD")
+        changed = git("status", "--porcelain", "--untracked-files=no")
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown"
+    return f"{commit}+changes" if changed else commit
+
+
+def stamp_drawing(map_path: Path, map_data: dict) -> None:
+    """Set repo.generated_on to today and repo.drawn_by to tool_version() in map.json and in
+    `map_data`, keeping the file's layout; drawn_by goes after generated_on when it is new.
+    Nothing else in the map changes (D21)."""
+    today, drawn = date.today().isoformat(), tool_version()
+    repo = map_data["repo"]
+    if repo.get("generated_on") == today and repo.get("drawn_by") == drawn:
+        return
+    text = map_path.read_text(encoding="utf-8")
+    text, count = DATE_FIELD.subn(lambda match: f'{match.group(1)}"{today}"', text)
+    if count != 1:
+        raise CommandError(f"{map_path}: can't find the one generated_on field to set today's date")
+    value = json.dumps(drawn)
+    text, count = DRAWN_FIELD.subn(lambda match: f"{match.group(1)}{value}", text)
+    if count > 1:
+        raise CommandError(f"{map_path}: found {count} drawn_by fields; expected one, in repo")
+    if count == 0:
+        date_at = DATE_FIELD.search(text)
+        line_start = text.rfind("\n", 0, date_at.start()) + 1
+        indent = text[line_start:date_at.start()]
+        gap = f",\n{indent}" if not indent.strip() and line_start > 0 else ", "
+        text = f'{text[:date_at.end()]}{gap}"drawn_by": {value}{text[date_at.end():]}'
+    map_path.write_text(text, encoding="utf-8")
+    repo["generated_on"], repo["drawn_by"] = today, drawn
+
+
+def cmd_render(args: argparse.Namespace) -> int:
+    """Check the map, lay it out, run the line checks and write map.html and map.svg; return 1
+    if the map has problems or (without --draw-anyway) its layout fails the line checks. A map
+    made at an older commit is re-drawn as it is, with a note, and with a warning when that
+    commit isn't on the history of the repo's HEAD (commit_warning)."""
+    out = _out_dir(args)
+    map_path = out / "map.json"
+    map_data, facts, problems = _checked_map(args, redraw=True)
+    warning = commit_warning("render", args.repo, map_commit(map_data))
+    if warning:
+        print(warning, file=sys.stderr)
+    if _report("render", map_path, problems):
+        print("trailhead render: fix these first; nothing was drawn", file=sys.stderr)
+        return 1
+    made, now = map_data["repo"]["commit"], facts["repo"].get("commit")
+    if now and made != now:
+        print(f"trailhead render: note: map.json was made at {made[:7]} and the repo is at {now[:7]} now; "
+              "re-drawing it as it is (rerun the skill to bring its content up to date)", file=sys.stderr)
+    layout = run_layout(map_path, _work_dir(args) / "layout.json", args.fallback_layout)
+    if not line_problems(layout, map_data, args.draw_anyway):
+        return 1
+    stamp_drawing(map_path, map_data)
+    try:
+        page, image = render.write_outputs(map_data, layout, facts, args.repo.resolve(), out.resolve(), LUCIDE_DIR)
+    except render.RenderError as err:
+        raise CommandError(str(err)) from err
+    print(f"trailhead render: {page} and {image}", file=sys.stderr)
+    if not out.resolve().is_relative_to(args.repo.resolve()):
+        print(f"trailhead render: note: {out} is not inside {args.repo}, so the page's file links reach "
+              "into the repo from there and break if the page is moved; render it where it will live",
+              file=sys.stderr)
+    return 0
+
+
+def cmd_upgrade(args: argparse.Namespace) -> int:
+    """Bring map.json up to the current format version, in place."""
+    map_path = _out_dir(args) / "map.json"
+    _read_json(map_path, "there is no map to upgrade")
+    try:
+        old = check_map.upgrade_map_file(map_path)
+    except check_map.UpgradeError as err:
+        raise CommandError(str(err)) from err
+    if old == check_map.SCHEMA_VERSION:
+        print(f"trailhead upgrade: {map_path} is already version {old}", file=sys.stderr)
+    else:
+        print(f"trailhead upgrade: {map_path} upgraded from version {old} to {check_map.SCHEMA_VERSION}; "
+              "run `trailhead check` next", file=sys.stderr)
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Return the command-line parser for every subcommand."""
+    parser = argparse.ArgumentParser(
+        prog="trailhead", description="Run the scripted steps of repo-trailhead, with no AI.",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    def add(name: str, help_text: str, func, with_out: bool) -> argparse.ArgumentParser:
+        command = sub.add_parser(name, help=help_text)
+        command.add_argument("repo", type=Path, help="root of the git repo")
+        command.add_argument("--work", type=Path, help="work folder (default: <repo>/.trailhead)")
+        if with_out:
+            command.add_argument("--out", type=Path, help="output folder: map.json is read from it, and "
+                                 "the page is written to it (default: <repo>/docs/repo-atlas)")
+        command.set_defaults(func=func, command_name=name)
+        return command
+
+    add("scan", "collect facts about a repo into facts.json, and save the map already in the "
+        "output folder as the previous map", cmd_scan, with_out=True)
+    add("check", "check map.json against facts.json", cmd_check, with_out=True)
+    render_command = add("render", "check the map, lay it out, run the line checks and write map.html "
+                         "and map.svg", cmd_render, with_out=True)
+    render_command.add_argument("--fallback-layout", action="store_true",
+                                help="lay every screen's wide views out as one column (render tries it by itself "
+                                "where it meets the line rules better)")
+    render_command.add_argument("--draw-anyway", action="store_true",
+                                help="draw the page even when the line checks fail, with a warning")
+    add("upgrade", "bring an older map.json up to the current format version", cmd_upgrade, with_out=True)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Parse the command line and run the chosen subcommand; return its exit code."""
+    args = build_parser().parse_args(argv)
+    try:
+        return args.func(args)
+    except CommandError as err:
+        print(f"trailhead {args.command_name}: {err}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

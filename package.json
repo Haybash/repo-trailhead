@@ -1,0 +1,14 @@
+{
+  "name": "repo-trailhead",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Build-time tools for repo-trailhead: Lucide icons for the page.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "lucide-static": "1.92.0"
+  }
+}
