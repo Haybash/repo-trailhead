@@ -1488,9 +1488,24 @@ function crossingsAbove(a, b) {
     + a.ends.filter((end) => !end.up && within(b, end.x)).length;
 }
 
+/** Ends that would share a line when run `a` sits on a track above run `b`: `a` drops to the
+    tier below and `b` rises to the tier above at (nearly) the same x, so between the two tracks
+    their lines run side by side closer than a lane. In the other order they part. This targets
+    the spacing check's "closer than a lane" rule only: its other rule, lanes exactly one lane
+    apart, concerns lanes, not ends in a channel. */
+function overlapsAbove(a, b) {
+  const near = (x) => (other) => other.up && Math.abs(other.x - x) < LANE_SPACING - SPACING_SLACK;
+  return a.ends.filter((end) => !end.up && b.ends.some(near(end.x))).length;
+}
+
+const SPACING_SLACK = 0.5; // px: the spacing check's slack (EPS in line_checks.mjs and .py)
+
+const OVERLAP_COST = 10; // in assignTracks: lines side by side break a line rule; a crossing may not
+
 /** Gives each horizontal run in one channel a track (0 at the top): runs that overlap, or
     come within LANE_SPACING end to end, get different tracks, stacked in the order with the
-    fewest crossings. Returns the number of tracks. */
+    fewest crossings, never letting two arrows' ends share a line (overlapsAbove) when an order
+    avoids it. Returns the number of tracks. */
 function assignTracks(runs) {
   const near = (a, b) => a.lo < b.hi + LANE_SPACING && b.lo < a.hi + LANE_SPACING;
   const sorted = runs.slice().sort((a, b) => (a.lo - b.lo) || (a.hi - b.hi) || (a.edge.index - b.edge.index));
@@ -1509,7 +1524,7 @@ function assignTracks(runs) {
       }
     }
     group.sort((a, b) => sorted.indexOf(a) - sorted.indexOf(b));
-    const cost = (order) => order.reduce((sum, a, i) => sum + order.slice(i + 1).reduce((s, b) => s + crossingsAbove(a, b), 0), 0);
+    const cost = (order) => order.reduce((sum, a, i) => sum + order.slice(i + 1).reduce((s, b) => s + crossingsAbove(a, b) + OVERLAP_COST * overlapsAbove(a, b), 0), 0);
     let stack;
     if (group.length <= 7) {
       stack = reorders(group).reduce((best, order) => (cost(order) < cost(best) ? order : best));

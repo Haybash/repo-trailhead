@@ -867,6 +867,20 @@ class ShapeFixtureTest(unittest.TestCase):
                 self.assertEqual([str(p) for p in line_checks.layout_problems(layout, map_data)], [])
                 self.assertTrue((out / "map.html").exists())
 
+    def test_arrows_passing_both_ways_through_a_channel_keep_the_rows(self) -> None:
+        """In passing-ends, one arrow drops from the setup row and another rises from the build
+        row at the same x; their tracks are stacked so the two ends part instead of sharing a
+        line, so the wide views stay in rows rather than taking the column fallback."""
+        result, work, _ = render_shape("passing-ends", Path(self.tmp.name) / "passing-ends")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("column fallback", result.stderr)
+        layout = json.loads((work / "layout.json").read_text("utf-8"))
+        for level, view in layout["screens"]["_root"]["wide"].items():
+            with self.subTest(level=level):
+                xs = {box["x"] for box in view["nodes"].values()}
+                self.assertGreater(len(xs), 1)
+                self.assertEqual(line_checks.measure(view).spacing, 0)
+
     def test_the_column_fallback_passes_every_shape(self) -> None:
         shapes = [name for name, (folder, _) in MAP_FIXTURES.items() if folder is None and name not in EXPECTED_LINE_PROBLEMS]
         for name in shapes:
