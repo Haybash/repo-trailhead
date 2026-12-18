@@ -57,7 +57,7 @@ change, a format version):
 
 ## Agent guidance
 
-`AGENTS.md` holds the core rules from AI Guidance Toolkit 2.8.0, adapted to this repo. Claude Code
+`AGENTS.md` holds the core rules from AI Guidance Toolkit 2.9.0, adapted to this repo. Claude Code
 loads it through `CLAUDE.md`, which contains only `@AGENTS.md`; Copilot reads `AGENTS.md`
 directly. `ai-guidance.lock.json` holds the machine-readable adoption record (release, CHECKSUMS
 digest, and per rule its revision, disposition, layer, owners and section digests). This ledger
@@ -69,6 +69,12 @@ is copied here.
 - **2026-12-15, release 2.8.0 (tag `v2.8.0` at `a1228a1`, CHECKSUMS `a715a963…`), TASK-15.**
   Apply mode, scoped by the rule dispositions in [PLAN.md](PLAN.md) M0, which Aneez approved for build
   on 2026-12-15. Outcome: R01–R19 adapted, R20 pending.
+- **2026-12-18, release 2.9.0 (tag `v2.9.0` at `80df3fe`, CHECKSUMS `38e37ed3…`), no hub task.**
+  Reconciliation in apply mode, approved by Aneez on 2026-12-18. Only R15 changed (revision 2
+  to 3: the README as entrance). Three-way review: the source added one paragraph; the local
+  text had no edits that clash with it. Outcome: R15 adapted at revision 3 as one bullet in
+  "Docs and agent files"; this repo's README, already split in TASK-25, meets it. Every other
+  rule keeps its revision.
 
 **Decisions**
 
@@ -92,7 +98,7 @@ is copied here.
 - **R08:** standard library only for Python, stronger than the toolkit. Approved Node packages:
   lucide-static 1.92.0 (ISC), checked against the npm registry on 2026-12-15 and pinned in
   `package-lock.json`. elkjs was removed on 2026-12-16, when the layout stopped using it (D18).
-- **R15, R16:** a short "Docs and agent files" section.
+- **R15, R16:** a short "Docs and agent files" section; R15's README rule is one bullet there.
 - Local rules outside the toolkit's numbering: structure, never values (D10); tracked files only;
   no layout code in generated pages (D5).
 

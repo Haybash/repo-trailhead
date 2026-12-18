@@ -48,7 +48,7 @@ work and don't reopen a decision without new information.
 
 ## Working rules
 
-Adapted from AI Guidance Toolkit 2.8.0 (core layer). Ledger: docs/DEVELOPMENT.md, "Agent
+Adapted from AI Guidance Toolkit 2.9.0 (core layer). Ledger: docs/DEVELOPMENT.md, "Agent
 guidance".
 
 - **Evidence first.** Read the plan, neighbouring code, helpers and callers before editing. Say
@@ -99,6 +99,10 @@ guidance".
 
 - Plain language: short sentences, common words, exact names kept and explained once.
 - Document current behaviour, not history. Don't add summary or report files nobody asked for.
+- The README is the entrance, not the manual: what the repo is, a quick start, what it writes,
+  and links to where each kind of detail lives. Detail for later or for one path goes in its
+  owning doc, and a README summary links that owner. A fact in both the README and another doc
+  is the signal to check.
 - This file is the core for every agent. Keep it short; `CLAUDE.md` holds only `@AGENTS.md`. A
   file existing or being linked doesn't prove an agent loads it: check in a fresh session.
 - When you change a section that carries a toolkit rule, update its digest in
