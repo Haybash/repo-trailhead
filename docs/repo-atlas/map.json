@@ -4,9 +4,9 @@
   "repo": {
     "name": "repo-trailhead",
     "purpose": "Tools that help someone new to a repository see its shape before its details",
-    "commit": "b077bc7d01a5361184c776b1a9d6cf6194597bfc",
+    "commit": "f52ba2f490436eac5db5b53932f34454c50b6b80",
     "generated_on": "2026-12-18",
-    "drawn_by": "v0.2.0 (0350521)"
+    "drawn_by": "v0.2.0 (f52ba2f+changes)"
   },
   "layout_type": "layered",
   "groups": [
