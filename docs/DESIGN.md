@@ -393,8 +393,9 @@ Arrows are routed by these rules, in this order:
 ### Breadcrumb and footer
 - The breadcrumb appears only inside a sub-map ("repo › Part"). The footer holds the reading key
   (solid arrow, dashed arrow, underlined link), the snapshot line (commit and date) and, on a
-  line of its own, "Drawn by repo-atlas at <commit>. Don't edit this page or its map.json by hand:
-  rerun the skill.", naming the repo-trailhead commit that drew it.
+  line of its own, "Drawn by repo-atlas v0.2.0 (<commit>). Don't edit this page or its map.json by
+  hand: rerun the skill.", naming the repo-trailhead version and commit that drew it (a map drawn
+  before version 0.2.0 shows "at <commit>").
 
 ## 6. Do's and Don'ts
 

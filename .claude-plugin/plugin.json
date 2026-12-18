@@ -1,6 +1,6 @@
 {
   "name": "repo-trailhead",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Two skills. repo-atlas: ask \"map this repo\" and get one calm, offline web page that shows how a repository's parts fit together, with every box linked to the real files and docs behind it. repo-quiz: ask \"quiz this repo\" and get a checked multiple-choice quiz on that map.",
   "author": {
     "name": "Haybash"

@@ -1,6 +1,6 @@
 ---
 name: repo-atlas
-description: Builds a one-screen visual map of a repository, a self-contained HTML page showing how its parts fit together, with every box linked to the real files and docs behind it. Use when asked to map, visualise or give an overview of a repository's structure, for example "map this repo".
+description: Builds a one-screen visual map of a repository, a self-contained HTML page showing how its parts fit together, with every box linked to the real files and docs behind it, and keeps it up to date. Use when asked to map, visualise or give an overview of a repository's structure, for example "map this repo", or to update or refresh an existing map, for example "update the map of this repo".
 ---
 
 # repo-atlas
@@ -8,6 +8,9 @@ description: Builds a one-screen visual map of a repository, a self-contained HT
 Make a calm, one-screen map of a repository for someone new to it. Scripts collect the facts and
 draw the page. Your job is the judgment in the middle: choosing the boxes, naming them and
 connecting them, in `map.json`. Run every step yourself, from scan to finished page.
+
+If the repo has a map already (`docs/repo-atlas/map.json`, or the `--out` folder's) and the user
+asks to update or refresh it, follow "Updating a map" below instead of starting at step 1.
 
 ## Setup
 
@@ -99,27 +102,35 @@ suggest the change. Every `map.json` starts with the `note` field from the forma
     where the repo's docs could describe or link them; don't change the map for it.
     If they note documented features that may be hard to find, judge each one as "Judging the
     grouping" says, and list in your report the ones you left as they are, with why.
-12. Offer to show the map in the repo's top README. If the README already links `map.svg`,
-    skip this step. Otherwise ask the user, and only if they agree, add this line near the top
-    of the README, with paths from the README's folder to the output folder:
-    `[![Map of this repo](docs/repo-atlas/map.svg)](docs/repo-atlas/map.html)`.
-    Don't turn on Pages yourself: that is the owner's choice. Link the picture to a Pages site
-    only as step 13 says.
-13. Offer to publish the map on Pages (D25), only when the repo is on GitHub or GitLab and the
-    map is under `docs/`. Run `trailhead pages REPO --check` and show the user its output: the
-    files it would write, its notes and the steps left to do by hand. Ask before writing. Only
-    after a clear yes, run `trailhead pages REPO --yes`, then pass on the "by hand" steps
-    (turning Pages on is a repo setting only the owner can change). If it reports a clash, show
-    it and stop: never edit the repo's CI files yourself. For a self-hosted GitLab, ask for the
-    server's host name and run `trailhead scan REPO --gitlab-host HOST` first, then
+12. Offer the quiz. Ask whether the user wants a quiz on this map too: repo-quiz writes a
+    checked multiple-choice quiz from it, which takes another round of work. Skip the question
+    when `docs/repo-quiz/quiz.json` exists already: say the quiz is there, and follow repo-quiz's
+    "Rerunning" if this run changed boxes. Only after a yes, follow the repo-quiz skill
+    (`$SKILL_DIR/../repo-quiz/SKILL.md`) from its step 1 now, then come back here. Steps 13 and
+    14 then run once, with both pages in place.
+13. Offer to publish the map, and the quiz if there is one, on Pages (D25), only when the repo is
+    on GitHub or GitLab and the map is under `docs/`. Run `trailhead pages REPO --check` and show
+    the user its output: the files it would write, its notes and the steps left to do by hand.
+    Ask before writing. Only after a clear yes, run `trailhead pages REPO --yes`, then pass on the
+    "by hand" steps (turning Pages on is a repo setting only the owner can change). If it reports
+    a clash, show it and stop: never edit the repo's CI files yourself. For a self-hosted GitLab,
+    ask for the server's host name and run `trailhead scan REPO --gitlab-host HOST` first, then
     `trailhead render REPO` again, since the page holds the host's links only once re-drawn;
     `trailhead pages` stops on a page drawn before the scan named the host. Never run it
-    without `--check` or `--yes`, and never `--yes` without the user's yes.
-    Then, if the README's picture links to `map.html` by path, offer to link it to the map's
-    Pages address instead, since GitHub and GitLab show a linked `map.html` as source code. Use
-    the `pages address:` line `trailhead pages` prints; on GitLab, ask the user to confirm it
-    under Deploy > Pages, and when it says unknown, ask them for it. Show the line before and
-    after, and change only that link, only after a clear yes. Keep the picture's `map.svg` path.
+    without `--check` or `--yes`, and never `--yes` without the user's yes. Note the
+    `pages address:` line it prints, for step 14. Don't turn on Pages yourself: that is the
+    owner's choice.
+14. Offer the links at the top of the README: two bold lines that send readers to the map and
+    the quiz, and the map picture, between `<!-- trailhead:start -->` and
+    `<!-- trailhead:end -->` markers. Run `trailhead readme REPO --check` and show the user the
+    diff. If Pages is set up (step 13, or the README's map link already goes there), add
+    `--site <address>`, the Pages address of the `docs/` folder: the `pages address:` line
+    without its `repo-atlas/map.html` ending. On GitLab, ask the user to confirm the address
+    under Deploy > Pages first; when it says unknown, ask them for it; without one, leave
+    `--site` out. Only after a clear yes, run it again with `--yes` instead of `--check`. If it
+    says there is nothing to write, skip this step. If it reports a problem (a lone marker, two
+    map pictures), show it and leave the README to the user: never edit the README by hand
+    for this step.
 
 ## When render reports line problems
 
@@ -150,6 +161,28 @@ The map must stay true: never trade truth for tidy lines.
 3. If the content is right and a check still fails, run `trailhead render REPO --draw-anyway`.
    It draws the page and warns. Tell the user plainly which checks failed and that the lines
    are untidy. Never leave a failure out of the report.
+
+## Updating a map
+
+Use this when the repo has a map and the user asks to update or refresh it, or after a new
+repo-trailhead version.
+
+1. Run `trailhead refresh REPO` (with `--work` and `--out` if the map isn't in the default
+   folders). It scans, upgrades an older format, re-draws the map and the quiz without changing
+   their content, prints which version drew the map before and what changed since, and ends
+   with a verdict.
+2. **Up to date:** report the versions and the re-drawn files. Done.
+3. **Boxes out of date, or new top-level parts with no box:** the content needs this skill. Do
+   a rerun ("Rerunning" below) that changes only what the verdict names: rewrite the boxes it
+   lists as out of date (their files changed), and place each new part: in an existing box's
+   `sources`, in a new box or sub-map, or in `skipped` with a reason. Keep everything else as
+   it is. When new parts change what the repo does (a new tool, a new main step), read the
+   README again and judge the grouping as in steps 2 to 9. Then run steps 10 and 11.
+4. **The quiz was built from another map**, or this update changed boxes that quiz questions
+   are about (their `box_id`): follow repo-quiz's "Rerunning" for those questions only.
+5. **The README's trailhead block is out of date:** follow step 14.
+6. **The map can't be re-drawn as it is** (refresh stops after render's problems): this is a
+   full rerun. Follow the steps from step 1.
 
 ## Rerunning
 

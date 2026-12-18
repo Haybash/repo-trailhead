@@ -247,6 +247,20 @@ class CheckMapTests(unittest.TestCase):
         problems = self.problems(lambda m: node(m, "guides").update(sources=["docs"]))
         self.assertOnly(problems, 'coverage: top-level doc "README.md" is in no node\'s sources and not in skipped')
 
+    def test_a_redraw_notes_uncovered_parts_instead_of_failing(self) -> None:
+        """A map made at an older commit can't know a folder or doc added since: `render`
+        re-draws it and notes them (uncovered_areas), while `check` still fails."""
+        def mutate(m: dict) -> None:
+            m["nodes"].remove(node(m, "settings"))
+            m["edges"].pop(2)
+            node(m, "guides")["sources"] = ["docs"]
+        data = copy.deepcopy(GOOD_MAP)
+        mutate(data)
+        self.assertEqual(check_map.check_map(data, FACTS, ICONS, set(), redraw=True), [])
+        self.assertEqual(check_map.uncovered_areas(data, FACTS), [("folder", "config"), ("doc", "README.md")])
+        self.assertEqual(len(self.problems(mutate)), 2)
+        self.assertEqual(check_map.uncovered_areas(GOOD_MAP, FACTS), [])
+
     def test_skipped_counts_as_covered(self) -> None:
         def mutate(m: dict) -> None:
             node(m, "guides")["sources"] = ["docs"]
@@ -319,7 +333,7 @@ class CheckMapTests(unittest.TestCase):
     def test_drawn_by_is_optional_text(self) -> None:
         self.assertEqual(self.problems(lambda m: m["repo"].update(drawn_by="8e72e96")), [])
         self.assertOnly(self.problems(lambda m: m["repo"].update(drawn_by=7)),
-                        "repo.drawn_by: must be the repo-trailhead commit that drew the page; "
+                        "repo.drawn_by: must name the repo-trailhead version and commit that drew the page; "
                         "leave it out, `trailhead render` sets it")
 
     def test_spans_is_all_or_absent(self) -> None:

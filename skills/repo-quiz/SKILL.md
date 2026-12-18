@@ -61,6 +61,12 @@ the map itself looks wrong, tell the user to rerun repo-atlas. Every `quiz.json`
 6. Report the path of `quiz.html`, the number of questions per level, and every dropped
    question with its reason. Mention any level with fewer than 10 questions (the check notes
    them): a session then asks all of them.
+7. If you came here from the repo-atlas run, stop here: its last steps offer Pages and the
+   README links once, for both pages. Otherwise offer the README links: run `trailhead readme
+   REPO --check`, which adds a "take the quiz" line to the links at the top of the README, or
+   adds the links when there are none. Show the user the diff. Only after a clear yes, run it
+   with `--yes` instead of `--check`. If it says there is nothing to write, skip this. If the
+   README's map link goes to a Pages site, the quiz link goes there too.
 
 ## Writing questions
 
@@ -112,6 +118,8 @@ that is not a value (for example a version string), add that exact text as a lin
 ## Rerunning
 
 When `quiz.json` already exists, the check may warn that the atlas changed since the bank was
-built. Rewrite the questions about boxes, arrows and paths that changed, keep the rest as they
-are, and set the new `structure_hash`. With no change to the map, leave the bank alone and only
-re-render.
+built (`trailhead refresh` says so in its verdict too). Rewrite the questions about boxes,
+arrows and paths that changed, keep the rest as they are, and set the new `structure_hash`.
+After a repo-atlas update, the boxes it rewrote are the ones to look at: rewrite or drop the
+questions whose `box_id`, options or sources are on them, and add questions only for new boxes
+worth asking about. With no change to the map, leave the bank alone and only re-render.

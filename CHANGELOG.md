@@ -1,0 +1,24 @@
+# Changelog
+
+Changes a mapped repo would notice: new page features, changed links, format versions. Each
+version is a `## X.Y.Z` heading, newest first, and matches the `VERSION` file. `trailhead
+refresh` prints the lines of every version newer than the one that drew a map.
+
+## 0.2.0 (2026-12-18)
+
+- `trailhead refresh` re-draws a map and its quiz with the current trailhead in one command,
+  and says whether the content needs a skill run.
+- Maps record the trailhead version that drew them: `repo.drawn_by` and the page footer read
+  `v0.2.0 (commit)`.
+- A re-draw no longer stops on a top-level folder or doc added since the map was made: it notes
+  it and asks for a skill run.
+- `trailhead readme` adds or updates links to the map and the quiz at the top of the README,
+  between `<!-- trailhead:start -->` and `<!-- trailhead:end -->` markers.
+
+## 0.1.0
+
+- The atlas page with Overview, Details and Sources, sub-maps, a light and dark switch, and a
+  zoom bar with fit-to-view.
+- The quiz page, and the map's "Quiz me" link.
+- GitHub and GitLab links for files outside `docs/` on Pages, and `trailhead pages`.
+- Maps drawn at this version record only the trailhead commit in `repo.drawn_by`.

@@ -978,12 +978,13 @@ class ShapeFixtureTest(unittest.TestCase):
 
 
 def tool_commit() -> str:
-    """This checkout's short commit, with "+changes" when tracked files have changes: what
-    `trailhead render` stamps into repo.drawn_by."""
+    """This checkout's version (the VERSION file) and short commit, with "+changes" when tracked
+    files have changes: what `trailhead render` stamps into repo.drawn_by."""
     def git(*args: str) -> str:
         return subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True, check=True).stdout.strip()
     commit = git("rev-parse", "--short", "HEAD")
-    return f"{commit}+changes" if git("status", "--porcelain", "--untracked-files=no") else commit
+    commit = f"{commit}+changes" if git("status", "--porcelain", "--untracked-files=no") else commit
+    return f"v{(ROOT / 'VERSION').read_text('utf-8').strip()} ({commit})"
 
 
 @NEEDS_NODE
@@ -1014,7 +1015,7 @@ class DrawnByTest(unittest.TestCase):
             stamped["repo"].pop("generated_on")
         self.assertEqual(after, before)
         page = (self.out / "map.html").read_text("utf-8")
-        self.assertIn(f"Drawn by repo-atlas at <code>{tool_commit()}</code>.", page)
+        self.assertIn(f"Drawn by repo-atlas <code>{tool_commit()}</code>.", page)
 
     def test_a_map_made_at_an_older_commit_is_redrawn_as_it_is(self) -> None:
         """Once the map is committed, the repo has moved on: render re-draws it with a note,
@@ -1310,6 +1311,14 @@ class RenderUnitTest(unittest.TestCase):
 
     def test_a_path_piece_longer_than_a_line_starts_a_line_then_breaks(self) -> None:
         self.assertEqual(render.wrap_path("wheel_dashboard.html", 10, 80), ["wheel_", "dashboar", "d.html"])
+
+    def test_footer_names_the_version_or_the_old_commit_stamp(self) -> None:
+        self.map["repo"]["drawn_by"] = "v0.2.0 (abc1234)"
+        self.assertIn("Drawn by repo-atlas <code>v0.2.0 (abc1234)</code>.", render.generated_html(self.map))
+        self.map["repo"]["drawn_by"] = "abc1234"  # drawn before versions were recorded
+        self.assertIn("Drawn by repo-atlas at <code>abc1234</code>.", render.generated_html(self.map))
+        del self.map["repo"]["drawn_by"]
+        self.assertIn("Drawn by repo-atlas.", render.generated_html(self.map))
 
 
 if __name__ == "__main__":

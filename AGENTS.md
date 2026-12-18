@@ -9,15 +9,20 @@ work and don't reopen a decision without new information.
 - `shared/`: code every tool uses. `shared/scan/scan.py` collects facts about a target repo;
   `shared/schema/` holds the `facts.json`, `map.json` and `quiz.json` formats.
 - `skills/repo-atlas/`: the map skill. `SKILL.md` (agent steps), `scripts/` (check, layout,
-  line checks, render, `pages_setup.py` for `trailhead pages`) and `template/` (the page look).
+  line checks, render, `pages_setup.py` for `trailhead pages`, `readme_block.py` for `trailhead
+  readme`) and `template/` (the page look).
   `scripts/line_checks.py` holds the line rules' measures and limits, which `trailhead render`
   runs on every map.
 - `skills/repo-quiz/`: the quiz skill (plan: [docs/QUIZ-PLAN.md](docs/QUIZ-PLAN.md)). `SKILL.md`
   (agent steps). `scripts/check_quiz.py` checks a `quiz.json` bank; its format is
   `shared/schema/quiz.schema.md`. `scripts/render_quiz.py` and `template/` make `quiz.html`,
   which loads the atlas's `map.css` and shows its `map.svg`.
-- `trailhead`: the command for the scripted steps (`scan`, `check`, `render`, `upgrade`, `pages`,
-  and `quiz check` / `quiz render`), with no AI.
+- `trailhead`: the command for the scripted steps (`scan`, `check`, `render`, `upgrade`,
+  `refresh`, `readme`, `pages`, and `quiz check` / `quiz render`), with no AI. `VERSION` holds
+  the version it stamps into maps; `CHANGELOG.md` says what each version changed for them.
+- Docs: `README.md` (what it is, quick start, what it writes, a table of the docs),
+  `docs/USAGE.md` (install, map, quiz, keep current, commands, README links, Pages) and
+  `docs/DEVELOPMENT.md` (tests, checks, releasing, the agent guidance ledger).
 - `tests/`: stdlib `unittest`, with sample repos in `tests/fixtures/` and made-up map shapes in
   `tests/fixtures/shapes/`. Run all tests with
   `python3 -m unittest discover -s tests` from the repo root.
@@ -43,7 +48,8 @@ work and don't reopen a decision without new information.
 
 ## Working rules
 
-Adapted from AI Guidance Toolkit 2.8.0 (core layer). Ledger: README, "Agent guidance".
+Adapted from AI Guidance Toolkit 2.8.0 (core layer). Ledger: docs/DEVELOPMENT.md, "Agent
+guidance".
 
 - **Evidence first.** Read the plan, neighbouring code, helpers and callers before editing. Say
   what you checked and what you assumed. A link doesn't load a file: open it.
@@ -96,7 +102,7 @@ Adapted from AI Guidance Toolkit 2.8.0 (core layer). Ledger: README, "Agent guid
 - This file is the core for every agent. Keep it short; `CLAUDE.md` holds only `@AGENTS.md`. A
   file existing or being linked doesn't prove an agent loads it: check in a fresh session.
 - When you change a section that carries a toolkit rule, update its digest in
-  `ai-guidance.lock.json` and the ledger in the README.
+  `ai-guidance.lock.json` and the ledger in docs/DEVELOPMENT.md.
 
 ## Rules for this repo
 

@@ -76,7 +76,8 @@ def check_map(map_data: object, facts: dict, icons: set[str], allowed: set[str],
     with it, the parts of the repo that haven't changed must keep their place and wording,
     except a box field the previous map got wrong by these rules, which may be fixed. With
     `redraw` (`trailhead render` re-drawing a map as it is), `repo.commit` may be older than
-    facts.json's commit; every other rule still holds.
+    facts.json's commit, and a top-level folder or doc added since may be in no box (the
+    command notes it, see `uncovered_areas`); every other rule still holds.
     """
     if not isinstance(map_data, dict):
         return ["map: the file must hold a JSON object"]
@@ -145,6 +146,26 @@ def stale_boxes(map_data: dict, changed: list[str], facts: dict) -> dict[str, li
 
     found = {box_id: sorted({p for p in _box_paths(node) if stale(p)}) for box_id, (_, node) in _boxes(map_data).items()}
     return {box_id: paths for box_id, paths in found.items() if paths}
+
+
+def uncovered_areas(map_data: dict, facts: dict) -> list[tuple[str, str]]:
+    """The top-level folders and docs in `facts` that no box's sources and no `skipped` entry
+    cover, as ("folder" or "doc", path), folders first, each sorted. A map passes `check` only
+    with none, so on a re-draw these are parts added since the map was made: a skill run has
+    to place them."""
+    skipped = map_data.get("skipped") if isinstance(map_data.get("skipped"), list) else []
+    covered = [p for _, (_, node) in _boxes(map_data).items() for p in node.get("sources", []) if isinstance(p, str)]
+    covered += [item["path"] for item in skipped if isinstance(item, dict) and isinstance(item.get("path"), str)]
+    tracked = {f["path"] for f in facts.get("files", [])}
+    return _uncovered([_clean_path(p) for p in covered], _parent_folders(tracked), facts)
+
+
+def _uncovered(covered: list[str], folders: set[str], facts: dict) -> list[tuple[str, str]]:
+    """The top-level folders (of `folders`) and docs (of `facts`) that no path in `covered` covers."""
+    top_folders = sorted(f for f in folders if "/" not in f)
+    top_docs = sorted(d["path"] for d in facts.get("docs", []) if "/" not in d["path"])
+    found = [("folder", f) for f in top_folders if not any(c == f or c.startswith(f + "/") for c in covered)]
+    return found + [("doc", d) for d in top_docs if d not in covered]
 
 
 def undocumented_boxes(map_data: dict, facts: dict) -> list[str]:
@@ -326,7 +347,7 @@ class _Checker:
         if _is_text(generated) and not _is_date(generated):
             self.add("repo.generated_on", f"{generated!r} is not a YYYY-MM-DD date")
         if "drawn_by" in repo and not _is_text(repo["drawn_by"]):
-            self.add("repo.drawn_by", "must be the repo-trailhead commit that drew the page; "
+            self.add("repo.drawn_by", "must name the repo-trailhead version and commit that drew the page; "
                      "leave it out, `trailhead render` sets it")
 
     def check_skipped(self, skipped: object) -> None:
@@ -343,16 +364,10 @@ class _Checker:
             self.covered.append(_clean_path(item["path"]))
 
     def check_coverage(self) -> None:
-        top_folders = sorted(f for f in self.folders if "/" not in f)
-        top_docs = sorted(
-            d["path"] for d in self.facts.get("docs", []) if "/" not in d["path"]
-        )
-        for folder in top_folders:
-            if not any(c == folder or c.startswith(folder + "/") for c in self.covered):
-                self.add("coverage", f"top-level folder \"{folder}\" is in no node's sources and not in skipped")
-        for doc in top_docs:
-            if doc not in self.covered:
-                self.add("coverage", f"top-level doc \"{doc}\" is in no node's sources and not in skipped")
+        if self.redraw:
+            return  # a re-draw notes them instead (uncovered_areas): they are new since the map
+        for kind, path in _uncovered(self.covered, self.folders, self.facts):
+            self.add("coverage", f"top-level {kind} \"{path}\" is in no node's sources and not in skipped")
 
     # --- screens -----------------------------------------------------------
 

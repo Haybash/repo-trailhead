@@ -217,10 +217,16 @@ def snapshot_html(map_data: dict, facts: dict) -> str:
 
 
 def generated_html(map_data: dict) -> str:
-    """The footer line saying which repo-trailhead commit drew the page (`repo.drawn_by`, set
-    by `trailhead render`) and that nobody edits it by hand."""
+    """The footer line saying which repo-trailhead drew the page (`repo.drawn_by`, set by
+    `trailhead render`: a version and commit, or a commit alone before version 0.2.0) and that
+    nobody edits it by hand."""
     drawn = map_data["repo"].get("drawn_by")
-    by = f"Drawn by repo-atlas at <code>{html.escape(drawn)}</code>." if drawn else "Drawn by repo-atlas."
+    if not drawn:
+        by = "Drawn by repo-atlas."
+    elif drawn.startswith("v"):
+        by = f"Drawn by repo-atlas <code>{html.escape(drawn)}</code>."
+    else:
+        by = f"Drawn by repo-atlas at <code>{html.escape(drawn)}</code>."
     return f"{by} Don't edit this page or its map.json by hand: rerun the skill."
 
 

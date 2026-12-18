@@ -1,0 +1,241 @@
+# Using repo-trailhead
+
+How to install repo-trailhead, make a map and a quiz of a repo, keep them current, and publish
+them. What the tools are, and the files they write, are in the [README](../README.md).
+
+- [Install](#install)
+- [Make a map and a quiz](#make-a-map-and-a-quiz)
+- [Keep them current](#keep-them-current)
+- [Commands](#commands)
+- [Links at the top of the README](#links-at-the-top-of-the-readme)
+- [Publish on Pages](#publish-on-pages)
+
+## Install
+
+You need:
+
+- Python 3.10 or newer (standard library only)
+- Node 18 or newer, used only to compute the layout
+- git
+
+1. Clone this repo anywhere.
+2. From the repo root, run `./install.sh`. It links the `repo-atlas` and `repo-quiz` skills
+   into `~/.claude/skills/` (Claude Code) and `~/.copilot/skills/` (GitHub Copilot), and runs
+   `npm ci` once for its one pinned package, lucide-static, for the icons.
+3. Run `./install.sh --check` at any time to see what is missing or stale. It changes nothing.
+
+The installer never overwrites a folder or a link it didn't make; it reports them instead.
+
+**To update** to a new version, on each computer: run `git pull` in this repo, then
+`./install.sh` and `./install.sh --check`. [CHANGELOG.md](../CHANGELOG.md) says what changed.
+Maps you already have keep working; to give them the new version's changes, see
+[Keep them current](#keep-them-current).
+
+## Make a map and a quiz
+
+Making a map always needs the agent: choosing and naming the boxes is the one step that takes
+judgment. Everything around it is a script.
+
+### Map a repo
+
+Open the repo you want to map in Claude Code and type:
+
+```text
+/repo-atlas
+```
+
+This runs the skill by name; you can add the repo's path: `/repo-atlas ~/code/my-repo`. With
+GitHub Copilot (VS Code agent mode or the Copilot CLI), type `/` in the chat box: if your
+version lists installed skills, pick `repo-atlas`; if not, name it in words: "use repo-atlas to
+map this repo". In either tool you can also just ask:
+
+> map this repo
+
+The agent scans the repo, groups its parts into boxes, checks its work and draws the page. It
+reads only files that git tracks, so ignored secrets and data never reach the map, and the map
+shows structure, never values such as amounts, tokens or personal details.
+
+At the end it offers three more steps, each only after your yes: a quiz on the map, Pages
+setup, and links at the top of the README. Say yes to the quiz there to make both in one go:
+Pages and the README links then come once, after both pages exist.
+
+### Quiz a repo
+
+The quiz needs the map first. Type `/repo-quiz` (in Copilot, as for the map above), or ask in
+words:
+
+> quiz this repo
+
+The agent writes a question bank, `docs/repo-quiz/quiz.json`, from the map. `trailhead quiz
+check` proves each right answer from `map.json` and the repo's tracked files; questions that
+still fail after one fix are dropped and listed. `trailhead quiz render` then writes
+`docs/repo-quiz/quiz.html`: one offline page that asks 10 questions of the level you pick (or
+all of them, when the level has fewer) and shows the map with each answer. Nothing is kept
+between visits. It then re-draws the map page, which gains a "Quiz me" link. The format is
+[shared/schema/quiz.schema.md](../shared/schema/quiz.schema.md).
+
+### Outputs are never edited by hand
+
+`map.json`, `map.html`, `map.svg`, `quiz.json` and `quiz.html` are outputs: don't edit them by
+hand. To change what the map or the quiz says, rerun the skill; when the repo's docs don't say
+something the map needs, fix the docs. `map.json` is plain JSON (format:
+[shared/schema/map.schema.md](../shared/schema/map.schema.md)).
+
+To write the output somewhere else first, for example a scratch folder to review, ask the agent
+to use one, or pass `--work <folder> --out <folder>` to the commands below.
+
+## Keep them current
+
+| What changed | What to do |
+|---|---|
+| repo-trailhead has a new version (you ran `git pull`) | `./trailhead refresh <repo>`, no AI. It re-draws the map and the quiz and says whether the next row applies too. |
+| The mapped repo changed | Ask the agent: "update the map of this repo". It runs `refresh`, then rewrites only the boxes refresh names and places new top-level parts, and updates the quiz questions on those boxes. |
+| `refresh` says the map can't be re-drawn as it is | Ask the agent to "map this repo" again: a full rerun, still held to the boxes that didn't change. |
+| You want the README links or a Pages site | `trailhead readme` and `trailhead pages` (below), or the agent's offer at the end of a run. |
+
+Then commit and push the mapped repo's changed files.
+
+`./trailhead refresh <repo>` runs `scan`, then `upgrade` if the map's format is older, then
+`render`, then re-draws the quiz page if the repo has `docs/repo-quiz/quiz.json` (only for a map
+in the default `docs/repo-atlas`, the one that quiz belongs to). It never
+changes what the map or the quiz says. It prints the version that drew the map before and the
+[CHANGELOG.md](../CHANGELOG.md) lines since, then a verdict: "up to date", or a list of what is
+left, each with its fix:
+
+- boxes whose files changed or were removed since the map's commit: an agent update;
+- top-level folders or docs that no box covers, so are new since the map was made: an agent
+  update;
+- the map's commit missing from the history of HEAD (after a history rewrite): an agent rerun,
+  which records the current commit;
+- a quiz built from another version of the map: a repo-quiz rerun;
+- a README block that `trailhead readme` would change, such as a quiz line to add.
+
+It exits 0 when everything was re-drawn, whatever the verdict says, 1 when the map or quiz has
+problems, and 2 when it couldn't run. For a self-hosted GitLab, add `--gitlab-host <host>` the
+first time in each clone (see [Publish on Pages](#publish-on-pages)).
+
+Pages setup files are committed in the mapped repo, so another computer gets them with
+`git pull` there; only a self-hosted GitLab host must be named again in each new clone.
+
+## Commands
+
+Run these from this repo's root. None of them uses AI, and none changes what a map says.
+
+```sh
+./trailhead scan    <repo>  # refresh facts.json, and save the current map as the previous one
+./trailhead check   <repo>  # every box must cite real files; no values in the text
+./trailhead render  <repo>  # check again, lay out, check the lines, write map.html and map.svg
+./trailhead upgrade <repo>  # bring a map from an older format version up to the current one
+./trailhead refresh <repo>  # all of the above that a new trailhead version needs, then a verdict
+./trailhead readme  <repo>  # show, ask, then write the map and quiz links at the top of the README
+./trailhead pages   <repo>  # show, ask, then write the files that publish docs/ on GitHub or GitLab Pages
+./trailhead quiz check  <repo>  # prove every quiz answer from map.json and the tracked files
+./trailhead quiz render <repo>  # check again, drop failing questions, write quiz.html, re-draw the map
+```
+
+**render** draws nothing while `check` reports problems, and nothing while the layout's lines
+break the line rules ([DESIGN.md](DESIGN.md), "Line rules"): it prints each failed check and how
+far over its limit it is. Before that, the layout step has already searched the row orders and
+tried a column fallback by itself. The skill then fixes the content only where it is wrong and
+renders again; without it, `--fallback-layout` puts every screen in the column layout, and
+`--draw-anyway` draws the page with a warning. Exit codes: 0 done, 1 the map or its lines have
+problems, 2 the command couldn't run.
+
+`render` sets `generated_on` in `map.json` to the day it draws, and `drawn_by` to the
+repo-trailhead version and commit that drew it, such as `v0.2.0 (8e72e96)`, also shown in the
+page footer. A map drawn before version 0.2.0 holds the commit alone. A map made at an older
+commit is re-drawn as it is, with a note; `check` still asks for a skill rerun.
+
+**Warnings and notes.** None of these fails a command; each points at something to judge:
+
+- `scan`, `check` and `render` warn, once each, when the map's `repo.commit` isn't on the
+  history of the repo's HEAD, or the repo doesn't hold it (after a history rewrite, say): the
+  footer's link to that commit breaks, and a clone without that commit can't tell what changed
+  since it, so a rerun holds nothing to the old map. Only a skill rerun records the current
+  commit.
+- `check` and `render` warn when the map was made at an older commit, naming the boxes whose
+  files changed or were removed since then (uncommitted changes included): those boxes may now
+  describe their part wrongly.
+- `render` notes the top-level folders and docs that no box covers: they were added since the
+  map was made, and only a skill run can place them. (`check`, run by the skill, fails on them.)
+- `check` and `render` note the boxes no doc covers: no quote, no doc among their sources and no
+  doc linking to their files. That shows where the mapped repo's docs could say more.
+- They also note documented features that may be hard to find on the map: a section of the top
+  README, or the title of a doc a box cites, that no box's label, purpose or quote names (setup,
+  development, licence and archived sections are left out). That asks the reader to check that a
+  newcomer can find each one; naming it in a box is enough.
+
+## Links at the top of the README
+
+`./trailhead readme <repo>` puts this block at the top of the mapped repo's README, between two
+markers, so a later run replaces it and nothing else:
+
+```markdown
+<!-- trailhead:start -->
+**See how this repo's parts fit together: [open the repo map →](docs/repo-atlas/map.html)**
+
+**Test what you know about this repo: [take the quiz →](docs/repo-quiz/quiz.html)**
+
+[![Map of this repo](docs/repo-atlas/map.svg)](docs/repo-atlas/map.html)
+<!-- trailhead:end -->
+```
+
+The quiz line appears only when `docs/repo-quiz/quiz.html` exists, so a run after the quiz is
+made adds it. The block replaces the old block, or else the README's one map picture line,
+wherever it is; with neither, it goes under the README's first heading. It shows the change as a
+diff and asks before writing; `--check` only shows it, and `--yes` writes without asking (with
+no terminal and no `--yes`, it writes nothing). It stops, writing nothing, when the map isn't
+drawn yet, when a marker has no partner, or when the README has two map pictures.
+
+The picture follows the reader's light or dark mode. GitHub and GitLab show a linked `map.html`
+as source code, not as a page, so path links are most useful in a local clone. When the repo
+publishes `docs/` on Pages, pass `--site <address of docs/>`, such as
+`https://owner.github.io/repo/`, and the links go there; the picture stays a path. Without
+`--site`, a Pages address the README's map link already uses is kept, as in this repo's README.
+
+Links inside the pages are paths from the page's folder to the files, so they work in a clone
+and offline. Render the page where it will live: a page copied to another folder has broken
+links (`trailhead render` checks every link from the folder it writes to).
+
+## Publish on Pages
+
+GitHub Pages and GitLab Pages can serve the repo's `docs/` folder, map and quiz included, as a
+website. `./trailhead pages <repo>` writes the files that set this up. It shows each file as a
+diff first and asks before writing; `--check` only shows them, and `--yes` writes without asking
+(with no terminal and no `--yes`, it writes nothing). Through the agent, the repo-atlas skill
+offers the same step and writes only after you say yes. It never changes repo settings.
+
+- **GitHub:** writes `docs/.nojekyll`, so Pages serves `docs/` as it is, without Jekyll. Then turn
+  Pages on yourself: Settings > Pages > "Deploy from a branch", the default branch, `/docs`.
+- **GitLab** (gitlab.com or self-hosted): writes `.gitlab/trailhead-pages.yml`, a `pages` job that
+  publishes `docs/`, and adds one `include:` line for it to `.gitlab-ci.yml` (creating that file
+  if there is none). It never otherwise edits your CI file: if the line can't be added safely,
+  it says what to add by hand.
+- **Both:** adds `docs/index.html`, which sends the bare Pages address to the map, unless that
+  file exists or you pass `--no-index`. It also prints the map's likely Pages address
+  (`https://<owner>.github.io/<repo>/...` or `https://<group>.gitlab.io/<project>/...`; on GitLab,
+  check it under Deploy > Pages). Through the agent, the skill then offers the README links with
+  that address.
+
+It stops, writing nothing, when the setup would clash with what the repo has: a `pages` job
+already, a GitHub workflow that deploys Pages, a Jekyll site in `docs/` (`docs/_config.yml`),
+tracked files in `public/`, or a map outside `docs/`. It also stops when the map page has no
+GitHub or GitLab link for a file outside `docs/`, or links to another host: the page was drawn
+before the scan knew the host, and those links would be 404s on Pages. Run `trailhead render`
+again, then `trailhead pages`. It warns when the map's commit isn't pushed: on Pages, links to
+files outside `docs/` go to the forge at that commit, so they are 404s until it is.
+
+For a self-hosted GitLab, name the server once per clone: `./trailhead scan <repo> --gitlab-host
+gitlab.example.com` (or `refresh` with the same flag). It is saved in the work folder
+(`.trailhead/gitlab-host.txt` by default), so later scans of that clone know it; a new
+`--gitlab-host` replaces the saved list. gitlab.com and github.com are known already. Do this
+before `trailhead render`: `facts.json`'s `repo.forge` should then name the server. When
+`render` draws a page into `docs/` with no known host, it warns that the page's links outside
+`docs/` would be 404s on Pages.
+
+After publishing, open the map on its Pages address and follow one folder link and one file
+link: both should open the repo on GitHub or GitLab. GitLab's own access rules still apply.
+
+On Pages, or any web address, the page's links to files outside `docs/` go to the file on GitHub
+or GitLab at the map's commit. Opened as a file, or from this machine (`localhost`,
+`*.localhost`, `127.x.x.x`, `0.0.0.0`), every link stays a path (D24, D25).
