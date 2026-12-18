@@ -9,14 +9,15 @@ work and don't reopen a decision without new information.
 - `shared/`: code every tool uses. `shared/scan/scan.py` collects facts about a target repo;
   `shared/schema/` holds the `facts.json`, `map.json` and `quiz.json` formats.
 - `skills/repo-atlas/`: the map skill. `SKILL.md` (agent steps), `scripts/` (check, layout,
-  line checks, render) and `template/` (the page look). `scripts/line_checks.py` holds the line
-  rules' measures and limits, which `trailhead render` runs on every map.
+  line checks, render, `pages_setup.py` for `trailhead pages`) and `template/` (the page look).
+  `scripts/line_checks.py` holds the line rules' measures and limits, which `trailhead render`
+  runs on every map.
 - `skills/repo-quiz/`: the quiz skill (plan: [docs/QUIZ-PLAN.md](docs/QUIZ-PLAN.md)). `SKILL.md`
   (agent steps). `scripts/check_quiz.py` checks a `quiz.json` bank; its format is
   `shared/schema/quiz.schema.md`. `scripts/render_quiz.py` and `template/` make `quiz.html`,
   which loads the atlas's `map.css` and shows its `map.svg`.
-- `trailhead`: the command for the scripted steps (`scan`, `check`, `render`, `upgrade`, and
-  `quiz check` / `quiz render`), with no AI.
+- `trailhead`: the command for the scripted steps (`scan`, `check`, `render`, `upgrade`, `pages`,
+  and `quiz check` / `quiz render`), with no AI.
 - `tests/`: stdlib `unittest`, with sample repos in `tests/fixtures/` and made-up map shapes in
   `tests/fixtures/shapes/`. Run all tests with
   `python3 -m unittest discover -s tests` from the repo root.
@@ -33,8 +34,9 @@ work and don't reopen a decision without new information.
   same checks.
 - `tools/browser_checks.py`: developer script that renders a few fixture maps, opens them in
   Chromium and fails on any problem `screenshots.py` reports, a broken colour switch, a quiz
-  session that doesn't ask exactly 10 questions, or quiz links that don't switch to GitHub on
-  Pages. It needs Playwright too, and prints "skipped" without it.
+  session that doesn't ask exactly 10 questions, or quiz links that don't switch to the forge
+  (GitHub or GitLab) when served from a web address, or that switch when opened as a file or from
+  localhost. It needs Playwright too, and prints "skipped" without it.
 - `tools/fixture_maps.py`: developer script that renders every fixture map, prints each view's
   measures and its hover views' totals and, with `--shots`, screenshots each page.
 

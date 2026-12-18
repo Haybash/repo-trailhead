@@ -93,7 +93,15 @@ suggest the change. Every `map.json` starts with the `note` field from the forma
     skip this step. Otherwise ask the user, and only if they agree, add this line near the top
     of the README, with paths from the README's folder to the output folder:
     `[![Map of this repo](docs/repo-atlas/map.svg)](docs/repo-atlas/map.html)`.
-    Don't turn on GitHub Pages or link to a Pages site: that is the owner's choice.
+    Don't turn on Pages or link to a Pages site yourself: that is the owner's choice.
+13. Offer to publish the map on Pages (D25), only when the repo is on GitHub or GitLab and the
+    map is under `docs/`. Run `trailhead pages REPO --check` and show the user its output: the
+    files it would write, its notes and the steps left to do by hand. Ask before writing. Only
+    after a clear yes, run `trailhead pages REPO --yes`, then pass on the "by hand" steps
+    (turning Pages on is a repo setting only the owner can change). If it reports a clash, show
+    it and stop: never edit the repo's CI files yourself. For a self-hosted GitLab, ask for the
+    server's host name and run `trailhead scan REPO --gitlab-host HOST` first. Never run it
+    without `--check` or `--yes`, and never `--yes` without the user's yes.
 
 ## When render reports line problems
 

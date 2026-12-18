@@ -104,12 +104,13 @@ def source_entry(path: str, repo_root: Path, out_dir: Path, pages: dict[str, str
 
 
 def page_questions(questions: list[dict], map_data: dict, repo_root: Path, out_dir: Path,
-                   github_url: str | None = None) -> list[dict]:
+                   forge: dict | None = None) -> list[dict]:
     """The questions as the page shows them: box options turned into box labels, sources into
     links, and the box to highlight on the picture (the question's box, or the top-screen box
-    holding it). A source outside `docs/` in a repo on GitHub also gets `pages`, its GitHub link
-    at the map's commit, which the page uses when served from GitHub Pages (D24)."""
-    pages = pages_links([path for q in questions for path in q["sources"]], repo_root, github_url,
+    holding it). A source outside `docs/` in a repo on GitHub or GitLab (`forge`, see
+    render.repo_forge) also gets `pages`, its forge link at the map's commit, which the page uses
+    when served from a web address, such as Pages (D24, D25)."""
+    pages = pages_links([path for q in questions for path in q["sources"]], repo_root, forge,
                         map_data["repo"].get("commit"))
     boxes = map_boxes(map_data)
     tops = top_boxes(map_data)
@@ -168,16 +169,17 @@ def data_json(questions: list[dict], images: dict[str, str], width: float, heigh
 
 
 def render_page(questions: list[dict], map_data: dict, svg_text: str, repo_root: Path, out_dir: Path,
-                atlas_dir: Path, template_dir: Path = TEMPLATE_DIR, github_url: str | None = None) -> str:
-    """Return the finished quiz.html text for `questions`, which passed the check. `github_url`
-    is the repo's GitHub address, for the links used on GitHub Pages (D24). Raises
+                atlas_dir: Path, template_dir: Path = TEMPLATE_DIR, forge: dict | None = None) -> str:
+    """Return the finished quiz.html text for `questions`, which passed the check. `forge` is
+    the repo's GitHub or GitLab record (render.repo_forge), for the links used on Pages (D24,
+    D25). Raises
     QuizRenderError when a level has none, or when map.svg lacks a box the questions need."""
     empty = empty_levels(questions)
     if empty:
         raise QuizRenderError(f"the {', '.join(empty)} level(s) have no questions, so there is no page to "
                               "write (Q16); add questions for every level and rerun the skill")
     width, height, boxes = box_positions(svg_text)
-    shown = page_questions(questions, map_data, repo_root, out_dir, github_url)
+    shown = page_questions(questions, map_data, repo_root, out_dir, forge)
     missing = sorted({q["highlight"] for q in shown} - set(boxes))
     if missing:
         raise QuizRenderError(f"map.svg has no box for {', '.join(missing)}; re-draw the atlas with `trailhead render`")
@@ -205,9 +207,9 @@ def render_page(questions: list[dict], map_data: dict, svg_text: str, repo_root:
 
 
 def write_page(questions: list[dict], map_data: dict, svg_text: str, repo_root: Path, out_dir: Path,
-               atlas_dir: Path, github_url: str | None = None) -> Path:
+               atlas_dir: Path, forge: dict | None = None) -> Path:
     """Write quiz.html into `out_dir`; return its path. Nothing is written on a QuizRenderError."""
-    page = render_page(questions, map_data, svg_text, repo_root, out_dir, atlas_dir, github_url=github_url)
+    page = render_page(questions, map_data, svg_text, repo_root, out_dir, atlas_dir, forge=forge)
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / "quiz.html"
     path.write_text(page, encoding="utf-8")

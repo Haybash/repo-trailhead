@@ -1,10 +1,14 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "repo": {
     "name": "mixed",
     "commit": "<commit>",
     "dirty": false,
     "github_url": "https://github.com/example-org/weather-digest",
+    "forge": {
+      "kind": "github",
+      "url": "https://github.com/example-org/weather-digest"
+    },
     "readme": "README.md",
     "readme_intro": "Weather digest turns daily station readings into a one-page summary. It reads the CSV files in data/, cleans them and writes a report."
   },

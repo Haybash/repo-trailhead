@@ -37,8 +37,12 @@
   });
 
   var DATA = JSON.parse(document.getElementById("quiz-data").textContent);
-  /* GitHub Pages serves only docs/, so there files outside it link to GitHub (D24). */
-  var ON_PAGES = /\.github\.io$/.test(location.hostname);
+  /* Pages (GitHub or GitLab, any domain) serves only docs/, so a page served from a web
+     address links files outside it to the forge; opened as a file or from this machine's own
+     server (localhost, *.localhost, 127.x.x.x, 0.0.0.0, [::1]), in a clone, it keeps relative
+     paths (D24, D25). A LAN address counts as a web address. */
+  var ON_PAGES = location.protocol !== "file:" &&
+    !/^(localhost|.+\.localhost|127(\.\d{1,3}){3}|0\.0\.0\.0|\[::1\])$/.test(location.hostname);
   var NARROW = window.matchMedia("(max-width: 640px)");
   var ZOOM_PAD = 0.45;   /* at narrow widths, show this much of a box's width on each side of it */
   var ZOOM_PAD_Y = 0.6;  /* and this much of its height above and below it */

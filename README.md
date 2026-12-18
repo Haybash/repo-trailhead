@@ -93,6 +93,7 @@ The image follows the reader's light or dark mode. GitHub shows `map.html` as so
 as a page, so the link is most useful in a local clone or from a site that serves the folder. If
 the repo publishes `docs/` on GitHub Pages, link the image to the page's Pages address instead,
 as this README does; this repo's `docs/index.html` also sends the bare Pages address to the map.
+`trailhead pages` sets that up for you (see "Publish on Pages").
 Links inside the page are paths from the page's folder to the files, so they work in a clone and
 offline. Render the page where it will live: a page copied to another folder has broken links
 (`trailhead render` checks every link from the folder it writes to).
@@ -110,6 +111,7 @@ this repo's root:
 ./trailhead check <repo>   # every box must cite real files; no values in the text
 ./trailhead render <repo>  # check again, lay out, check the lines, write map.html and map.svg
 ./trailhead upgrade <repo> # bring a map from an older format version up to the current one
+./trailhead pages <repo>   # show, ask, then write the files that publish docs/ on GitHub or GitLab Pages
 ./trailhead quiz check <repo>   # prove every quiz answer from map.json and the tracked files
 ./trailhead quiz render <repo>  # check again, drop failing questions, write quiz.html, re-draw the map
 ```
@@ -135,6 +137,49 @@ also warn, once each, when the map was made at an older commit, naming the boxes
 changed or were removed since then (uncommitted changes included): those boxes may now describe their part wrongly.
 They also note the boxes no doc covers: no quote, no doc among their sources and no doc linking to
 their files. That never fails the check; it shows where the mapped repo's docs could say more.
+
+## Publish on Pages
+
+GitHub Pages and GitLab Pages can serve the repo's `docs/` folder, map and quiz included, as a
+website. `trailhead pages <repo>` writes the files that set this up. It shows each file as a diff
+first and asks before writing; `--check` only shows them, and `--yes` writes without asking (with
+no terminal and no `--yes`, it writes nothing). Through the agent, the repo-atlas skill offers the
+same step and writes only after you say yes. It never changes repo settings.
+
+- **GitHub:** writes `docs/.nojekyll`, so Pages serves `docs/` as it is, without Jekyll. Then turn
+  Pages on yourself: Settings > Pages > "Deploy from a branch", the default branch, `/docs`.
+- **GitLab** (gitlab.com or self-hosted): writes `.gitlab/trailhead-pages.yml`, a `pages` job that
+  publishes `docs/`, and adds one `include:` line for it to `.gitlab-ci.yml` (creating that file
+  if there is none). It never otherwise edits your CI file: if the line can't be added safely,
+  it says what to add by hand.
+- **Both:** adds `docs/index.html`, which sends the bare Pages address to the map, unless that
+  file exists or you pass `--no-index`.
+
+It stops, writing nothing, when the setup would clash with what the repo has: a `pages` job
+already, a GitHub workflow that deploys Pages, a Jekyll site in `docs/` (`docs/_config.yml`),
+tracked files in `public/`, or a map outside `docs/`. It warns when the map's commit isn't pushed: on Pages, links to files outside `docs/` go
+to the forge at that commit, so they are 404s until it is.
+
+For a self-hosted GitLab, name the server once per clone: `./trailhead scan <repo> --gitlab-host
+gitlab.example.com`. It is saved in the work folder (`.trailhead/gitlab-host.txt` by default), so
+later scans of that clone know it; a new `--gitlab-host` replaces the saved list. gitlab.com and
+github.com are known already.
+
+On Pages, or any web address, the page's links to files outside `docs/` go to the file on GitHub
+or GitLab at the map's commit. Opened as a file, or from this machine (`localhost`, `*.localhost`, `127.x.x.x`, `0.0.0.0`), every link stays a path
+(D24, D25).
+
+**A map made before this feature** needs no skill rerun. Update this repo (`git pull`,
+`./install.sh`), then for each mapped repo:
+
+```sh
+./trailhead scan    <repo>   # records the repo's host (add --gitlab-host for a self-hosted GitLab)
+./trailhead upgrade <repo>   # only if render reports an older format version
+./trailhead render  <repo>   # re-draws the page with GitHub or GitLab links
+./trailhead pages   <repo>   # the Pages files, after a yes
+```
+
+Then commit and push. Rerun the skill only when `check` or `render` says boxes are out of date.
 
 ## Development
 

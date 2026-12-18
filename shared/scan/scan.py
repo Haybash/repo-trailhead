@@ -16,7 +16,7 @@ import subprocess
 from pathlib import Path
 from urllib.parse import unquote
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 MAX_FILE_BYTES = 1_000_000
 MAX_CODE_LINES = 200
 MAIN_GUARD_TAIL_LINES = 40
@@ -57,8 +57,9 @@ class ScanError(Exception):
     """The target can't be scanned, for example because it isn't a git repository."""
 
 
-def scan_repo(repo: Path) -> dict:
-    """Return the facts about the git repository at `repo`.
+def scan_repo(repo: Path, gitlab_hosts: tuple[str, ...] = ()) -> dict:
+    """Return the facts about the git repository at `repo`. `gitlab_hosts` names self-hosted
+    GitLab servers (host names such as gitlab.example.com); gitlab.com is always known.
 
     Raises ScanError when `repo` isn't the root of a git work tree, or git fails.
     """
@@ -95,7 +96,7 @@ def scan_repo(repo: Path) -> dict:
 
     return {
         "schema_version": SCHEMA_VERSION,
-        "repo": _repo_info(root, tracked),
+        "repo": _repo_info(root, tracked, gitlab_hosts),
         "files": files,
         "folders": _folder_summary(tracked),
         "docs": docs,
@@ -183,7 +184,7 @@ def _tracked_paths(root: Path) -> list[str]:
     return sorted(p for p in output.split("\0") if p)
 
 
-def _repo_info(root: Path, tracked: set[str]) -> dict:
+def _repo_info(root: Path, tracked: set[str], gitlab_hosts: tuple[str, ...] = ()) -> dict:
     try:
         commit = _git(root, "rev-parse", "HEAD").strip()
     except ScanError:
@@ -192,6 +193,7 @@ def _repo_info(root: Path, tracked: set[str]) -> dict:
         status = _git(root, "status", "--porcelain", "--untracked-files=no").strip()
     except ScanError:
         status = ""
+    forge = _forge(root, gitlab_hosts)
     readme = _find_readme(tracked, "")
     intro = None
     if readme and Path(readme).suffix.lower() in MARKDOWN_EXTS | {".txt", ""}:
@@ -202,22 +204,47 @@ def _repo_info(root: Path, tracked: set[str]) -> dict:
         "name": root.name,
         "commit": commit,
         "dirty": bool(status),
-        "github_url": _github_url(root),
+        "github_url": forge["url"] if forge and forge["kind"] == "github" else None,
+        "forge": forge,
         "readme": readme,
         "readme_intro": intro,
     }
 
 
-def _github_url(root: Path) -> str | None:
-    """Return https://github.com/<owner>/<repo> for origin, without any credentials."""
+def _origin_url(root: Path) -> str | None:
     try:
-        url = _git(root, "remote", "get-url", "origin").strip()
+        return _git(root, "remote", "get-url", "origin").strip()
     except ScanError:
         return None
-    match = re.search(r"github\.com[:/]+([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$", url)
+
+
+# host and path of a remote URL: scheme://[user@]host[:port]/path or scp-like user@host:path
+_REMOTE_URL = re.compile(r"^(?:[a-z][a-z0-9+.-]*://)?(?:[^@/]*@)?([^/:]+)(?::\d+)?[:/]+(.+?)(?:\.git)?/*$", re.I)
+
+
+def _forge(root: Path, gitlab_hosts: tuple[str, ...]) -> dict | None:
+    """Return {"kind": "github" or "gitlab", "url": "https://<host>/<path>"} for origin, without
+    any credentials or port, or None when origin is on neither. GitHub means github.com; GitLab
+    means gitlab.com or one of `gitlab_hosts`. A GitLab path may hold subgroups."""
+    url = _origin_url(root)
+    return forge_from_remote(url, gitlab_hosts) if url else None
+
+
+def forge_from_remote(url: str, gitlab_hosts: tuple[str, ...] = ()) -> dict | None:
+    """The forge record (see _forge) for one remote URL, or None."""
+    match = _REMOTE_URL.match(url.strip())
     if not match:
         return None
-    return f"https://github.com/{match.group(1)}/{match.group(2)}"
+    host, path = match.group(1).lower(), match.group(2)
+    parts = path.split("/")
+    if any(not re.fullmatch(r"[A-Za-z0-9_.-]+", part) or part in (".", "..") for part in parts):
+        return None
+    if host == "github.com" and len(parts) == 2:
+        return {"kind": "github", "url": f"https://github.com/{path}"}
+    known = {"gitlab.com", *(h.strip().lower() for h in gitlab_hosts if h.strip())}
+    if host in known and len(parts) >= 2:
+        return {"kind": "gitlab", "url": f"https://{host}/{path}"}
+    return None
 
 
 # --- files and folders -----------------------------------------------------

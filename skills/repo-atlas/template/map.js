@@ -137,8 +137,12 @@
     return element;
   }
 
-  /* GitHub Pages serves only docs/, so there files outside it link to GitHub (D24). */
-  var ON_PAGES = /\.github\.io$/.test(location.hostname);
+  /* Pages (GitHub or GitLab, any domain) serves only docs/, so a page served from a web
+     address links files outside it to the forge; opened as a file or from this machine's own
+     server (localhost, *.localhost, 127.x.x.x, 0.0.0.0, [::1]), in a clone, it keeps relative
+     paths (D24, D25). A LAN address counts as a web address. */
+  var ON_PAGES = location.protocol !== "file:" &&
+    !/^(localhost|.+\.localhost|127(\.\d{1,3}){3}|0\.0\.0\.0|\[::1\])$/.test(location.hostname);
 
   function linkFor(path) {
     if (ON_PAGES && DATA.pages && DATA.pages[path]) return DATA.pages[path];

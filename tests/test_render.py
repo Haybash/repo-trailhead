@@ -1184,24 +1184,54 @@ class RenderUnitTest(unittest.TestCase):
             repo = Path(tmp)
             (repo / "src").mkdir()
             pages = render.pages_links(["README.md#setup", "src", "docs/guide.md", "docs"], repo,
-                                       "https://github.com/example-org/handbook", "abc123")
+                                       {"kind": "github", "url": "https://github.com/example-org/handbook"}, "abc123")
         self.assertEqual(pages, {
             "README.md#setup": "https://github.com/example-org/handbook/blob/abc123/README.md#setup",
             "src": "https://github.com/example-org/handbook/tree/abc123/src",
         })
 
-    def test_no_pages_links_without_github_or_commit(self) -> None:
-        self.assertEqual(render.pages_links(["README.md"], Path("/repo"), None, "abc123"), {})
-        self.assertEqual(render.pages_links(["README.md"], Path("/repo"), "https://github.com/o/r", None), {})
+    def test_gitlab_pages_links_use_the_dash_marker_and_subgroups(self) -> None:
+        """D25: GitLab links put /-/ before blob or tree, and keep subgroups in the path."""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            (repo / "src").mkdir()
+            pages = render.pages_links(["README.md#setup", "src", "docs/guide.md"], repo,
+                                       {"kind": "gitlab", "url": "https://git.example.com/team/sub/handbook"}, "abc123")
+        self.assertEqual(pages, {
+            "README.md#setup": "https://git.example.com/team/sub/handbook/-/blob/abc123/README.md#setup",
+            "src": "https://git.example.com/team/sub/handbook/-/tree/abc123/src",
+        })
 
-    def test_page_carries_pages_links_and_switches_only_on_github_io(self) -> None:
+    def test_repo_forge_reads_forge_or_an_older_github_url(self) -> None:
+        """facts.json version 2 has `forge`; a version 1 file has only `github_url`."""
+        gitlab = {"kind": "gitlab", "url": "https://gitlab.com/g/p"}
+        self.assertEqual(render.repo_forge({"forge": gitlab, "github_url": None}), gitlab)
+        self.assertEqual(render.repo_forge({"github_url": "https://github.com/o/r"}),
+                         {"kind": "github", "url": "https://github.com/o/r"})
+        self.assertIsNone(render.repo_forge({"forge": None, "github_url": None}))
+
+    def test_footer_links_the_commit_on_gitlab(self) -> None:
+        self.facts["repo"]["forge"] = {"kind": "gitlab", "url": "https://gitlab.com/g/p"}
+        self.map["repo"]["generated_on"] = "2026-12-18"
+        self.assertIn('href="https://gitlab.com/g/p/-/commit/' + "a" * 40 + '"',
+                      render.snapshot_html(self.map, self.facts))
+
+    def test_no_pages_links_without_a_forge_or_commit(self) -> None:
+        self.assertEqual(render.pages_links(["README.md"], Path("/repo"), None, "abc123"), {})
+        self.assertEqual(render.pages_links(["README.md"], Path("/repo"), {"kind": "github", "url": "https://github.com/o/r"}, None), {})
+
+    def test_page_carries_pages_links_and_switches_off_local_files(self) -> None:
+        """D25: the page uses the forge links when served from any web address, and keeps
+        paths when opened as a file or from localhost."""
         links = render.link_targets(self.map, Path("/repo"), Path("/repo/docs/repo-atlas"))
         pages = {"README.md": "https://github.com/example-org/handbook/blob/abc/README.md"}
         page = render.render_page(self.map, self.layout, self.facts, links, LUCIDE, pages=pages)
         data = json.loads(re.search(r'id="trailhead-data"[^>]*>(.*?)</script>', page, re.S).group(1))
         self.assertEqual(data["pages"], pages)
         self.assertEqual(data["links"], links)
-        self.assertIn("\\.github\\.io$", page)
+        self.assertIn('location.protocol !== "file:"', page)
+        self.assertIn("localhost|.+\\.localhost|127", page)
+        self.assertNotIn("github\\.io", page)
 
     def test_a_link_that_reaches_nothing_is_reported(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

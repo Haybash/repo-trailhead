@@ -24,7 +24,7 @@ called. Lists are sorted, so the same commit always gives the same file.
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "repo": {},
   "files": [],
   "folders": [],
@@ -36,7 +36,7 @@ called. Lists are sorted, so the same commit always gives the same file.
 
 | Field | Meaning |
 |---|---|
-| `schema_version` | Format version, currently 1. It changes only when the format does. |
+| `schema_version` | Format version, currently 2. It changes only when the format does. Version 2 added `repo.forge`. |
 | `repo` | Facts about the repository as a whole. |
 | `files` | Every tracked file, sorted by path. |
 | `folders` | Top-level and second-level folders, sorted by path. |
@@ -51,7 +51,8 @@ called. Lists are sorted, so the same commit always gives the same file.
 | `name` | string | Folder name of the repo root. |
 | `commit` | string or null | Full id of `HEAD`; null when the repo has no commit yet. |
 | `dirty` | bool | True when tracked files have uncommitted changes. The facts then describe the working tree, not exactly `commit`. |
-| `github_url` | string or null | `https://github.com/<owner>/<repo>` when the `origin` remote is on GitHub, with any credentials dropped; otherwise null. Used for the page footer's link to the commit, and for the GitHub links a page uses on GitHub Pages (D24); elsewhere file links are paths (D23). |
+| `github_url` | string or null | `https://github.com/<owner>/<repo>` when the `origin` remote is on GitHub, with any credentials dropped; otherwise null. Kept for older readers; `forge` replaces it. |
+| `forge` | object or null | `{"kind": "github" or "gitlab", "url": "https://<host>/<path>"}` for the `origin` remote, with any credentials and port dropped; null when origin is on neither. GitHub is github.com; GitLab is gitlab.com or a self-hosted server named with `trailhead scan --gitlab-host`. A GitLab path may hold subgroups. Used for the footer's commit link and the file links a page uses on Pages (D24, D25), and by `trailhead pages`. |
 | `readme` | string or null | Path of the top-level README (Markdown preferred). |
 | `readme_intro` | string or null | The README's first plain-text paragraph, inline Markdown removed, at most 600 characters. |
 

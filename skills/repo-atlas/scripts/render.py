@@ -68,13 +68,32 @@ def link_targets(map_data: dict, repo_root: Path, out_dir: Path) -> dict[str, st
     return links
 
 
-def pages_links(targets: list[str], repo_root: Path, github_url: str | None, commit: str | None) -> dict[str, str]:
+def repo_forge(facts_repo: dict) -> dict | None:
+    """The repo's forge record from facts.json's `repo`: its `forge` ({"kind": "github" or
+    "gitlab", "url": ""}), or, in an older facts.json that has none, its `github_url` as a
+    GitHub forge. None when the repo is on neither."""
+    forge = facts_repo.get("forge")
+    if isinstance(forge, dict) and forge.get("kind") in ("github", "gitlab") and forge.get("url"):
+        return forge
+    github = facts_repo.get("github_url")
+    return {"kind": "github", "url": github} if github else None
+
+
+def forge_url(forge: dict, kind: str, commit: str, path: str = "") -> str:
+    """The address of `path` at `commit` on the forge: `kind` is "blob" (a file), "tree" (a
+    folder) or "commit" (the commit itself, with no path). GitLab puts `/-/` before the kind."""
+    marker = "/-/" if forge["kind"] == "gitlab" else "/"
+    tail = f"/{quote(path)}" if path else ""
+    return f"{forge['url']}{marker}{kind}/{quote(commit)}{tail}"
+
+
+def pages_links(targets: list[str], repo_root: Path, forge: dict | None, commit: str | None) -> dict[str, str]:
     """Map each target in `targets` (a path, maybe with a `#heading`) that lies outside the
-    repo's `docs/` folder to its page on GitHub at `commit`: `/tree/` for a folder, `/blob/`
-    for a file. GitHub Pages serves only `docs/`, so the page uses these in place of its
-    relative links when served from `*.github.io` (D24). Empty when the repo isn't on GitHub
-    or the map names no commit."""
-    if not github_url or not commit:
+    repo's `docs/` folder to its page on the forge (GitHub or GitLab) at `commit`: `tree` for
+    a folder, `blob` for a file (forge_url). Pages serves only `docs/`, so the page uses these in
+    place of its relative links when it is served from a web address rather than opened as a
+    local file (D24, D25). Empty when the repo is on no known forge or the map names no commit."""
+    if not forge or not commit:
         return {}
     links = {}
     for target in sorted(set(targets)):
@@ -83,7 +102,7 @@ def pages_links(targets: list[str], repo_root: Path, github_url: str | None, com
             continue
         kind = "tree" if (repo_root / path).is_dir() else "blob"
         fragment = f"#{anchor}" if anchor else ""
-        links[target] = f"{github_url}/{kind}/{quote(commit)}/{quote(path.rstrip('/'))}{fragment}"
+        links[target] = forge_url(forge, kind, commit, path.rstrip("/")) + fragment
     return links
 
 
@@ -159,8 +178,8 @@ def snapshot_html(map_data: dict, facts: dict) -> str:
     if not commit:
         return f"Snapshot {when}"
     short = html.escape(commit[:7])
-    github = facts["repo"].get("github_url")
-    shown = f'<a href="{html.escape(github)}/commit/{html.escape(commit)}">{short}</a>' if github else short
+    forge = repo_forge(facts["repo"])
+    shown = f'<a href="{html.escape(forge_url(forge, "commit", commit))}">{short}</a>' if forge else short
     extra = " plus uncommitted changes" if facts["repo"].get("dirty") else ""
     return f"Snapshot of {shown}{extra}, {when}"
 
@@ -193,8 +212,8 @@ def quiz_link_html(link: str | None) -> str:
 
 
 def data_json(map_data: dict, layout: dict, links: dict[str, str], pages: dict[str, str] | None = None) -> str:
-    """The page's embedded data: `links` are the relative links, `pages` the GitHub links used
-    on GitHub Pages (pages_links). Every `<` is escaped, so no text can end the script."""
+    """The page's embedded data: `links` are the relative links, `pages` the forge links used
+    on Pages (pages_links). Every `<` is escaped, so no text can end the script."""
     text = json.dumps({"map": map_data, "layout": layout, "links": links, "pages": pages or {}},
                       ensure_ascii=False, separators=(",", ":"))
     return text.replace("<", "\\u003c")
@@ -235,7 +254,7 @@ def render_page(map_data: dict, layout: dict, facts: dict, links: dict[str, str]
                 pages: dict[str, str] | None = None) -> str:
     """Return the finished map.html text. `quiz` is the link to the repo's quiz page (see
     quiz_link); with None the page has no "Quiz me" link. `pages` holds the links the page uses
-    when served from GitHub Pages (pages_links)."""
+    when served from a web address, such as GitHub or GitLab Pages (pages_links)."""
     check_layout(map_data, layout)
     try:
         page = (template_dir / "map.html").read_text(encoding="utf-8")
@@ -497,13 +516,13 @@ def write_outputs(map_data: dict, layout: dict, facts: dict, repo_root: Path, ou
     """Write map.html and map.svg into `out_dir`; return their paths. Every file link is
     worked out from `out_dir`, and nothing is written if one doesn't reach its file there
     (map.svg has no file links). The page links to the repo's quiz page when it exists, and
-    carries GitHub links for files outside `docs/` to use on GitHub Pages (D24)."""
+    carries forge (GitHub or GitLab) links for files outside `docs/` to use on Pages (D24, D25)."""
     links = link_targets(map_data, repo_root, out_dir)
     broken = broken_links(links, repo_root, out_dir)
     if broken:
         raise RenderError(f"{len(broken)} file link(s) don't resolve from {out_dir}: {', '.join(broken)}; "
                           f"check that they are in {repo_root} and on disk")
-    pages = pages_links(list(links), repo_root, facts["repo"].get("github_url"), map_data["repo"].get("commit"))
+    pages = pages_links(list(links), repo_root, repo_forge(facts["repo"]), map_data["repo"].get("commit"))
     page = render_page(map_data, layout, facts, links, lucide_dir, quiz=quiz_link(repo_root, out_dir), pages=pages)
     image = render_svg(map_data, layout, lucide_dir)
     out_dir.mkdir(parents=True, exist_ok=True)

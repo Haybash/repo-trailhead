@@ -1,10 +1,11 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "repo": {
     "name": "code-only",
     "commit": "<commit>",
     "dirty": false,
     "github_url": null,
+    "forge": null,
     "readme": null,
     "readme_intro": null
   },

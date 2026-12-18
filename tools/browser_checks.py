@@ -8,8 +8,8 @@ card that hides what it shouldn't, arrows a hovered box shows, line checks) is a
 and the colour switch is tested: a choice overrides the system setting, is kept between visits,
 and "system" follows the system again. A quiz page built from the mixed fixture's bank, with
 one level grown past 10 questions, must ask exactly 10 of them per session (Q4). Served from
-a `*.github.io` address, its sources outside docs/ must link to GitHub, and opened as a file
-they must stay paths (D24).
+a web address (a custom Pages domain, not *.github.io), its sources outside docs/ must link to
+the forge, and opened as a file they must stay paths (D24, D25).
 
 Playwright is not a dependency of this repo (install it as tools/screenshots.py says), and these
 checks are not part of `python3 -m unittest discover -s tests`. Generated pages never use
@@ -192,26 +192,30 @@ class QuizSessionTest(unittest.TestCase):
 
 @NEEDS_BROWSER
 class PagesLinkTest(unittest.TestCase):
-    """D24: served from `*.github.io`, a source outside docs/ links to GitHub; opened as a file,
-    every source keeps its relative path."""
+    """D24, D25: served from any web address (here a custom Pages domain), a source outside
+    docs/ links to the forge (GitLab here); opened as a file or from localhost, every source
+    keeps its relative path."""
 
-    def source_links(self, pages_host: bool) -> list[str]:
+    def source_links(self, url: str | None) -> list[str]:
+        """The quiz's source links in one session, with the page served at `url`, or opened
+        as a file when `url` is None."""
         import test_render_quiz
         folder = Path(TMP.name) / "pages"
         folder.mkdir(exist_ok=True)
         page_text = test_render_quiz.render_quiz.render_page(
             test_render_quiz.good_bank()["questions"], test_render_quiz.MAP, test_render_quiz.SVG, folder,
             folder / "docs" / "repo-quiz", folder / "docs" / "repo-atlas",
-            github_url="https://github.com/example-org/pipeline")
+            forge={"kind": "gitlab", "url": "https://git.example.com/example-org/pipeline"})
         path = folder / "quiz.html"
         path.write_text(page_text, encoding="utf-8")
-        url = "https://example.github.io/pipeline/quiz.html" if pages_host else path.resolve().as_uri()
+        url = url or path.resolve().as_uri()
         with SYNC_PLAYWRIGHT() as playwright:
             browser = playwright.chromium.launch(headless=True)
             try:
                 page = browser.new_page()
-                page.route("https://example.github.io/**",
-                           lambda route: route.fulfill(body=page_text, content_type="text/html"))
+                for host in ("https://pages.example.com/**", "http://localhost:8000/**", "http://0.0.0.0:8000/**",
+                             "http://127.0.0.2:8000/**", "http://site.localhost:8000/**", "http://192.168.1.5:8000/**"):
+                    page.route(host, lambda route: route.fulfill(body=page_text, content_type="text/html"))
                 page.goto(url)
                 page.check('input[name="level"][value="contributor"]')
                 page.click("#start-form button[type=submit]")
@@ -224,15 +228,26 @@ class PagesLinkTest(unittest.TestCase):
                 browser.close()
         return links
 
-    def test_on_pages_sources_outside_docs_go_to_github(self) -> None:
-        links = self.source_links(pages_host=True)
-        self.assertTrue([url for url in links if url.startswith("https://github.com/example-org/pipeline/")])
+    def test_on_pages_sources_outside_docs_go_to_the_forge(self) -> None:
+        links = self.source_links("https://pages.example.com/pipeline/quiz.html")
+        self.assertTrue([url for url in links if url.startswith("https://git.example.com/example-org/pipeline/-/blob/")])
         self.assertFalse([url for url in links if url.startswith("../../")])
 
     def test_opened_as_a_file_every_source_stays_a_path(self) -> None:
-        links = self.source_links(pages_host=False)
+        links = self.source_links(None)
         self.assertTrue(links)
-        self.assertFalse([url for url in links if "github.com" in url])
+        self.assertFalse([url for url in links if "git.example.com" in url])
+
+    def test_from_this_machine_every_source_stays_a_path(self) -> None:
+        for host in ("localhost", "0.0.0.0", "127.0.0.2", "site.localhost"):
+            with self.subTest(host=host):
+                links = self.source_links(f"http://{host}:8000/docs/repo-quiz/quiz.html")
+                self.assertTrue(links)
+                self.assertFalse([url for url in links if "git.example.com" in url])
+
+    def test_a_lan_address_counts_as_a_web_address(self) -> None:
+        links = self.source_links("http://192.168.1.5:8000/docs/repo-quiz/quiz.html")
+        self.assertTrue([url for url in links if url.startswith("https://git.example.com/")])
 
 
 def main(argv: list[str]) -> int:

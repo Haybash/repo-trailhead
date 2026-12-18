@@ -9,6 +9,8 @@
                               run the line checks on every screen,
                               then draw the page       → <out>/map.html and <out>/map.svg
     trailhead upgrade <repo>  bring an older <out>/map.json up to the current format version
+    trailhead pages <repo>    show the files that publish docs/ (the map included) on GitHub
+                              or GitLab Pages, ask, then write them (pages_setup.py)
     trailhead quiz check <repo>
                               check <quiz>/quiz.json against <atlas>/map.json and the repo's
                               tracked files (repo-quiz; the quiz folder defaults to
@@ -54,6 +56,7 @@ sys.path.insert(0, str(HOME / "skills" / "repo-quiz" / "scripts"))
 import check_map
 import check_quiz
 import line_checks
+import pages_setup
 import render
 import render_quiz
 import scan
@@ -93,10 +96,28 @@ def _read_json(path: Path, hint: str) -> object:
         raise CommandError(f"{path} is not valid JSON: {err}{json_hint(text, err)}") from err
 
 
+def gitlab_hosts(args: argparse.Namespace) -> tuple[str, ...]:
+    """The self-hosted GitLab servers to know: each --gitlab-host, else the host names in
+    <work>/gitlab-host.txt (one per line, `#` comments). A scan with --gitlab-host replaces that
+    file, so later scans with the same work folder know them too."""
+    saved = _work_dir(args) / "gitlab-host.txt"
+    if args.gitlab_host:
+        try:
+            saved.parent.mkdir(parents=True, exist_ok=True)
+            saved.write_text("".join(f"{host}\n" for host in args.gitlab_host), encoding="utf-8")
+        except OSError as err:
+            raise CommandError(f"can't save the GitLab host in {saved}: {err}") from err
+        return tuple(args.gitlab_host)
+    if not saved.is_file():
+        return ()
+    lines = saved.read_text(encoding="utf-8").splitlines()
+    return tuple(line.split("#")[0].strip() for line in lines if line.split("#")[0].strip())
+
+
 def cmd_scan(args: argparse.Namespace) -> int:
     """Scan the repo and write facts.json into the work folder."""
     try:
-        facts = scan.scan_repo(args.repo)
+        facts = scan.scan_repo(args.repo, gitlab_hosts(args))
     except scan.ScanError as err:
         raise CommandError(str(err)) from err
     out = _work_dir(args) / "facts.json"
@@ -401,6 +422,53 @@ def cmd_upgrade(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_pages(args: argparse.Namespace) -> int:
+    """Plan the Pages setup (pages_setup.plan_pages), print it, and write it after a yes: asked
+    in a terminal, or given by --yes. With --check, or with no terminal and no --yes, nothing
+    is written. Returns 1 on a clash or when nothing was written for want of a yes, else 0.
+    Warns when the map's commit isn't pushed, since the page's forge links point at it."""
+    facts = _read_json(_work_dir(args) / "facts.json", "run `trailhead scan` first")
+    if not isinstance(facts, dict) or facts.get("schema_version", 0) < 2:
+        raise CommandError("facts.json is from an older trailhead, without the repo's host; run `trailhead scan` again")
+    out = _out_dir(args)
+    map_data = _read_json(out / "map.json", "make the map first (see the repo-atlas skill)")
+    try:
+        tracked = scan.tracked_paths(args.repo)
+        plan = pages_setup.plan_pages(args.repo, render.repo_forge(facts.get("repo", {})), out, tracked,
+                                      index=not args.no_index)
+    except scan.ScanError as err:
+        raise CommandError(str(err)) from err
+    except pages_setup.PagesError as err:
+        print(f"trailhead pages: {err}; nothing was written", file=sys.stderr)
+        return 1
+    print(pages_setup.describe(plan), end="")
+    if not pages_setup.commit_pushed(args.repo, map_commit(map_data)):
+        print("trailhead pages: warning: the map's commit isn't on any fetched remote branch; push it before the "
+              "site goes live, or the page's links to files outside docs/ are 404s", file=sys.stderr)
+    if args.check or not plan.changes:
+        return 0
+    if not args.yes:
+        if not sys.stdin.isatty():
+            print("trailhead pages: nothing was written: confirm with --yes, or run it in a terminal to be asked",
+                  file=sys.stderr)
+            return 1
+        try:
+            answer = input(f"Write these {len(plan.changes)} file(s) in {args.repo}? [y/N] ")
+        except (EOFError, KeyboardInterrupt):
+            answer = ""  # Ctrl-D or Ctrl-C at the question is a no
+            print(file=sys.stderr)
+        if answer.strip().lower() not in ("y", "yes"):
+            print("trailhead pages: nothing was written", file=sys.stderr)
+            return 1
+    try:
+        written = pages_setup.apply(plan, args.repo)
+    except pages_setup.PagesError as err:
+        raise CommandError(str(err)) from err
+    print(f"trailhead pages: wrote {', '.join(str(path) for path in written)}; commit and push them, then do "
+          "the steps marked \"by hand\" above", file=sys.stderr)
+    return 0
+
+
 def cmd_quiz_check(args: argparse.Namespace) -> int:
     """Check quiz.json against the atlas's map.json and the repo's tracked files (never
     facts.json, Q5); print each problem; return 1 if there are any. Warns, without failing, when
@@ -436,8 +504,8 @@ def cmd_quiz_render(args: argparse.Namespace) -> int:
     """Check quiz.json as `quiz check` does, drop the questions that fail (Q16) and write
     quiz.html next to it, showing the atlas's map.svg. Refuses, writing nothing, when the bank
     itself is broken (note, version, atlas or questions list), or when a level is left with no
-    questions. Lists every dropped question with its problems. Takes the repo's GitHub address
-    from facts.json, as the atlas does (D24); without facts.json the page links by path only.
+    questions. Lists every dropped question with its problems. Takes the repo's GitHub or GitLab
+    address from facts.json, as the atlas does (D24, D25); without facts.json the page links by path only.
     Then re-draws the atlas (redraw_atlas), so its page links to the quiz (Q2)."""
     atlas = args.atlas if args.atlas is not None else args.repo / "docs" / "repo-atlas"
     quiz_dir = args.out if args.out is not None else args.repo / "docs" / "repo-quiz"
@@ -447,7 +515,7 @@ def cmd_quiz_render(args: argparse.Namespace) -> int:
     quiz = _read_json(quiz_path, "write the question bank first (see the repo-quiz skill)")
     facts_path = _work_dir(args) / "facts.json"
     facts = _read_json(facts_path, "run `trailhead scan` first") if facts_path.is_file() else None
-    github_url = facts.get("repo", {}).get("github_url") if isinstance(facts, dict) else None
+    forge = render.repo_forge(facts.get("repo", {})) if isinstance(facts, dict) else None
     shape = check_quiz.map_shape_problems(map_data)
     if shape:
         raise CommandError(f"{atlas / 'map.json'} isn't a well-formed map ({'; '.join(shape)}); "
@@ -483,7 +551,7 @@ def cmd_quiz_render(args: argparse.Namespace) -> int:
         print(f"trailhead quiz render: note: {note}", file=sys.stderr)
     try:
         page = render_quiz.write_page(kept, map_data, svg_text, args.repo.resolve(), quiz_dir.resolve(),
-                                      atlas.resolve(), github_url=github_url)
+                                      atlas.resolve(), forge=forge)
     except render_quiz.QuizRenderError as err:
         raise CommandError(str(err)) from err
     print(f"trailhead quiz render: {page}", file=sys.stderr)
@@ -528,8 +596,11 @@ def build_parser() -> argparse.ArgumentParser:
         command.set_defaults(func=func, command_name=name)
         return command
 
-    add("scan", "collect facts about a repo into facts.json, and save the map already in the "
-        "output folder as the previous map", cmd_scan, with_out=True)
+    scan_command = add("scan", "collect facts about a repo into facts.json, and save the map already in the "
+                       "output folder as the previous map", cmd_scan, with_out=True)
+    scan_command.add_argument("--gitlab-host", action="append", metavar="HOST",
+                              help="a self-hosted GitLab server, such as gitlab.example.com (repeatable; "
+                              "replaces the list saved in <work>/gitlab-host.txt for later scans)")
     add("check", "check map.json against facts.json", cmd_check, with_out=True)
     render_command = add("render", "check the map, lay it out, run the line checks and write map.html "
                          "and map.svg", cmd_render, with_out=True)
@@ -539,6 +610,12 @@ def build_parser() -> argparse.ArgumentParser:
     render_command.add_argument("--draw-anyway", action="store_true",
                                 help="draw the page even when the line checks fail, with a warning")
     add("upgrade", "bring an older map.json up to the current format version", cmd_upgrade, with_out=True)
+    pages_command = add("pages", "show, ask, then write the files that publish docs/ on GitHub or GitLab Pages",
+                        cmd_pages, with_out=True)
+    pages_command.add_argument("--check", action="store_true", help="show the files and steps; write nothing")
+    pages_command.add_argument("--yes", action="store_true", help="write without asking")
+    pages_command.add_argument("--no-index", action="store_true",
+                               help="don't add docs/index.html, the redirect from the bare Pages address to the map")
 
     quiz = sub.add_parser("quiz", help="the scripted steps of repo-quiz")
     quiz_sub = quiz.add_subparsers(dest="quiz_command", required=True)

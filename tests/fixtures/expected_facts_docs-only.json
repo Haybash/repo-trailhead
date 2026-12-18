@@ -1,10 +1,11 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "repo": {
     "name": "docs-only",
     "commit": "<commit>",
     "dirty": false,
     "github_url": null,
+    "forge": null,
     "readme": "README.md",
     "readme_intro": "The Field Handbook explains how the volunteer team runs its weekend clean-ups. Start with the guide, then read how to contribute."
   },
