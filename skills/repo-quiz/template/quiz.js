@@ -37,6 +37,8 @@
   });
 
   var DATA = JSON.parse(document.getElementById("quiz-data").textContent);
+  /* GitHub Pages serves only docs/, so there files outside it link to GitHub (D24). */
+  var ON_PAGES = /\.github\.io$/.test(location.hostname);
   var NARROW = window.matchMedia("(max-width: 640px)");
   var ZOOM_PAD = 0.45;   /* at narrow widths, show this much of a box's width on each side of it */
   var ZOOM_PAD_Y = 0.6;  /* and this much of its height above and below it */
@@ -146,7 +148,7 @@
     sources.forEach(function (source) {
       var li = document.createElement("li");
       var link = document.createElement("a");
-      link.href = source.url;
+      link.href = (ON_PAGES && source.pages) || source.url;
       link.textContent = source.path;
       li.appendChild(link);
       list.appendChild(li);

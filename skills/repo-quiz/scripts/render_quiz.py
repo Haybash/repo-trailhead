@@ -19,6 +19,7 @@ from urllib.parse import quote
 from xml.etree import ElementTree
 
 from check_quiz import BOX_ANSWER_KINDS, LEVELS, SESSION_SIZE, map_boxes
+from render import pages_links
 
 TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "template"
 ATLAS_CSS = Path(__file__).resolve().parents[2] / "repo-atlas" / "template" / "map.css"
@@ -94,10 +95,22 @@ def source_link(path: str, repo_root: Path, out_dir: Path) -> str:
     return quote(Path(os.path.relpath(repo_root / path, out_dir)).as_posix())
 
 
-def page_questions(questions: list[dict], map_data: dict, repo_root: Path, out_dir: Path) -> list[dict]:
+def source_entry(path: str, repo_root: Path, out_dir: Path, pages: dict[str, str]) -> dict:
+    """One source as the page shows it: its path, relative `url` and, when it has one, `pages`."""
+    entry = {"path": path, "url": source_link(path, repo_root, out_dir)}
+    if path in pages:
+        entry["pages"] = pages[path]
+    return entry
+
+
+def page_questions(questions: list[dict], map_data: dict, repo_root: Path, out_dir: Path,
+                   github_url: str | None = None) -> list[dict]:
     """The questions as the page shows them: box options turned into box labels, sources into
     links, and the box to highlight on the picture (the question's box, or the top-screen box
-    holding it)."""
+    holding it). A source outside `docs/` in a repo on GitHub also gets `pages`, its GitHub link
+    at the map's commit, which the page uses when served from GitHub Pages (D24)."""
+    pages = pages_links([path for q in questions for path in q["sources"]], repo_root, github_url,
+                        map_data["repo"].get("commit"))
     boxes = map_boxes(map_data)
     tops = top_boxes(map_data)
     shown = []
@@ -115,7 +128,7 @@ def page_questions(questions: list[dict], map_data: dict, repo_root: Path, out_d
             "path_options": question["kind"] not in BOX_ANSWER_KINDS,
             "answer": question["answer"],
             "explain": question["explain"],
-            "sources": [{"path": path, "url": source_link(path, repo_root, out_dir)} for path in question["sources"]],
+            "sources": [source_entry(path, repo_root, out_dir, pages) for path in question["sources"]],
             "box": box.node["label"],
             "highlight": top,
             "inside": boxes[top].node["label"] if top != question["box_id"] else None,
@@ -155,15 +168,16 @@ def data_json(questions: list[dict], images: dict[str, str], width: float, heigh
 
 
 def render_page(questions: list[dict], map_data: dict, svg_text: str, repo_root: Path, out_dir: Path,
-                atlas_dir: Path, template_dir: Path = TEMPLATE_DIR) -> str:
-    """Return the finished quiz.html text for `questions`, which passed the check. Raises
+                atlas_dir: Path, template_dir: Path = TEMPLATE_DIR, github_url: str | None = None) -> str:
+    """Return the finished quiz.html text for `questions`, which passed the check. `github_url`
+    is the repo's GitHub address, for the links used on GitHub Pages (D24). Raises
     QuizRenderError when a level has none, or when map.svg lacks a box the questions need."""
     empty = empty_levels(questions)
     if empty:
         raise QuizRenderError(f"the {', '.join(empty)} level(s) have no questions, so there is no page to "
                               "write (Q16); add questions for every level and rerun the skill")
     width, height, boxes = box_positions(svg_text)
-    shown = page_questions(questions, map_data, repo_root, out_dir)
+    shown = page_questions(questions, map_data, repo_root, out_dir, github_url)
     missing = sorted({q["highlight"] for q in shown} - set(boxes))
     if missing:
         raise QuizRenderError(f"map.svg has no box for {', '.join(missing)}; re-draw the atlas with `trailhead render`")
@@ -191,9 +205,9 @@ def render_page(questions: list[dict], map_data: dict, svg_text: str, repo_root:
 
 
 def write_page(questions: list[dict], map_data: dict, svg_text: str, repo_root: Path, out_dir: Path,
-               atlas_dir: Path) -> Path:
+               atlas_dir: Path, github_url: str | None = None) -> Path:
     """Write quiz.html into `out_dir`; return its path. Nothing is written on a QuizRenderError."""
-    page = render_page(questions, map_data, svg_text, repo_root, out_dir, atlas_dir)
+    page = render_page(questions, map_data, svg_text, repo_root, out_dir, atlas_dir, github_url=github_url)
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / "quiz.html"
     path.write_text(page, encoding="utf-8")

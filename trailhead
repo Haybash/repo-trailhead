@@ -436,14 +436,18 @@ def cmd_quiz_render(args: argparse.Namespace) -> int:
     """Check quiz.json as `quiz check` does, drop the questions that fail (Q16) and write
     quiz.html next to it, showing the atlas's map.svg. Refuses, writing nothing, when the bank
     itself is broken (note, version, atlas or questions list), or when a level is left with no
-    questions. Lists every dropped question with its problems. Then re-draws the atlas
-    (redraw_atlas), so its page links to the quiz (Q2)."""
+    questions. Lists every dropped question with its problems. Takes the repo's GitHub address
+    from facts.json, as the atlas does (D24); without facts.json the page links by path only.
+    Then re-draws the atlas (redraw_atlas), so its page links to the quiz (Q2)."""
     atlas = args.atlas if args.atlas is not None else args.repo / "docs" / "repo-atlas"
     quiz_dir = args.out if args.out is not None else args.repo / "docs" / "repo-quiz"
     map_data = _read_json(atlas / "map.json", "the quiz is built from the repo's atlas: make the atlas first "
                           "(see the repo-atlas skill)")
     quiz_path = quiz_dir / "quiz.json"
     quiz = _read_json(quiz_path, "write the question bank first (see the repo-quiz skill)")
+    facts_path = _work_dir(args) / "facts.json"
+    facts = _read_json(facts_path, "run `trailhead scan` first") if facts_path.is_file() else None
+    github_url = facts.get("repo", {}).get("github_url") if isinstance(facts, dict) else None
     shape = check_quiz.map_shape_problems(map_data)
     if shape:
         raise CommandError(f"{atlas / 'map.json'} isn't a well-formed map ({'; '.join(shape)}); "
@@ -479,7 +483,7 @@ def cmd_quiz_render(args: argparse.Namespace) -> int:
         print(f"trailhead quiz render: note: {note}", file=sys.stderr)
     try:
         page = render_quiz.write_page(kept, map_data, svg_text, args.repo.resolve(), quiz_dir.resolve(),
-                                      atlas.resolve())
+                                      atlas.resolve(), github_url=github_url)
     except render_quiz.QuizRenderError as err:
         raise CommandError(str(err)) from err
     print(f"trailhead quiz render: {page}", file=sys.stderr)

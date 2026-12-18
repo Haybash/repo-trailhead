@@ -123,6 +123,20 @@ class RenderQuizTests(unittest.TestCase):
         self.assertEqual(questions["q-runner-doc"]["sources"], [{"path": "docs/running.md", "url": "../running.md"}])
         self.assertEqual(self.page_data()["atlas"], "../repo-atlas/map.html")
 
+    def test_sources_outside_docs_get_a_pages_link(self) -> None:
+        """D24: with a GitHub address, a source outside docs/ also carries its GitHub link at
+        the map's commit; a source inside docs/ doesn't, since Pages serves it."""
+        page = render_quiz.render_page(good_bank()["questions"], MAP, SVG, Path("/repo"),
+                                       Path("/repo/docs/repo-quiz"), Path("/repo/docs/repo-atlas"),
+                                       github_url="https://github.com/example-org/pipeline")
+        questions = {q["id"]: q for q in json.loads(DATA.search(page).group(1))["questions"]}
+        commit = render_quiz.quote(MAP["repo"]["commit"])  # the fixture's commit is a placeholder
+        clean = questions["q-clean-owner"]["sources"][0]
+        self.assertEqual(clean["path"], "src/pipeline/clean.py")
+        self.assertEqual(clean["url"], "../../src/pipeline/clean.py")
+        self.assertEqual(clean["pages"], f"https://github.com/example-org/pipeline/blob/{commit}/src/pipeline/clean.py")
+        self.assertNotIn("pages", questions["q-runner-doc"]["sources"][0])
+
     def test_repo_text_cannot_end_the_data_script(self) -> None:
         questions = copy.deepcopy(good_bank()["questions"])
         questions[0]["prompt"] = "</script><script>alert(1)</script>"

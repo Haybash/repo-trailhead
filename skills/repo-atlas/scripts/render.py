@@ -68,6 +68,25 @@ def link_targets(map_data: dict, repo_root: Path, out_dir: Path) -> dict[str, st
     return links
 
 
+def pages_links(targets: list[str], repo_root: Path, github_url: str | None, commit: str | None) -> dict[str, str]:
+    """Map each target in `targets` (a path, maybe with a `#heading`) that lies outside the
+    repo's `docs/` folder to its page on GitHub at `commit`: `/tree/` for a folder, `/blob/`
+    for a file. GitHub Pages serves only `docs/`, so the page uses these in place of its
+    relative links when served from `*.github.io` (D24). Empty when the repo isn't on GitHub
+    or the map names no commit."""
+    if not github_url or not commit:
+        return {}
+    links = {}
+    for target in sorted(set(targets)):
+        path, _, anchor = target.partition("#")
+        if path == "docs" or path.startswith("docs/"):
+            continue
+        kind = "tree" if (repo_root / path).is_dir() else "blob"
+        fragment = f"#{anchor}" if anchor else ""
+        links[target] = f"{github_url}/{kind}/{quote(commit)}/{quote(path.rstrip('/'))}{fragment}"
+    return links
+
+
 def broken_links(links: dict[str, str], repo_root: Path, out_dir: Path) -> list[str]:
     """The link targets whose URL, followed from `out_dir`, reaches no file or folder inside
     `repo_root`, in order."""
@@ -173,9 +192,10 @@ def quiz_link_html(link: str | None) -> str:
     return f'\n    <p class="quiz-link"><a href="{html.escape(link)}">Quiz me</a></p>'
 
 
-def data_json(map_data: dict, layout: dict, links: dict[str, str]) -> str:
-    """The page's embedded data. Every `<` is escaped, so no text can end the script."""
-    text = json.dumps({"map": map_data, "layout": layout, "links": links},
+def data_json(map_data: dict, layout: dict, links: dict[str, str], pages: dict[str, str] | None = None) -> str:
+    """The page's embedded data: `links` are the relative links, `pages` the GitHub links used
+    on GitHub Pages (pages_links). Every `<` is escaped, so no text can end the script."""
+    text = json.dumps({"map": map_data, "layout": layout, "links": links, "pages": pages or {}},
                       ensure_ascii=False, separators=(",", ":"))
     return text.replace("<", "\\u003c")
 
@@ -211,9 +231,11 @@ def check_layout(map_data: dict, layout: dict) -> None:
 
 
 def render_page(map_data: dict, layout: dict, facts: dict, links: dict[str, str],
-                lucide_dir: Path, template_dir: Path = TEMPLATE_DIR, quiz: str | None = None) -> str:
+                lucide_dir: Path, template_dir: Path = TEMPLATE_DIR, quiz: str | None = None,
+                pages: dict[str, str] | None = None) -> str:
     """Return the finished map.html text. `quiz` is the link to the repo's quiz page (see
-    quiz_link); with None the page has no "Quiz me" link."""
+    quiz_link); with None the page has no "Quiz me" link. `pages` holds the links the page uses
+    when served from GitHub Pages (pages_links)."""
     check_layout(map_data, layout)
     try:
         page = (template_dir / "map.html").read_text(encoding="utf-8")
@@ -233,7 +255,7 @@ def render_page(map_data: dict, layout: dict, facts: dict, links: dict[str, str]
         "ICONS": icon_symbols(icon_names(map_data), lucide_dir),
         "CSS": css,
         "JS": script,
-        "DATA": data_json(map_data, layout, links),
+        "DATA": data_json(map_data, layout, links, pages),
     }
     # One pass, so text from the repo can never be taken for a placeholder.
     return PLACEHOLDER.sub(lambda match: values[match.group(1)], page)
@@ -474,13 +496,15 @@ def write_outputs(map_data: dict, layout: dict, facts: dict, repo_root: Path, ou
                   lucide_dir: Path) -> tuple[Path, Path]:
     """Write map.html and map.svg into `out_dir`; return their paths. Every file link is
     worked out from `out_dir`, and nothing is written if one doesn't reach its file there
-    (map.svg has no file links). The page links to the repo's quiz page when it exists."""
+    (map.svg has no file links). The page links to the repo's quiz page when it exists, and
+    carries GitHub links for files outside `docs/` to use on GitHub Pages (D24)."""
     links = link_targets(map_data, repo_root, out_dir)
     broken = broken_links(links, repo_root, out_dir)
     if broken:
         raise RenderError(f"{len(broken)} file link(s) don't resolve from {out_dir}: {', '.join(broken)}; "
                           f"check that they are in {repo_root} and on disk")
-    page = render_page(map_data, layout, facts, links, lucide_dir, quiz=quiz_link(repo_root, out_dir))
+    pages = pages_links(list(links), repo_root, facts["repo"].get("github_url"), map_data["repo"].get("commit"))
+    page = render_page(map_data, layout, facts, links, lucide_dir, quiz=quiz_link(repo_root, out_dir), pages=pages)
     image = render_svg(map_data, layout, lucide_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     page_path, image_path = out_dir / "map.html", out_dir / "map.svg"

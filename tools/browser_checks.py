@@ -7,7 +7,9 @@ tools/screenshots.py reports (console errors, outside requests, text that overfl
 card that hides what it shouldn't, arrows a hovered box shows, line checks) is a failure here,
 and the colour switch is tested: a choice overrides the system setting, is kept between visits,
 and "system" follows the system again. A quiz page built from the mixed fixture's bank, with
-one level grown past 10 questions, must ask exactly 10 of them per session (Q4).
+one level grown past 10 questions, must ask exactly 10 of them per session (Q4). Served from
+a `*.github.io` address, its sources outside docs/ must link to GitHub, and opened as a file
+they must stay paths (D24).
 
 Playwright is not a dependency of this repo (install it as tools/screenshots.py says), and these
 checks are not part of `python3 -m unittest discover -s tests`. Generated pages never use
@@ -186,6 +188,51 @@ class QuizSessionTest(unittest.TestCase):
             self.assertEqual(asked, 10)
             self.assertTrue(summary)
             self.assertEqual(errors, [])
+
+
+@NEEDS_BROWSER
+class PagesLinkTest(unittest.TestCase):
+    """D24: served from `*.github.io`, a source outside docs/ links to GitHub; opened as a file,
+    every source keeps its relative path."""
+
+    def source_links(self, pages_host: bool) -> list[str]:
+        import test_render_quiz
+        folder = Path(TMP.name) / "pages"
+        folder.mkdir(exist_ok=True)
+        page_text = test_render_quiz.render_quiz.render_page(
+            test_render_quiz.good_bank()["questions"], test_render_quiz.MAP, test_render_quiz.SVG, folder,
+            folder / "docs" / "repo-quiz", folder / "docs" / "repo-atlas",
+            github_url="https://github.com/example-org/pipeline")
+        path = folder / "quiz.html"
+        path.write_text(page_text, encoding="utf-8")
+        url = "https://example.github.io/pipeline/quiz.html" if pages_host else path.resolve().as_uri()
+        with SYNC_PLAYWRIGHT() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            try:
+                page = browser.new_page()
+                page.route("https://example.github.io/**",
+                           lambda route: route.fulfill(body=page_text, content_type="text/html"))
+                page.goto(url)
+                page.check('input[name="level"][value="contributor"]')
+                page.click("#start-form button[type=submit]")
+                links = []
+                while page.is_visible("#ask"):
+                    page.click("#ask-options .option >> nth=0")
+                    links += page.eval_on_selector_all("#answer a[href]", "els => els.map(e => e.getAttribute('href'))")
+                    page.click("#answer-next")
+            finally:
+                browser.close()
+        return links
+
+    def test_on_pages_sources_outside_docs_go_to_github(self) -> None:
+        links = self.source_links(pages_host=True)
+        self.assertTrue([url for url in links if url.startswith("https://github.com/example-org/pipeline/")])
+        self.assertFalse([url for url in links if url.startswith("../../")])
+
+    def test_opened_as_a_file_every_source_stays_a_path(self) -> None:
+        links = self.source_links(pages_host=False)
+        self.assertTrue(links)
+        self.assertFalse([url for url in links if "github.com" in url])
 
 
 def main(argv: list[str]) -> int:

@@ -137,9 +137,17 @@
     return element;
   }
 
+  /* GitHub Pages serves only docs/, so there files outside it link to GitHub (D24). */
+  var ON_PAGES = /\.github\.io$/.test(location.hostname);
+
+  function linkFor(path) {
+    if (ON_PAGES && DATA.pages && DATA.pages[path]) return DATA.pages[path];
+    return (DATA.links && DATA.links[path]) || path;
+  }
+
   function sourceLink(path) {
     var a = pathText(make("a"), path);
-    a.href = (DATA.links && DATA.links[path]) || path;
+    a.href = linkFor(path);
     return a;
   }
 
@@ -438,7 +446,7 @@
     if (node.quote) {
       el.cardQuoteText.textContent = node.quote.text;
       el.cardQuoteLink.textContent = node.quote.source.split("#")[0];
-      el.cardQuoteLink.href = (DATA.links && DATA.links[node.quote.source]) || node.quote.source;
+      el.cardQuoteLink.href = linkFor(node.quote.source);
     }
 
     el.cardOpen.hidden = !hasSubmap(node);

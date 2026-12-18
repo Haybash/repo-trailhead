@@ -1149,6 +1149,32 @@ class RenderUnitTest(unittest.TestCase):
         self.assertEqual(links["docs/guide.md#safety-talk"], "../guide.md#safety-talk")
         self.assertFalse([url for url in links.values() if "github.com" in url])
 
+    def test_pages_links_go_to_github_only_outside_docs(self) -> None:
+        """D24: Pages serves only docs/, so a file outside it gets a GitHub link at the map's
+        commit (tree for a folder, blob for a file, anchor kept); files in docs/ keep none."""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            (repo / "src").mkdir()
+            pages = render.pages_links(["README.md#setup", "src", "docs/guide.md", "docs"], repo,
+                                       "https://github.com/example-org/handbook", "abc123")
+        self.assertEqual(pages, {
+            "README.md#setup": "https://github.com/example-org/handbook/blob/abc123/README.md#setup",
+            "src": "https://github.com/example-org/handbook/tree/abc123/src",
+        })
+
+    def test_no_pages_links_without_github_or_commit(self) -> None:
+        self.assertEqual(render.pages_links(["README.md"], Path("/repo"), None, "abc123"), {})
+        self.assertEqual(render.pages_links(["README.md"], Path("/repo"), "https://github.com/o/r", None), {})
+
+    def test_page_carries_pages_links_and_switches_only_on_github_io(self) -> None:
+        links = render.link_targets(self.map, Path("/repo"), Path("/repo/docs/repo-atlas"))
+        pages = {"README.md": "https://github.com/example-org/handbook/blob/abc/README.md"}
+        page = render.render_page(self.map, self.layout, self.facts, links, LUCIDE, pages=pages)
+        data = json.loads(re.search(r'id="trailhead-data"[^>]*>(.*?)</script>', page, re.S).group(1))
+        self.assertEqual(data["pages"], pages)
+        self.assertEqual(data["links"], links)
+        self.assertIn("\\.github\\.io$", page)
+
     def test_a_link_that_reaches_nothing_is_reported(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp) / "repo"

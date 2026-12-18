@@ -32,9 +32,9 @@ work and don't reopen a decision without new information.
   problems, using `line_checks.py`; with `--map`, its hover views too. `screenshots.py` runs the
   same checks.
 - `tools/browser_checks.py`: developer script that renders a few fixture maps, opens them in
-  Chromium and fails on any problem `screenshots.py` reports, a broken colour switch, or a quiz
-  session that doesn't ask exactly 10 questions. It needs Playwright too, and prints "skipped"
-  without it.
+  Chromium and fails on any problem `screenshots.py` reports, a broken colour switch, a quiz
+  session that doesn't ask exactly 10 questions, or quiz links that don't switch to GitHub on
+  Pages. It needs Playwright too, and prints "skipped" without it.
 - `tools/fixture_maps.py`: developer script that renders every fixture map, prints each view's
   measures and its hover views' totals and, with `--shots`, screenshots each page.
 
