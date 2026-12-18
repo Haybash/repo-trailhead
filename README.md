@@ -12,7 +12,7 @@ and it writes a short multiple-choice quiz about how the parts fit together, at 
 newcomer, contributor and maintainer. Every answer is checked against the map and the repo's
 files before it reaches the page.
 
-[![Map of this repo](docs/repo-atlas/map.svg)](docs/repo-atlas/map.html)
+[![Map of this repo](docs/repo-atlas/map.svg)](https://haybash.github.io/repo-trailhead/repo-atlas/map.html)
 
 Status: in development. The build plan is [docs/PLAN.md](docs/PLAN.md), and future tools are in
 [ROADMAP.md](ROADMAP.md).
@@ -89,9 +89,11 @@ use one, or pass `--work <folder> --out <folder>` to the commands below.
 
 The image follows the reader's light or dark mode. GitHub shows `map.html` as source code, not
 as a page, so the link is most useful in a local clone or from a site that serves the folder.
-Links inside the page are paths from the page's folder to the files, so they work in a clone and
-offline. Render the page where it will live: a page copied to another folder has broken links
-(`trailhead render` checks every link from the folder it writes to).
+If the repo publishes `docs/` on GitHub Pages, link the image to the page's Pages address
+instead, as this README does. Links inside the page are paths from the page's folder to the
+files, so they work in a clone and offline. Render the page where it will live: a page copied
+to another folder has broken links (`trailhead render` checks every link from the folder it
+writes to).
 
 ## Rebuild without AI
 
