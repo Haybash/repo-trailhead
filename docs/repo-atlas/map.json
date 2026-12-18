@@ -4,9 +4,9 @@
   "repo": {
     "name": "repo-trailhead",
     "purpose": "Tools that help someone new to a repository see its shape before its details",
-    "commit": "e55440273baafe99f8a4482a0a0d9221c23a1727",
+    "commit": "411cef3adc3ba3d1486585b89ef509261b5d83ff",
     "generated_on": "2026-12-18",
-    "drawn_by": "43fd3d7"
+    "drawn_by": "411cef3+changes"
   },
   "layout_type": "layered",
   "groups": [
@@ -138,7 +138,7 @@
       "folder": "trailhead",
       "icon": "terminal",
       "group": "start",
-      "purpose": "Runs the scripted steps scan, check, render, upgrade, pages and quiz, with no AI",
+      "purpose": "Rebuilds a map without AI: runs scan, check, render, upgrade, pages and quiz",
       "sources": [
         "trailhead"
       ]
@@ -149,7 +149,7 @@
       "icon": "folder-git-2",
       "group": "make",
       "outside": true,
-      "purpose": "The repository the user asks to map; the page is written back into it",
+      "purpose": "The repository the user asks to map; its output goes to docs/, and the map picture can show in its README",
       "sources": [
         "README.md"
       ]
@@ -190,7 +190,7 @@
       "folder": "check_map.py",
       "icon": "shield-check",
       "group": "draw",
-      "purpose": "Checks map.json against the facts: real files, no values, rerun rules",
+      "purpose": "Checks map.json against the facts: real files, no values, rerun rules; notes features that may be hard to find",
       "sources": [
         "skills/repo-atlas/scripts/check_map.py"
       ]
