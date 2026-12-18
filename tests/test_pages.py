@@ -94,6 +94,22 @@ class PlanTest(unittest.TestCase):
         self.assertIn('url=repo-atlas/map.html"', plan.changes[1].new)
         self.assertIn("Settings > Pages", plan.steps[0])
 
+    def test_pages_addresses(self) -> None:
+        """The likely Pages address of the map; none for a self-hosted GitLab."""
+        repo = pages_repo(self.parent)
+        cases = {
+            "https://github.com/Example-Org/handbook": "https://example-org.github.io/handbook/repo-atlas/map.html",
+            "https://github.com/someone/someone.github.io": "https://someone.github.io/repo-atlas/map.html",
+            "https://gitlab.com/team/sub/handbook": "https://team.gitlab.io/sub/handbook/repo-atlas/map.html",
+        }
+        for url, address in cases.items():
+            with self.subTest(url=url):
+                kind = "github" if "github" in url else "gitlab"
+                self.assertEqual(self.plan(repo, {"kind": kind, "url": url}).address, address)
+        plan = self.plan(repo, GITLAB)
+        self.assertIsNone(plan.address)
+        self.assertIn("pages address: unknown", pages_setup.describe(plan))
+
     def test_no_index_and_an_existing_index_is_kept(self) -> None:
         repo = pages_repo(self.parent, {"docs/index.html": "<p>home</p>\n"})
         self.assertEqual([c.path for c in self.plan(repo, GITHUB, index=False).changes], ["docs/.nojekyll"])

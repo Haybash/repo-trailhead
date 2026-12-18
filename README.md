@@ -159,7 +159,10 @@ same step and writes only after you say yes. It never changes repo settings.
   if there is none). It never otherwise edits your CI file: if the line can't be added safely,
   it says what to add by hand.
 - **Both:** adds `docs/index.html`, which sends the bare Pages address to the map, unless that
-  file exists or you pass `--no-index`.
+  file exists or you pass `--no-index`. It also prints the map's likely Pages address
+  (`https://<owner>.github.io/<repo>/...` or `https://<group>.gitlab.io/<project>/...`; on GitLab,
+  check it under Deploy > Pages). Through the agent, the skill then offers to point the README
+  picture's link at that address, after your yes.
 
 It stops, writing nothing, when the setup would clash with what the repo has: a `pages` job
 already, a GitHub workflow that deploys Pages, a Jekyll site in `docs/` (`docs/_config.yml`),

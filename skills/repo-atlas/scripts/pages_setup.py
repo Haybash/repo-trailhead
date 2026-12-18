@@ -79,6 +79,7 @@ class PagesPlan:
     left for the owner to do by hand."""
     kind: str
     changes: list[FileChange] = field(default_factory=list)
+    address: str | None = None
     notes: list[str] = field(default_factory=list)
     steps: list[str] = field(default_factory=list)
 
@@ -101,6 +102,9 @@ def plan_pages(repo_root: Path, forge: dict | None, atlas_dir: Path, tracked: li
     if not (atlas / "map.html").is_file():
         raise PagesError(f"there is no map page in {atlas_dir}; run `trailhead render` first")
     plan = PagesPlan(kind=forge["kind"])
+    base = pages_base(forge)
+    if base:
+        plan.address = base + quote(atlas.relative_to(docs).as_posix()) + "/map.html"
     if forge["kind"] == "github":
         _plan_github(plan, repo_root, tracked)
     else:
@@ -165,6 +169,22 @@ def _plan_gitlab(plan: PagesPlan, repo_root: Path, tracked: list[str]) -> None:
                       "site's address under Deploy > Pages; on a self-hosted GitLab, an admin must have "
                       "Pages turned on. If the project sets a custom CI file path, include "
                       "the job file from that file instead")
+
+
+def pages_base(forge: dict) -> str | None:
+    """The likely Pages address of the repo's docs/ folder, ending in "/": on GitHub
+    https://<owner>.github.io/<repo>/ (the root for a repo named <owner>.github.io), on gitlab.com
+    https://<group>.gitlab.io/<rest of the path>/ (a project may use a unique domain instead,
+    shown under Deploy > Pages). None for a self-hosted GitLab, whose Pages domain an admin sets."""
+    host, _, path = forge["url"].removeprefix("https://").partition("/")
+    first, _, rest = path.partition("/")
+    if forge["kind"] == "github" and host == "github.com":
+        site = f"{first.lower()}.github.io"
+    elif forge["kind"] == "gitlab" and host == "gitlab.com":
+        site = f"{first.lower()}.gitlab.io"
+    else:
+        return None
+    return f"https://{site}/" if rest.lower() == site else f"https://{site}/{rest}/"
 
 
 def include_ci(ci: str | None) -> str:
@@ -241,6 +261,11 @@ def describe(plan: PagesPlan) -> str:
         out.append(f"note: {note}\n")
     for step in plan.steps:
         out.append(f"by hand: {step}\n")
+    if plan.address:
+        check = " (check it under Deploy > Pages: a project may use a unique domain)" if plan.kind == "gitlab" else ""
+        out.append(f"pages address: {plan.address}{check}\n")
+    else:
+        out.append("pages address: unknown for this server; GitLab shows it under Deploy > Pages\n")
     return "".join(out)
 
 
