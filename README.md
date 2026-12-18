@@ -20,6 +20,9 @@ files before it reaches the page.
 [![Map of this repo](docs/repo-atlas/map.svg)](https://haybash.github.io/repo-trailhead/repo-atlas/map.html)
 <!-- trailhead:end -->
 
+*The block above is what [`trailhead readme`](docs/USAGE.md#links-at-the-top-of-the-readme) adds
+to the top of your repo's README.*
+
 ## Quick start
 
 You need Python 3.10+, Node 18+ and git. Clone this repo, then run `./install.sh` from its root:
