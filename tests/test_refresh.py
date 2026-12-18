@@ -163,6 +163,16 @@ class RefreshCommandTests(unittest.TestCase):
         self.assertIn("thing(s) to do", result.stderr)
         self.assertEqual(self.read_map()["nodes"], before["nodes"])
 
+    def test_committing_the_map_itself_makes_no_box_stale(self) -> None:
+        """The guides box cites docs/, which holds the map's own output: committing the map and
+        quiz must not make it look out of date."""
+        self.add_quiz()
+        self.refresh()
+        git(self.repo, "add", "docs")
+        git(self.repo, "commit", "-q", "-m", "Commit the map and the quiz")
+        result = self.refresh()
+        self.assertIn("verdict: up to date", result.stderr)
+
     def test_an_out_of_date_readme_block_is_named(self) -> None:
         readme = self.repo / "README.md"
         readme.write_text(readme.read_text("utf-8") + "\n" + "\n".join(

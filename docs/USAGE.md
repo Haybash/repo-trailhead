@@ -155,7 +155,7 @@ commit is re-drawn as it is, with a note; `check` still asks for a skill rerun.
   commit.
 - `check` and `render` warn when the map was made at an older commit, naming the boxes whose
   files changed or were removed since then (uncommitted changes included): those boxes may now
-  describe their part wrongly.
+  describe their part wrongly Changes to the map's and the quiz's own files don't count.
 - `render` notes the top-level folders and docs that no box covers: they were added since the
   map was made, and only a skill run can place them. (`check`, run by the skill, fails on them.)
 - `check` and `render` note the boxes no doc covers: no quote, no doc among their sources and no

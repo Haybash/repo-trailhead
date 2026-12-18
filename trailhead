@@ -192,10 +192,12 @@ def commit_warning(name: str, repo: Path, commit: object) -> str | None:
     return f"trailhead {name}: warning: map.json's repo.commit ({shown}) {found}. Rerun the skill to record the current commit"
 
 
-def stale_since(repo: Path, map_data: object, facts: object) -> dict[str, list[str]]:
+def stale_since(repo: Path, map_data: object, facts: object, out: Path) -> dict[str, list[str]]:
     """The boxes whose files changed or were removed since the map's commit, uncommitted changes
     included, each with those paths (check_map.stale_boxes); none when the map is of facts.json's
-    commit or what changed can't be told (commit_warning covers a commit the repo lacks)."""
+    commit or what changed can't be told (commit_warning covers a commit the repo lacks). Changes
+    to the map's own output folder `out` and to docs/repo-quiz don't count: committing the map
+    would otherwise make every box that cites docs/ look out of date."""
     if not isinstance(map_data, dict) or not isinstance(facts, dict):
         return {}
     commit = map_commit(map_data)
@@ -205,13 +207,19 @@ def stale_since(repo: Path, map_data: object, facts: object) -> dict[str, list[s
         changed = scan.changed_since(repo, commit)
     except scan.ScanError as err:
         raise CommandError(str(err)) from err
-    return check_map.stale_boxes(map_data, changed, facts) if changed is not None else {}
+    if changed is None:
+        return {}
+    outputs = [Path("docs") / "repo-quiz"]
+    if out.resolve().is_relative_to(repo.resolve()):
+        outputs.append(out.resolve().relative_to(repo.resolve()))
+    own = tuple(f"{folder.as_posix()}/" for folder in outputs)
+    return check_map.stale_boxes(map_data, [path for path in changed if not path.startswith(own)], facts)
 
 
-def stale_warning(name: str, repo: Path, map_data: object, facts: object) -> str | None:
+def stale_warning(name: str, repo: Path, map_data: object, facts: object, out: Path) -> str | None:
     """A warning for command `name` naming the boxes stale_since finds, or None when there are
     none. The map may describe those boxes wrongly."""
-    stale = stale_since(repo, map_data, facts)
+    stale = stale_since(repo, map_data, facts, out)
     if not stale:
         return None
     commit = map_commit(map_data)
@@ -298,7 +306,7 @@ def cmd_check(args: argparse.Namespace) -> int:
     map_path = _out_dir(args) / "map.json"
     map_data, facts, problems = _checked_map(args)
     for warning in (commit_warning("check", args.repo, map_commit(map_data)),
-                    stale_warning("check", args.repo, map_data, facts),
+                    stale_warning("check", args.repo, map_data, facts, _out_dir(args)),
                     doc_gap_note("check", map_data, facts),
                     hidden_feature_note("check", map_data, facts)):
         if warning:
@@ -472,7 +480,7 @@ def cmd_render(args: argparse.Namespace) -> int:
     map_path = out / "map.json"
     map_data, facts, problems = _checked_map(args, redraw=True)
     for warning in (commit_warning("render", args.repo, map_commit(map_data)),
-                    stale_warning("render", args.repo, map_data, facts),
+                    stale_warning("render", args.repo, map_data, facts, out),
                     new_area_note("render", map_data, facts),
                     doc_gap_note("render", map_data, facts),
                     hidden_feature_note("render", map_data, facts)):
@@ -800,7 +808,7 @@ def refresh_verdict(args: argparse.Namespace) -> list[str]:
     if commit_warning("refresh", args.repo, map_commit(map_data)):
         todo.append("the map's commit isn't on the history of HEAD (above): rerun the repo-atlas skill to record "
                     "the current one")
-    stale = stale_since(args.repo, map_data, facts)
+    stale = stale_since(args.repo, map_data, facts, _out_dir(args))
     if stale:
         todo.append(f"{len(stale)} box(es) may be out of date: {', '.join(sorted(stale))}. Rerun the repo-atlas skill "
                     "(\"update the map of this repo\"): it rewrites only these")

@@ -137,7 +137,8 @@ It reports every problem, one per line, and fails if there is any:
   rule holds.
   `scan`, `check` and `render` also warn, without failing, when `repo.commit` isn't on the
   history of the repo's HEAD or the repo doesn't hold it; `check` and `render` warn, naming the
-  boxes whose sources or quote doc changed or vanished, when `repo.commit` is older than
+  boxes whose sources or quote doc changed or vanished (changes to the map's and the quiz's
+  own output files aside), when `repo.commit` is older than
   facts.json's, and note, without failing, the boxes no doc covers: no quote, no Markdown doc
   among their sources and no doc in `facts.json` linking to their paths; and the documented
   features no box's label, purpose or quote names: level-2 sections of the top README and the
