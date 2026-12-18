@@ -897,15 +897,20 @@ function improveOrder(plan) {
    Row orders follow the flow: an arrow inside a row runs left to right, a box with only
    arrows out (a source, such as a data feed) starts its row and a box with only arrows in (a
    sink, such as a host) ends it. Only when no order does all that (a loop inside the row) is
-   the rule relaxed. */
+   the rule relaxed. When no candidate whose rows follow the flow keeps the line rules, the
+   search runs a second time with rows whose arrows may point left (sources still first and
+   sinks last), each such arrow counting against a candidate like one that points up; only
+   when that fails too do the wide views take the column fallback. */
 
 const ORDER_LIMIT = 2000; // most orders ranked by orderCost for one layering
 const SEARCH_BUDGET = 60; // most candidates drawn and measured for one screen
 
 /** The orders band `ids` may take in its row: the flow orders (see "Search"), or only the map
     order for a band no drawn arrow touches. `inside` are the drawn arrows inside the band,
-    `edges` every drawn arrow on the screen. */
-function flowOrders(ids, inside, edges) {
+    `edges` every drawn arrow on the screen. With `leftward`, arrows inside the row may also
+    point left: the orders keep sources first and sinks last, those whose arrows all point
+    right come first. */
+function flowOrders(ids, inside, edges, leftward = false) {
   const into = Object.fromEntries(ids.map((id) => [id, 0]));
   const out = Object.fromEntries(ids.map((id) => [id, 0]));
   for (const edge of edges) {
@@ -919,6 +924,10 @@ function flowOrders(ids, inside, edges) {
   const forward = (order) => inside.every((edge) => edge.from === edge.to || order.indexOf(edge.from) < order.indexOf(edge.to));
   const canonical = rowOrder(ids.slice().sort((a, b) => rank(a) - rank(b)), inside);
   const all = [canonical, ...reorders(ids).filter((order) => order.join() !== canonical.join())];
+  if (leftward) {
+    const options = all.filter(ranked);
+    return options.length ? [...options.filter(forward), ...options.filter((o) => !forward(o))] : all;
+  }
   for (const keep of [(o) => ranked(o) && forward(o), ranked]) {
     const options = all.filter(keep);
     if (options.length) return options;
@@ -927,8 +936,9 @@ function flowOrders(ids, inside, edges) {
 }
 
 /** What every wide candidate of `screen` shares: its bands (groups with boxes, in map order),
-    the arrows it draws, those inside each band, each band's row options and whether it spans. */
-function screenBase(screen) {
+    the arrows it draws, those inside each band, each band's row options (see flowOrders for
+    `leftward`) and whether it spans. */
+function screenBase(screen, leftward = false) {
   const bands = screen.groups
     .map((group) => ({ group, ids: screen.nodes.filter((node) => node.group === group.id).map((node) => node.id) }))
     .filter((band) => band.ids.length);
@@ -939,7 +949,7 @@ function screenBase(screen) {
   const inside = bands.map((_, b) => edges.filter((edge) => bandOf[edge.from] === b && bandOf[edge.to] === b));
   return {
     screen, bands, bandOf, edges, inside,
-    rowOptions: bands.map((band, b) => flowOrders(band.ids, inside[b], edges)),
+    rowOptions: bands.map((band, b) => flowOrders(band.ids, inside[b], edges, leftward)),
     spanning: bands.map((band) => spansAll(band.group)),
   };
 }
@@ -2334,6 +2344,12 @@ function scoreOf(screen, views) {
   return total;
 }
 
+/** How many drawn arrows inside a row of `plan` point left. */
+function leftArrows(plan) {
+  return plan.inside.reduce((sum, edges, b) => sum + edges.filter((edge) => edge.from !== edge.to
+    && plan.orders[b].indexOf(edge.to) < plan.orders[b].indexOf(edge.from)).length, 0);
+}
+
 /** Whether score `a` beats `b`: fewer line counts past their limits, then fewer in all, then
     fewer band crossings, then fewer bends; balance decides only between scores that tie on
     those, so a row leaves the centre only where that keeps an arrow straighter. */
@@ -2348,8 +2364,34 @@ function mapOrder(screen) {
   }));
 }
 
+/** The best of `best` (or null) and the first SEARCH_BUDGET wide candidates of `base`, drawn
+    at every level with their phone views (from `phone`) and scored. Each arrow inside a row
+    that points left adds one to `raw` in every wide view. When `best` is given (the second
+    search, on a base built with `leftward`), candidates whose row arrows all point right are
+    skipped: the first search drew those. */
+function searchRows(screen, base, phone, best) {
+  const leftward = best !== null;
+  let tried = 0;
+  for (const candidate of wideCandidates(base)) {
+    if (tried >= SEARCH_BUDGET) break;
+    const plan = candidatePlan(base, candidate);
+    if (!plan) continue;
+    const left = leftArrows(plan);
+    if (leftward && !left) continue;
+    tried += 1;
+    const wide = Object.fromEntries(LEVELS.map((level) => [level, rowsLayout(plan, screen, level)]));
+    const narrow = phone(readingOrder(screen, wide.compact), wide);
+    const score = scoreOf(screen, [...Object.values(wide), ...Object.values(narrow.views)]);
+    score.raw += left * LEVELS.length;
+    if (!best || better(score, best.score)) best = { wide, narrow, score, column: false };
+    if (score.raw === 0 && score.balance === 0) break;
+  }
+  return best;
+}
+
 /** Every view of one screen, before reveal routes: {wide, narrow, column, score}. Wide views
-    come from the search (see "Search"); when its best still breaks a line rule, or with
+    come from the search (see "Search"), run again with rows whose arrows may point left when
+    its best breaks a line rule; when the best still breaks one, or with
     `fallback`, from the column fallback, if that breaks fewer: the phone column drawn at wide
     box width, or the phone views themselves when that breaks fewer still. Balance never
     calls the fallback: it only ranks layouts that tie on the line rules. The phone views
@@ -2369,19 +2411,10 @@ function layoutScreen(screen, fallback) {
   };
   let best = null;
   if (!fallback) {
-    const base = screenBase(screen);
-    let tried = 0;
-    for (const candidate of wideCandidates(base)) {
-      if (tried >= SEARCH_BUDGET) break;
-      const plan = candidatePlan(base, candidate);
-      if (!plan) continue;
-      tried += 1;
-      const wide = Object.fromEntries(LEVELS.map((level) => [level, rowsLayout(plan, screen, level)]));
-      const narrow = phone(readingOrder(screen, wide.compact), wide);
-      const score = scoreOf(screen, [...Object.values(wide), ...Object.values(narrow.views)]);
-      if (!best || better(score, best.score)) best = { wide, narrow, score, column: false };
-      if (score.raw === 0 && score.balance === 0) break;
-    }
+    best = searchRows(screen, screenBase(screen), phone, null);
+    /* No candidate whose rows follow the flow keeps the line rules: try rows with arrows that
+       point left (see "Search"). */
+    if (best && best.score.over > 0) best = searchRows(screen, screenBase(screen, true), phone, best);
   }
   if (!best || best.score.over > 0) {
     const narrow = best ? best.narrow : phone(mapOrder(screen), null);

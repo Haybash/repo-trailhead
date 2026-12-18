@@ -283,14 +283,17 @@ Arrows are routed by these rules, in this order:
   corridor beside the rows between, or through a gate between two boxes. Phones stack one
   column with side lanes.
 - **Flow in a row.** Arrows inside a row point right. A box with only arrows out (a data
-  source) starts its row; a box with only arrows in (a host, a platform) ends it. A lane under a
-  row leaves and enters its boxes on the side facing its other end, so it passes under none of
-  their other arrows.
+  source) starts its row; a box with only arrows in (a host, a platform) ends it. Only when no
+  layout with every row pointing right keeps the line rules may a row point left (its sources
+  still first, its sinks last); each arrow that points left then counts against a layout like
+  a crossing. A lane under a row leaves and enters its boxes on the side facing its other end,
+  so it passes under none of their other arrows.
 - **Search, then fallback.** The layout tries the layerings and orders itself and keeps the
   one that best meets these rules at every level and both widths together. Flow reads top to
   bottom: an arrow that points up counts against a layout like a crossing, so a band sits above
-  the bands it feeds unless two bands feed each other. If even that breaks
-  a rule, the wide views use the phone column at wide box width when it breaks fewer, or the
+  the bands it feeds unless two bands feed each other. If even that breaks a rule, the search
+  runs again with rows that may point left (see "Flow in a row"). If that breaks a rule too,
+  the wide views use the phone column at wide box width when it breaks fewer, or the
   phone layout itself when that breaks fewer still (it is checked anyway, so the fallback never
   breaks a rule the phone keeps): clean lines, though a tall map may no longer fit one screen.
 - **Balance.** The drawing is no wider than its widest row: no row sticks out past it. Each

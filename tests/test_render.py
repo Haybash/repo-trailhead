@@ -19,8 +19,8 @@ import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 from urllib.parse import unquote
 
-from fixture_repos import (EXPECTED_LINE_PROBLEMS, FIXTURES, MAP_FIXTURES, ROOT, SHAPES, git, make_fixture_repo,
-                            make_map_fixture)
+from fixture_repos import (EXPECTED_LINE_PROBLEMS, FALLBACK_LINE_PROBLEMS, FIXTURES, MAP_FIXTURES, ROOT, SHAPES, git,
+                            make_fixture_repo, make_map_fixture)
 
 sys.path.insert(0, str(ROOT / "skills" / "repo-atlas" / "scripts"))
 import check_map
@@ -881,8 +881,27 @@ class ShapeFixtureTest(unittest.TestCase):
                 self.assertGreater(len(xs), 1)
                 self.assertEqual(line_checks.measure(view).spacing, 0)
 
+    def test_a_row_may_point_left_when_no_rightward_order_keeps_the_line_rules(self) -> None:
+        """In loop-back, the writer ends the ingest row and the review starts the publish row,
+        so with every row pointing right the writer's arrow down crosses the three arrows
+        rising into the ingest row. The second search turns the publish row round, review
+        under writer, and the wide views stay in rows rather than taking the column fallback."""
+        result, work, out = render_shape("loop-back", Path(self.tmp.name) / "loop-back")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("column fallback", result.stderr)
+        layout = json.loads((work / "layout.json").read_text("utf-8"))
+        map_data = json.loads((out / "map.json").read_text("utf-8"))
+        self.assertEqual([str(p) for p in line_checks.layout_problems(layout, map_data)], [])
+        for level, view in layout["screens"]["_root"]["wide"].items():
+            with self.subTest(level=level):
+                x = {box: view["nodes"][box]["x"] for box in ("review", "render", "export", "inbox", "writer")}
+                self.assertLess(x["export"], x["render"])
+                self.assertLess(x["render"], x["review"])
+                self.assertLess(x["inbox"], x["writer"])  # rows that can point right still do
+
     def test_the_column_fallback_passes_every_shape(self) -> None:
-        shapes = [name for name, (folder, _) in MAP_FIXTURES.items() if folder is None and name not in EXPECTED_LINE_PROBLEMS]
+        shapes = [name for name, (folder, _) in MAP_FIXTURES.items()
+                  if folder is None and name not in EXPECTED_LINE_PROBLEMS and name not in FALLBACK_LINE_PROBLEMS]
         for name in shapes:
             with self.subTest(shape=name):
                 result, work, out = render_shape(name, Path(self.tmp.name) / name, "--fallback-layout")
@@ -893,6 +912,15 @@ class ShapeFixtureTest(unittest.TestCase):
                 for screen_id, widths in layout["screens"].items():
                     xs = {box["x"] for box in widths["wide"]["compact"]["nodes"].values()}
                     self.assertEqual(len(xs), 1, f"{name} {screen_id}: one column")
+
+    def test_a_known_column_gap_still_shows(self) -> None:
+        """Each FALLBACK_LINE_PROBLEMS shape still breaks the line rules in the forced column,
+        as listed: when the column layout learns to keep them, the entry goes."""
+        for name, problem in FALLBACK_LINE_PROBLEMS.items():
+            with self.subTest(shape=name):
+                result, _, _ = render_shape(name, Path(self.tmp.name) / name, "--fallback-layout")
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn(problem, result.stdout)
 
     def test_a_band_with_no_arrows_keeps_the_wide_order_on_phones(self) -> None:
         # real-shape's rules band spans the map: at the Overview it draws no arrows

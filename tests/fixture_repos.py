@@ -93,6 +93,13 @@ MAP_FIXTURES: dict[str, tuple[str | None, Path]] = {
 EXPECTED_LINE_PROBLEMS: dict[str, tuple[str, ...]] = {
     "tangle": ("lines: top screen, narrow, Overview: crossings 9, limit 5, 4 over",),
 }
+# Line-check problems a shape shows only when its wide views are forced into the column
+# (--fallback-layout); its own layout keeps the line rules. "loop-back" (rows that point left
+# beat the column) puts four lanes beside the column's right side, with no room for their
+# labels between them: a known gap in the column layout, not in the rows.
+FALLBACK_LINE_PROBLEMS: dict[str, str] = {
+    "loop-back": "lines: top screen, wide, Overview: labels nearer another arrow 1, limit 0, 1 over",
+}
 
 
 def _screens(screen: dict) -> list[dict]:
