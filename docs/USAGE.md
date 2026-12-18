@@ -160,10 +160,11 @@ commit is re-drawn as it is, with a note; `check` still asks for a skill rerun.
   map was made, and only a skill run can place them. (`check`, run by the skill, fails on them.)
 - `check` and `render` note the boxes no doc covers: no quote, no doc among their sources and no
   doc linking to their files. That shows where the mapped repo's docs could say more.
-- They also note documented features that may be hard to find on the map: a section of the top
-  README, or the title of a doc a box cites, that no box's label, purpose or quote names (setup,
-  development, licence and archived sections are left out). That asks the reader to check that a
-  newcomer can find each one; naming it in a box is enough.
+- They also note documented features that may be hard to find on the map: a section or
+  subsection of the top README, or the title of a doc a box cites, that no box's label, purpose
+  or quote names (setup, development, licence and archived sections, and the subsections under
+  them, are left out). That asks the reader to check that a newcomer can find each one; naming
+  it in a box is enough.
 
 ## Links at the top of the README
 

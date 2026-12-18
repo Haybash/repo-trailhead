@@ -810,6 +810,32 @@ class HiddenFeatureTests(unittest.TestCase):
         data["skipped"] = data.get("skipped", []) + [{"path": "README.md", "reason": "test"}]
         self.assertEqual(check_map.hidden_features(data, skipped), [])
 
+    def test_a_nested_feature_cited_only_as_a_source_is_named(self) -> None:
+        facts = with_readme_sections(FACTS, "Using the tools")
+        readme = next(doc for doc in facts["docs"] if doc["path"] == "README.md")
+        readme["headings"].append({"level": 3, "text": "Optional templates"})
+        self.assertIn(("README.md", "Optional templates"), check_map.hidden_features(GOOD_MAP, facts))
+        data = copy.deepcopy(GOOD_MAP)
+        data["nodes"][0]["purpose"] = "Runs the digest, with optional templates for common tasks"
+        self.assertNotIn(("README.md", "Optional templates"), check_map.hidden_features(data, facts))
+        self.assertEqual(len(data["nodes"]), len(GOOD_MAP["nodes"]))
+
+    def test_nested_setup_steps_and_archived_headings_are_no_candidates(self) -> None:
+        facts = with_readme_sections(FACTS, "Installation", "Old exporter (archived)")
+        readme = next(doc for doc in facts["docs"] if doc["path"] == "README.md")
+        readme["headings"].insert(-1, {"level": 3, "text": "Homebrew formula"})
+        readme["headings"].append({"level": 3, "text": "Exporter queue"})
+        readme["headings"].append({"level": 2, "text": "Using it"})
+        readme["headings"].append({"level": 3, "text": "Legacy uploader"})
+        self.assertEqual(check_map.hidden_features(GOOD_MAP, facts), [("README.md", "Using it")])
+
+    def test_a_level_3_heading_outside_a_level_2_section_is_no_candidate(self) -> None:
+        facts = with_readme_sections(FACTS, "Using it")
+        readme = next(doc for doc in facts["docs"] if doc["path"] == "README.md")
+        readme["headings"].insert(0, {"level": 3, "text": "Frost alerts intro"})
+        readme["headings"] += [{"level": 1, "text": "Appendix"}, {"level": 3, "text": "Frost alerts appendix"}]
+        self.assertEqual(check_map.hidden_features(GOOD_MAP, facts), [("README.md", "Using it")])
+
     def test_a_malformed_map_gets_its_problem_list_not_a_crash(self) -> None:
         facts = with_readme_sections(FACTS, "Frost alerts by email")
         data = copy.deepcopy(GOOD_MAP)
