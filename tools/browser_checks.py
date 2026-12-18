@@ -11,7 +11,9 @@ one level grown past 10 questions, must ask exactly 10 of them per session (Q4).
 a web address (a custom Pages domain, not *.github.io), its sources outside docs/ must link to
 the forge, and opened as a file they must stay paths (D24, D25). The same holds for a map page
 scanned with `--gitlab-host` and rendered into docs/: on a Pages address its cards link folders
-to the self-hosted GitLab's /-/tree/ and files to /-/blob/ (TASK-22).
+to the self-hosted GitLab's /-/tree/ and files to /-/blob/ (TASK-22). The zoom bar works from
+the keyboard, scales boxes and arrows together on the top map and a sub-map, and its Fit fits
+the whole map on wide and narrow windows, after a resize too (TASK-24).
 
 Playwright is not a dependency of this repo (install it as tools/screenshots.py says), and these
 checks are not part of `python3 -m unittest discover -s tests`. Generated pages never use
@@ -251,6 +253,132 @@ class PagesLinkTest(unittest.TestCase):
     def test_a_lan_address_counts_as_a_web_address(self) -> None:
         links = self.source_links("http://192.168.1.5:8000/docs/repo-quiz/quiz.html")
         self.assertTrue([url for url in links if url.startswith("https://git.example.com/")])
+
+
+# Runs in the page: each box's and arrow's box relative to the map canvas, the zoom in use, and
+# where the canvas, its scroll area and the zoom bar sit in the window.
+ZOOM_JS = """() => {
+  const canvas = document.getElementById('map-canvas').getBoundingClientRect();
+  const rel = el => { const r = el.getBoundingClientRect();
+    return [r.left - canvas.left, r.top - canvas.top, r.width, r.height]; };
+  const box = el => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
+  return {
+    shapes: [...document.querySelectorAll('#map-canvas .node, #map-canvas .edge')].map(rel),
+    zoom: parseFloat(document.getElementById('map-canvas').style.zoom) || 1,
+    level: document.getElementById('zoom-level').textContent,
+    canvas: box(document.getElementById('map-canvas')),
+    scroller: box(document.querySelector('.map-scroll')),
+    bar: box(document.getElementById('zoom-bar')),
+    height: window.innerHeight,
+  };
+}"""
+
+
+@NEEDS_BROWSER
+class ZoomBarTest(unittest.TestCase):
+    """TASK-24: the zoom bar works from the keyboard, scales boxes and arrows together on the top
+    map and a sub-map, and Fit fits the whole map (or stops at a readable floor) on wide and
+    narrow windows, after a resize too, on a small and a large map, without covering the map."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.page_path = RENDERED["mixed"]
+        cls.submap = screenshots.submap_ids(screenshots.page_data(cls.page_path)["map"])[0]
+        cls.extra = {}
+        for name in ("tiny", "skill-run-a"):
+            with contextlib.redirect_stdout(io.StringIO()):
+                page, problems = fixture_maps.render_fixture(name, Path(TMP.name) / "zoom")
+            if page is None or problems:
+                raise AssertionError(f"{name} didn't render cleanly: {problems}")
+            cls.extra[name] = page
+        cls.manager = SYNC_PLAYWRIGHT()
+        cls.playwright = cls.manager.__enter__()
+        cls.browser = cls.playwright.chromium.launch(headless=True)
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.browser.close()
+        cls.manager.__exit__(None, None, None)
+
+    def open(self, width: int, hash_: str = ""):
+        """A new page `width` px wide showing the map at `hash_`."""
+        page = self.browser.new_page(viewport={"width": width, "height": 800})
+        self.addCleanup(page.close)
+        errors: list[str] = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        self.addCleanup(lambda: self.assertEqual(errors, []))
+        page.goto(self.page_path.resolve().as_uri() + hash_)
+        return page
+
+    def test_keys_zoom_in_and_reset(self) -> None:
+        page = self.open(1280)
+        before = page.evaluate(ZOOM_JS)
+        self.assertTrue(page.is_disabled("#zoom-reset"))
+        page.focus("#zoom-in")
+        page.keyboard.press("Enter")
+        after = page.evaluate(ZOOM_JS)
+        self.assertGreater(after["zoom"], before["zoom"])
+        self.assertEqual(after["level"], f"{round(after['zoom'] * 100)}%")
+        page.focus("#zoom-reset")
+        page.keyboard.press("Space")
+        self.assertEqual(page.evaluate(ZOOM_JS)["zoom"], before["zoom"])
+        for button in ("#zoom-out", "#zoom-in", "#zoom-fit", "#zoom-reset"):
+            name = page.eval_on_selector(button, "b => b.getAttribute('aria-label') || b.textContent")
+            self.assertTrue(name.strip(), button)
+
+    def test_boxes_and_arrows_scale_together(self) -> None:
+        for hash_ in ("", f"#{self.submap}/details"):
+            with self.subTest(screen=hash_ or "top"):
+                page = self.open(1280, hash_)
+                page.click("#zoom-out")
+                small = page.evaluate(ZOOM_JS)
+                for _ in range(3):
+                    page.click("#zoom-in")
+                big = page.evaluate(ZOOM_JS)
+                ratio = big["zoom"] / small["zoom"]
+                self.assertGreater(ratio, 1)
+                self.assertTrue(small["shapes"])
+                for one, two in zip(small["shapes"], big["shapes"]):
+                    for a, b in zip(one, two):
+                        self.assertAlmostEqual(a * ratio, b, delta=1.5)
+
+    def test_fit_fits_the_whole_map_or_stops_at_the_floor(self) -> None:
+        for width in (1280, 390):
+            with self.subTest(width=width):
+                page = self.open(width)
+                page.click("#zoom-fit")
+                self.assertEqual(page.get_attribute("#zoom-fit", "aria-pressed"), "true")
+                self.assert_fits(page.evaluate(ZOOM_JS))
+                page.set_viewport_size({"width": width * 3 // 4, "height": 600})
+                page.wait_for_timeout(100)
+                self.assert_fits(page.evaluate(ZOOM_JS))
+
+    def test_fit_on_a_small_and_a_large_map(self) -> None:
+        """tiny fits whole above the 50% floor on both widths; skill-run-a, on a phone, stops at
+        the floor and scrolls."""
+        for name, width, floor in (("tiny", 1280, False), ("tiny", 390, False), ("skill-run-a", 390, True)):
+            with self.subTest(map=name, width=width):
+                page = self.browser.new_page(viewport={"width": width, "height": 800})
+                self.addCleanup(page.close)
+                page.goto(self.extra[name].resolve().as_uri())
+                page.click("#zoom-fit")
+                view = page.evaluate(ZOOM_JS)
+                if floor:
+                    self.assertEqual(view["zoom"], 0.5)
+                    self.assertGreater(view["canvas"][3], view["height"])
+                else:
+                    self.assertGreater(view["zoom"], 0.5)
+                self.assert_fits(view)
+
+    def assert_fits(self, view: dict) -> None:
+        """The map is fully in its scroll area and the window, unless Fit stopped at 50%; the
+        zoom bar sits above the map, never over it."""
+        self.assertLessEqual(view["bar"][3], view["canvas"][1] + 1)
+        if view["zoom"] <= 0.5:
+            return
+        self.assertGreaterEqual(view["canvas"][0], view["scroller"][0] - 1)
+        self.assertLessEqual(view["canvas"][2], view["scroller"][2] + 1)
+        self.assertLessEqual(view["canvas"][3], view["height"] + 1)
 
 
 @NEEDS_BROWSER

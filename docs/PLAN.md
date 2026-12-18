@@ -132,7 +132,7 @@ repo-trailhead/
 │       └── template/
 │           ├── map.html       page shell with placeholders
 │           ├── map.css        the designed look
-│           └── map.js         depth switch, cards, breadcrumb, hash routing (no libraries)
+│           └── map.js         depth switch, zoom bar, cards, breadcrumb, hash routing (no libraries)
 ├── docs/
 │   ├── PLAN.md                this file
 │   ├── reference/             ai-workflow-map.pdf, the visual direction for M3 (git-ignored, local only)

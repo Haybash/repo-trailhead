@@ -1,5 +1,5 @@
 /* repo-atlas page: draws the current screen from precomputed positions and handles the
-   depth switch, colour switch, side card, breadcrumb, arrow focus and URL hash
+   depth switch, colour switch, zoom bar, side card, breadcrumb, arrow focus and URL hash
    (#[screen/]level[/box]).
    No libraries. All repo text is set with textContent, never parsed as HTML. */
 (function () {
@@ -47,6 +47,11 @@
   var SVG_NS = "http://www.w3.org/2000/svg";
   var MAX_BOX_SOURCES = 3;
   var MIN_FIT = 0.8;
+  /* Zoom bar steps. Fit never goes below MIN_READABLE (the map scrolls instead) nor above
+     MAX_FIT, so text stays readable either way. */
+  var ZOOM_STEPS = [0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
+  var MIN_READABLE = 0.5;
+  var MAX_FIT = 1.5;
   var FIT_MARGIN = 16;
   var SHEET_GAP = 16;
   var CUT_FADE = 32;  /* map.css's fade at a cut edge of the map */
@@ -58,6 +63,10 @@
   var screenOf = {};
   var hasOutside = false;
   var state = { screen: ROOT, level: "overview", card: null };
+  /* How the map is sized: "auto" (fitScale's gentle shrink, the default), "fit" (the whole
+     map in the window) or "fixed" (a zoom bar step, in scale). Kept across screens, not in
+     the URL. */
+  var view = { mode: "auto", scale: 1 };
 
   var el = {
     stage: document.getElementById("stage"),
@@ -78,7 +87,12 @@
     cardSources: document.getElementById("card-sources"),
     cardConnections: document.getElementById("card-connections"),
     cardConnectionsList: document.getElementById("card-connections-list"),
-    cardClose: document.getElementById("card-close")
+    cardClose: document.getElementById("card-close"),
+    zoomOut: document.getElementById("zoom-out"),
+    zoomIn: document.getElementById("zoom-in"),
+    zoomFit: document.getElementById("zoom-fit"),
+    zoomReset: document.getElementById("zoom-reset"),
+    zoomLevel: document.getElementById("zoom-level")
   };
 
   function indexScreen(screen, screenId) {
@@ -511,34 +525,85 @@
     if (target) target.focus();
   }
 
-  /* On wide screens, shrink the map a little (never below MIN_FIT) so more of it fits
-     the width left for it, beside the card when one is open. When that would also fit the
-     whole map above the bottom of the window, shrink to that, so the screen needs no
+  /* The scales at which the map just fits the scroll area's width and the window below the
+     scroll area's top: [byWidth, byHeight]. */
+  function room() {
+    var layout = currentLayout();
+    var top = el.scroller.getBoundingClientRect().top + window.scrollY;
+    return [el.scroller.clientWidth / layout.width,
+      (window.innerHeight - top - FIT_MARGIN) / layout.height];
+  }
+
+  /* The auto view, on wide screens: shrink the map a little (never below MIN_FIT) so more of
+     it fits the width left for it, beside the card when one is open. When that would also fit
+     the whole map above the bottom of the window, shrink to that, so the screen needs no
      scrolling. When the map doesn't fit beside a full-width card, the card takes its
-     narrowest column. A map still too wide scrolls inside its own column (never under the
-     card), faded at the edges it is cut at (markCut); revealBox then scrolls the selected
+     narrowest column (fitMap). A map still too wide scrolls inside its own column (never under
+     the card), faded at the edges it is cut at (markCut); revealBox then scrolls the selected
      box into view. */
   function fitScale() {
-    var layout = currentLayout();
-    var byWidth = el.scroller.clientWidth / layout.width;
-    var top = el.scroller.getBoundingClientRect().top + window.scrollY;
-    var byHeight = (window.innerHeight - top - FIT_MARGIN) / layout.height;
-    var scale = Math.min(1, byWidth);
-    if (Math.min(byWidth, byHeight) >= MIN_FIT) scale = Math.min(scale, byHeight);
+    var fits = room();
+    var scale = Math.min(1, fits[0]);
+    if (Math.min(fits[0], fits[1]) >= MIN_FIT) scale = Math.min(scale, fits[1]);
     return Math.max(MIN_FIT, scale);
   }
 
+  /* The fit view: the whole map in the room, kept between MIN_READABLE and MAX_FIT; a map
+     that needs less than MIN_READABLE scrolls instead. */
+  function wholeScale() {
+    var fits = room();
+    return Math.min(MAX_FIT, Math.max(MIN_READABLE, Math.min(fits[0], fits[1])));
+  }
+
+  /* The scale for the current view mode. Auto keeps phones at full size. */
+  function viewScale() {
+    if (view.mode === "fit") return wholeScale();
+    if (view.mode === "fixed") return view.scale;
+    return NARROW.matches ? 1 : fitScale();
+  }
+
+  /* Sizes the map for the current view mode with CSS zoom, which scales boxes, arrows, labels
+     and click targets together, and updates the zoom bar. Runs on every draw and resize. */
   function fitMap() {
     el.canvas.style.zoom = "";
     el.stage.classList.remove("has-narrow-card");
-    if (!NARROW.matches) {
-      var scale = fitScale();
-      if (state.card && scale * currentLayout().width > el.scroller.clientWidth + 1) {
-        el.stage.classList.add("has-narrow-card");
-        scale = fitScale();
-      }
-      if (scale < 1) el.canvas.style.zoom = String(scale);
+    var scale = viewScale();
+    if (!NARROW.matches && state.card && scale * currentLayout().width > el.scroller.clientWidth + 1) {
+      el.stage.classList.add("has-narrow-card");
+      scale = viewScale();
     }
+    if (scale !== 1) el.canvas.style.zoom = String(scale);
+    showZoom(scale);
+    markCut();
+  }
+
+  /* The zoom bar shows the scale in use; a step it can't go past is disabled. */
+  function showZoom(scale) {
+    var level = Math.round(scale * 100) + "%";
+    if (el.zoomLevel.textContent !== level) el.zoomLevel.textContent = level;  /* live region: speak changes only */
+    el.zoomOut.disabled = scale <= ZOOM_STEPS[0] + 0.001;
+    el.zoomIn.disabled = scale >= ZOOM_STEPS[ZOOM_STEPS.length - 1] - 0.001;
+    el.zoomFit.setAttribute("aria-pressed", String(view.mode === "fit"));
+    el.zoomReset.disabled = view.mode === "auto";
+  }
+
+  /* The next zoom step above (way 1) or below (way -1) the scale in use. */
+  function nextStep(way) {
+    var scale = parseFloat(el.canvas.style.zoom) || 1;
+    var steps = way > 0 ? ZOOM_STEPS : ZOOM_STEPS.slice().reverse();
+    for (var i = 0; i < steps.length; i++) {
+      if (way * (steps[i] - scale) > 0.001) return steps[i];
+    }
+    return steps[steps.length - 1];
+  }
+
+  /* Changes the view mode, keeping the visible part's horizontal middle in place. */
+  function setView(next) {
+    var s = el.scroller;
+    var middle = s.scrollWidth > 0 ? (s.scrollLeft + s.clientWidth / 2) / s.scrollWidth : 0.5;
+    view = next;
+    fitMap();
+    s.scrollLeft = Math.max(0, middle * s.scrollWidth - s.clientWidth / 2);
     markCut();
   }
 
@@ -614,6 +679,10 @@
     go({ screen: state.screen, level: event.target.value, card: state.card }, false);
   });
   el.cardClose.addEventListener("click", closeCard);
+  el.zoomIn.addEventListener("click", function () { setView({ mode: "fixed", scale: nextStep(1) }); });
+  el.zoomOut.addEventListener("click", function () { setView({ mode: "fixed", scale: nextStep(-1) }); });
+  el.zoomFit.addEventListener("click", function () { setView({ mode: "fit", scale: 1 }); });
+  el.zoomReset.addEventListener("click", function () { setView({ mode: "auto", scale: 1 }); });
   el.cardOpen.addEventListener("click", function (event) {
     event.preventDefault();
     go({ screen: state.card, level: state.level, card: null }, true);

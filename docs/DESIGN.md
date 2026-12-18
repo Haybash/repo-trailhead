@@ -353,6 +353,23 @@ Arrows are routed by these rules, in this order:
   where the browser refuses storage, it lasts until the page closes. The standalone `map.svg`
   picture follows the system setting only.
 
+### Zoom bar
+- A small pill toolbar in the header, right-aligned under the depth and colour switches (its own
+  full-width row on phones), so it never covers a box or takes height from the map: zoom out
+  (−), the size in use as a percentage, zoom in (+), Fit and Reset. Each is a real button with a
+  name for screen readers; 44px tall on phones and touch screens. The size is view-only CSS
+  `zoom` on the drawn map (D5), so boxes, arrows, labels and click targets scale together, and
+  browser zoom still works.
+- **Steps:** 50%, 67%, 80%, 90%, 100%, 110%, 125%, 150%, 175%, 200%. A button that can't go
+  further is disabled. Zooming keeps the horizontal middle of the visible part of the map in place.
+- **Fit** shows the whole map in the width beside the card and the window below the bar,
+  between 50% and 150%; a map that would need less than 50% stays at 50% and scrolls. It
+  is shown pressed, and refits on every resize and screen change. On phones it ignores the card's
+  bottom sheet, so part of the fitted map can sit under an open sheet.
+- **Reset** goes back to the usual size: the shrink-to-fit described under the side card on wide
+  screens, 100% on phones. The chosen size stays across screens until reset; it is not kept in
+  the URL or between visits.
+
 ### Side card
 - **Wide screens:** a column 320 to 380px wide beside the map, below the header, so the depth
   switch stays in view. The map moves aside into the remaining width and never runs under the

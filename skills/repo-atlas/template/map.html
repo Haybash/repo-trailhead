@@ -40,6 +40,13 @@ try { var theme = localStorage.getItem("trailhead-theme"); if (theme === "light"
     <input type="radio" name="theme" id="theme-dark" value="dark">
     <label for="theme-dark" title="Dark"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><span class="visually-hidden">Dark</span></label>
   </fieldset>
+  <div class="zoom-bar" id="zoom-bar" role="toolbar" aria-label="Map size">
+    <button type="button" id="zoom-out" aria-label="Zoom out" title="Zoom out"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+    <output id="zoom-level" aria-live="polite">100%</output>
+    <button type="button" id="zoom-in" aria-label="Zoom in" title="Zoom in"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+    <button type="button" id="zoom-fit" aria-pressed="false" title="Fit the whole map in the window">Fit</button>
+    <button type="button" id="zoom-reset" title="Back to the usual size">Reset</button>
+  </div>
   </div>
 </header>
 
