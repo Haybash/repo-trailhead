@@ -41,8 +41,10 @@ Open the repo you want to map in Claude Code and type:
 /repo-atlas
 ```
 
-This runs the skill by name; you can add the repo's path: `/repo-atlas ~/code/my-repo`. In
-VS Code with Copilot in agent mode, or in Claude Code, you can also ask in words:
+This runs the skill by name; you can add the repo's path: `/repo-atlas ~/code/my-repo`. With
+GitHub Copilot (VS Code agent mode or the Copilot CLI), type `/` in the chat box: if your
+version lists installed skills, pick `repo-atlas`; if not, name it in words: "use repo-atlas to
+map this repo". In either tool you can also just ask:
 
 > map this repo
 
@@ -52,7 +54,7 @@ shows structure, never values such as amounts, tokens or personal details.
 
 ## Quiz a repo
 
-Map the repo first (above). Then type `/repo-quiz`, or ask in words:
+Map the repo first (above). Then type `/repo-quiz` (in Copilot, as for the map above), or ask in words:
 
 > quiz this repo
 
