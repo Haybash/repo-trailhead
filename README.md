@@ -62,4 +62,5 @@ In the mapped repo:
 | [docs/DESIGN.md](docs/DESIGN.md) | The page's look and the line rules |
 | [ROADMAP.md](ROADMAP.md) | Future tools and known issues |
 
-Status: in development. The current version is in [VERSION](VERSION).
+Status: public beta. It works today, but commands and file formats may still change before 1.0.
+The current version is in [VERSION](VERSION).
