@@ -234,8 +234,28 @@ before `trailhead render`: `facts.json`'s `repo.forge` should then name the serv
 `render` draws a page into `docs/` with no known host, it warns that the page's links outside
 `docs/` would be 404s on Pages.
 
+Before you commit and push, add `.trailhead/` to the mapped repo's `.gitignore`:
+
+```sh
+echo ".trailhead/" >> .gitignore
+```
+
+That folder holds working files (`facts.json`, `layout.json`, `previous.json` and, for a
+self-hosted GitLab, `gitlab-host.txt`). Pages doesn't need them: the published map and quiz
+are the files under `docs/`. Keep the folder in your clone, so later runs can use it.
+
 After publishing, open the map on its Pages address and follow one folder link and one file
 link: both should open the repo on GitHub or GitLab. GitLab's own access rules still apply.
+
+After you publish an update, a normal visit may still show the old map or quiz for a while.
+Pages lets browsers cache pages: for example, GitHub Pages sends `Cache-Control: max-age=600`,
+so a browser can reuse its saved copy for up to 10 minutes from when it saved it. A deployment
+doesn't clear that copy, and an open tab never updates by itself. A hard refresh (Ctrl+Shift+R,
+or Cmd+Shift+R on a Mac) fetches the new page: if it shows the update, the deployment worked.
+If you run the server or a proxy in front of it, you can serve the map and quiz HTML with
+`Cache-Control: no-cache` and keep the `ETag` header. Browsers then check for a newer version
+before using their saved copy. Test it with a normal reload after the next update. trailhead
+never changes hosting settings.
 
 On Pages, or any web address, the page's links to files outside `docs/` go to the file on GitHub
 or GitLab at the map's commit. Opened as a file, or from this machine (`localhost`,
