@@ -634,7 +634,7 @@ class BalanceTest(unittest.TestCase):
     unless a straight arrow holds it where it is."""
 
     def test_rows_are_centred_under_the_map(self) -> None:
-        """skill-run-c is shaped like the IBKR map: the search once put its episode and publish
+        """skill-run-c is shaped like the private repo's map: the search once put its episode and publish
         rows under the right half, and their sub-maps' rows out past the widest row."""
         data = json.loads((SHAPES / "skill-run-c.json").read_text("utf-8"))
         layout = layout_of(data, "balance")

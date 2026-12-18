@@ -112,12 +112,12 @@ The format and the check's rules are in
 | QM2 | Page | `trailhead quiz render` makes a working page from a fixture bank: level pick, 10 questions, answer panel with highlighted box, end summary, light and dark, 1280 and 390 px. At 390 px the map picture zooms to the highlighted box and its neighbours, so the box is readable. Screenshots reviewed as for the atlas. |
 | QM3 | Skill | `SKILL.md` written; installed for Claude Code and Copilot; the atlas page links to the quiz. |
 | QM4 | First run: this repo | A skill run on repo-trailhead with no hand edits. The owner takes the quiz at each level and notes bad questions; fixes go into the skill, not the bank. |
-| QM5 | Second run: IBKR | The same, on the IBKR repo, kept local and private (see Risks). |
+| QM5 | Second run: the private test repo | The same, on the private test repo, kept local and private (see Risks). |
 | QM6 | Pages | Links outside `docs/` go to GitHub when served from Pages (D24, in `docs/PLAN.md`). Then the owner makes this repo public and turns Pages on, and it serves the atlas and quiz. |
 
 ## Risks
 
-- **Private repos on Pages.** A Pages site is public by default. The IBKR atlas and quiz stay
+- **Private repos on Pages.** A Pages site is public by default. The private test repo's atlas and quiz stay
   local even though D10 keeps values out; only a repo the owner makes public goes on Pages, and
   only the owner turns Pages on.
 - **Links on Pages.** Pages serves only `/docs`, so links to files outside it would break there.

@@ -6,7 +6,7 @@ Future tools and features, listed only. None of these are built in the MVP, whic
 | Tool or feature | Idea | Reuses |
 |---|---|---|
 | repo-quiz | A quiz page that teaches a repo's structure, built from its atlas. Planned in [docs/QUIZ-PLAN.md](docs/QUIZ-PLAN.md). | scanner, `map.json`, `map.svg` |
-| Independent reviewer | Runs after `check_map.py` passes and before rendering. A script sends `facts.json` and `map.json` to a different model family through the Codex command line, and gets back a list of problems. It checks for missing parts, edges the facts don't support, and names a newcomer wouldn't recognise. One variant reads only the map, answers questions about the repo, then checks those answers against the facts. If Codex isn't available, a fresh Claude subagent does the review instead, and the result is labelled as weaker. The agent makes one round of fixes, and anything still disputed goes to the owner. Before building it, the owner must approve sending file paths and doc headings to OpenAI. Decide after M6 whether the IBKR map's grouping needs it. | `facts.json`, `map.json`, quiz machinery |
+| Independent reviewer | Runs after `check_map.py` passes and before rendering. A script sends `facts.json` and `map.json` to a different model family through the Codex command line, and gets back a list of problems. It checks for missing parts, edges the facts don't support, and names a newcomer wouldn't recognise. One variant reads only the map, answers questions about the repo, then checks those answers against the facts. If Codex isn't available, a fresh Claude subagent does the review instead, and the result is labelled as weaker. The agent makes one round of fixes, and anything still disputed goes to the owner. Before building it, the owner must approve sending file paths and doc headings to OpenAI. Decide after M6 whether the private repo's map's grouping needs it. | `facts.json`, `map.json`, quiz machinery |
 | Reading path | A suggested order for reading the repo's docs, starting from the map. | `map.json`, doc link graph |
 | Glossary | Repo-specific terms with where each is defined. | scanner |
 | More layout types | Pipeline and hub-and-spoke, added when a real repo doesn't fit "layered". | layout step |
@@ -38,7 +38,7 @@ Future tools and features, listed only. None of these are built in the MVP, whic
   band. When that would make the row wider than the widest row allowed, or the row has one
   box, the arrow may still cross the band just inside its edge, which rule 3 allows (scored,
   reported, never fatal). Scoring reveal routes in the layout search would catch the rest, but
-  when tried on IBKR it made layout about 10 times slower (2 s to 19 s) and the test suite 49 s
+  when tried on the private test repo it made layout about 10 times slower (2 s to 19 s) and the test suite 49 s
   to 227 s, and added bends.
 - **Box heights are estimates.** Text height is estimated from character widths set
   generously for fallback fonts, so some boxes keep about one spare line.
