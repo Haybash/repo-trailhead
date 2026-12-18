@@ -20,8 +20,8 @@ files before it reaches the page.
 [![Map of this repo](docs/repo-atlas/map.svg)](https://haybash.github.io/repo-trailhead/repo-atlas/map.html)
 <!-- trailhead:end -->
 
-*The block above is what [`trailhead readme`](docs/USAGE.md#links-at-the-top-of-the-readme) adds
-to the top of your repo's README.*
+*The block above shows how your repo's README links to its map and quiz once trailhead is
+[deployed to your repo](docs/USAGE.md#links-at-the-top-of-the-readme).*
 
 ## Quick start
 
