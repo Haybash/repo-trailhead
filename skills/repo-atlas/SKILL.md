@@ -53,7 +53,11 @@ suggest the change. Every `map.json` starts with the `note` field from the forma
    user for the server's host name and run `trailhead scan REPO --gitlab-host HOST` now, before
    rendering: a page drawn without it has no links for Pages (render warns about this). Check
    that `repo.forge` then names the host.
-2. Find the repo's purpose in one line, in the README's own words where possible.
+2. Find the repo's purpose in one line, in the README's own words where possible. Then list the
+   distinct things a user can do with it, from the README's sections and the docs it links to
+   (for example "publish the map on Pages", "quiz a newcomer"). Leave out setup, development,
+   licence and anything the docs call archived or old. You check this list in "Judging the
+   grouping": it says what the map must make findable, not which boxes to draw.
 3. Choose the top-level boxes by what each part is for, seen from the reader's side. Merge folders
    that serve one purpose. Split a folder only when it does two unrelated jobs.
 4. Use at most 9 boxes per screen; fewer is better for a small repo. When more parts matter, nest
@@ -93,6 +97,8 @@ suggest the change. Every `map.json` starts with the `note` field from the forma
     summarise the boxes in a few lines. If it reports line problems, follow the next section.
     If `check` or `render` notes boxes no doc covers, list them in your report and suggest
     where the repo's docs could describe or link them; don't change the map for it.
+    If they note documented features that may be hard to find, judge each one as "Judging the
+    grouping" says, and list in your report the ones you left as they are, with why.
 12. Offer to show the map in the repo's top README. If the README already links `map.svg`,
     skip this step. Otherwise ask the user, and only if they agree, add this line near the top
     of the README, with paths from the README's folder to the output folder:
@@ -200,6 +206,13 @@ Before running the check, read your boxes as the newcomer would:
 - Is anything the repo's own docs call archived, old or superseded shown as a main part? Put it
   in `skipped`, or in one small "Archive" box if a newcomer needs to know it exists.
 - Is every edge backed by a fact you can point to?
+- Can the newcomer find each thing on your list from step 2? For each, name the box whose
+  label, purpose or quote says it, or the sub-map that shows it. A path in `sources` alone
+  doesn't count: nobody sees it until they open the card. When one is hidden, say it in the
+  purpose of the box that holds it; give it its own box or a sub-map only when it is a separate
+  part a user reaches on its own, and only within the box limits. Don't add a box for every
+  section or doc. On a rerun, the rerun rules still hold: change the wording of a box whose
+  files didn't change only if the user agrees.
 
 ## Structure, never values
 

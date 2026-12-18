@@ -143,6 +143,10 @@ also warn, once each, when the map was made at an older commit, naming the boxes
 changed or were removed since then (uncommitted changes included): those boxes may now describe their part wrongly.
 They also note the boxes no doc covers: no quote, no doc among their sources and no doc linking to
 their files. That never fails the check; it shows where the mapped repo's docs could say more.
+And they note documented features that may be hard to find on the map: a section of the top
+README, or the title of a doc a box cites, that no box's label, purpose or quote names (setup,
+development, licence and archived sections are left out). That never fails either: it asks the
+reader to check that a newcomer can find each one, and naming it in a box is enough.
 
 ## Publish on Pages
 

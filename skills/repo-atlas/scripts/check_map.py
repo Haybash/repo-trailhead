@@ -39,6 +39,13 @@ STOP_WORDS = frozenset(
     "each every then plus than not but you your our their they them there here what when where "
     "which who how all any also only".split()
 )
+# README sections every repo has, which name no feature of its own (hidden_features).
+GENERIC_SECTIONS = frozenset(
+    "requirement prerequisite install installation setup getting started development develop contributing "
+    "contribute contributor license licence test testing changelog acknowledgement credit support faq "
+    "table content about overview introduction background status roadmap".split()
+)
+ARCHIVED = re.compile(r"\b(?:archived?|old|legacy|deprecated|superseded|obsolete)\b", re.IGNORECASE)
 TONES = range(1, 7)
 EDGE_KINDS = ("flow", "uses", "optional")
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
@@ -158,6 +165,44 @@ def undocumented_boxes(map_data: dict, facts: dict) -> list[str]:
 
     return [box_id for box_id, (_, node) in _boxes(map_data).items()
             if not node.get("outside") and not covered(node)]
+
+
+def hidden_features(map_data: dict, facts: dict) -> list[tuple[str, str]]:
+    """Documented features the map may cite without showing, as (doc path, heading) pairs, in
+    doc order: an advisory for the reader to judge, not a problem (TASK-23). A candidate is a
+    level-2 section of the top README, or the title of a doc a box cites (in `sources` or as
+    its quote's doc). Generic sections (install, development, license and the like), headings
+    marked archived or old, and docs in `skipped` are no candidates. A candidate counts as
+    shown when one box's label, purpose or quote holds at least half of its words (_words):
+    naming it is enough, it needs no box of its own."""
+    boxes = [node for _, node in _boxes(map_data).values()]
+
+    def visible(node: dict) -> str:
+        quote = node.get("quote") if isinstance(node.get("quote"), dict) else {}
+        return " ".join(t for t in (node.get("label"), node.get("purpose"), quote.get("text")) if _is_text(t))
+
+    shown = [_words(visible(n)) for n in boxes]
+    cited = {_clean_path(path.partition("#")[0]) for n in boxes for path in _box_paths(n)}
+    skipped_items = map_data.get("skipped") if isinstance(map_data.get("skipped"), list) else []
+    skipped = {_clean_path(item["path"]) for item in skipped_items
+               if isinstance(item, dict) and _is_text(item.get("path"))}
+    candidates = []
+    for doc in facts.get("docs", []):
+        path = doc["path"]
+        if path in skipped:
+            continue
+        if path == "README.md":
+            candidates += [(path, h["text"]) for h in doc.get("headings", []) if h.get("level") == 2]
+        elif path in cited and doc.get("title"):
+            candidates.append((path, doc["title"]))
+    hidden = []
+    for path, heading in candidates:
+        words = _words(heading)
+        if not words or words <= GENERIC_SECTIONS or ARCHIVED.search(heading):
+            continue
+        if not any(len(words & box) * 2 >= len(words) for box in shown):
+            hidden.append((path, heading))
+    return hidden
 
 
 def broken_fields(problems: list[str]) -> set[tuple[str, str]]:

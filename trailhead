@@ -219,6 +219,21 @@ def doc_gap_note(name: str, map_data: object, facts: object) -> str | None:
             "would help newcomers; this doesn't fail the check")
 
 
+def hidden_feature_note(name: str, map_data: object, facts: object) -> str | None:
+    """A note for command `name` naming the documented features the map may cite without
+    showing (check_map.hidden_features), or None when there are none. It asks the reader to
+    judge, and never fails a command: a feature can be shown in words a match can't see."""
+    if not isinstance(map_data, dict) or not isinstance(facts, dict):
+        return None
+    hidden = check_map.hidden_features(map_data, facts)
+    if not hidden:
+        return None
+    named = "; ".join(f"\"{heading}\" ({path})" for path, heading in hidden)
+    return (f"trailhead {name}: note: {len(hidden)} documented feature(s) may be hard to find on the map (no "
+            f"box's label, purpose or quote names them): {named}. Check a newcomer can find each one; naming it "
+            "in a box is enough. This doesn't fail the check")
+
+
 def _checked_map(args: argparse.Namespace, redraw: bool = False) -> tuple[dict, dict, list[str]]:
     """Read map.json and facts.json; return the map, the facts and the map's problems (with
     `redraw`, a map made at an older commit is no problem: see check_map.check_map)."""
@@ -249,13 +264,14 @@ def _report(name: str, map_path: Path, problems: list[str]) -> int:
 def cmd_check(args: argparse.Namespace) -> int:
     """Check map.json against facts.json; print each problem; return 1 if there are any. Warns,
     without failing, when the map's commit isn't on the history of the repo's HEAD, names the
-    boxes whose files changed since it (stale_warning) and notes the boxes no doc covers
-    (doc_gap_note)."""
+    boxes whose files changed since it (stale_warning), notes the boxes no doc covers
+    (doc_gap_note) and the documented features no box names (hidden_feature_note)."""
     map_path = _out_dir(args) / "map.json"
     map_data, facts, problems = _checked_map(args)
     for warning in (commit_warning("check", args.repo, map_commit(map_data)),
                     stale_warning("check", args.repo, map_data, facts),
-                    doc_gap_note("check", map_data, facts)):
+                    doc_gap_note("check", map_data, facts),
+                    hidden_feature_note("check", map_data, facts)):
         if warning:
             print(warning, file=sys.stderr)
     if _report("check", map_path, problems):
@@ -374,13 +390,15 @@ def cmd_render(args: argparse.Namespace) -> int:
     if the map has problems or (without --draw-anyway) its layout fails the line checks. A map
     made at an older commit is re-drawn as it is, with a note, and with a warning when that
     commit isn't on the history of the repo's HEAD (commit_warning), and names the boxes whose
-    files changed since it (stale_warning). Notes the boxes no doc covers (doc_gap_note)."""
+    files changed since it (stale_warning). Notes the boxes no doc covers (doc_gap_note) and the
+    documented features no box names (hidden_feature_note)."""
     out = _out_dir(args)
     map_path = out / "map.json"
     map_data, facts, problems = _checked_map(args, redraw=True)
     for warning in (commit_warning("render", args.repo, map_commit(map_data)),
                     stale_warning("render", args.repo, map_data, facts),
-                    doc_gap_note("render", map_data, facts)):
+                    doc_gap_note("render", map_data, facts),
+                    hidden_feature_note("render", map_data, facts)):
         if warning:
             print(warning, file=sys.stderr)
     if _report("render", map_path, problems):

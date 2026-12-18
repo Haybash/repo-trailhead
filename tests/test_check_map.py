@@ -753,5 +753,84 @@ class DocGapTests(unittest.TestCase):
             self.assertIn("files): readings.", checked.stderr)
 
 
+def with_readme_sections(facts: dict, *headings: str) -> dict:
+    """A copy of `facts` whose README.md also has a level-2 section for each of `headings`."""
+    facts = copy.deepcopy(facts)
+    readme = next(doc for doc in facts["docs"] if doc["path"] == "README.md")
+    readme["headings"] = readme.get("headings", []) + [{"level": 2, "text": text} for text in headings]
+    return facts
+
+
+class HiddenFeatureTests(unittest.TestCase):
+    """TASK-23: hidden_features names documented features no box names, as a prompt to judge;
+    a named feature needs no box of its own, and generic, archived or skipped material is no
+    candidate."""
+
+    def test_a_distinct_feature_cited_only_as_a_source_is_named(self) -> None:
+        facts = with_readme_sections(FACTS, "Frost alerts by email")
+        self.assertIn(("README.md", "Frost alerts by email"), check_map.hidden_features(GOOD_MAP, facts))
+
+    def test_a_feature_named_in_a_label_purpose_or_quote_passes_without_an_extra_box(self) -> None:
+        facts = with_readme_sections(FACTS, "The cleaning pipeline", "Station readings", "Run it daily")
+        data = copy.deepcopy(GOOD_MAP)
+        data["nodes"][0]["purpose"] = "Runs the whole digest daily from the command line"
+        hidden = check_map.hidden_features(data, facts)
+        self.assertEqual(hidden, [])
+        self.assertEqual(len(data["nodes"]), len(GOOD_MAP["nodes"]))
+
+    def test_generic_and_archived_sections_are_no_candidates(self) -> None:
+        facts = with_readme_sections(FACTS, "Installation", "Getting started", "License", "Development",
+                                     "Old exporter (archived)", "Legacy uploader")
+        self.assertEqual(check_map.hidden_features(GOOD_MAP, facts), [])
+
+    def test_a_cited_doc_title_counts_and_a_skipped_doc_does_not(self) -> None:
+        facts = copy.deepcopy(FACTS)
+        facts["docs"].append({"path": "docs/alerts.md", "title": "Frost alerts", "headings": [], "links": []})
+        data = copy.deepcopy(GOOD_MAP)
+        data["nodes"][3]["sources"] = data["nodes"][3]["sources"] + ["docs/alerts.md"]
+        self.assertIn(("docs/alerts.md", "Frost alerts"), check_map.hidden_features(data, facts))
+        data["nodes"][3]["purpose"] = "Tells the runner where the readings are and when to send frost alerts"
+        self.assertEqual(check_map.hidden_features(data, facts), [])
+        skipped = with_readme_sections(FACTS, "Frost alerts by email")
+        data = copy.deepcopy(GOOD_MAP)
+        data["skipped"] = data.get("skipped", []) + [{"path": "README.md", "reason": "test"}]
+        self.assertEqual(check_map.hidden_features(data, skipped), [])
+
+    def test_a_malformed_map_gets_its_problem_list_not_a_crash(self) -> None:
+        facts = with_readme_sections(FACTS, "Frost alerts by email")
+        data = copy.deepcopy(GOOD_MAP)
+        data["nodes"][0]["label"] = None
+        data["nodes"][1]["sources"] = [3]
+        data["nodes"][2]["quote"] = "not an object"
+        data["skipped"] = [{"path": 5, "reason": "x"}]
+        self.assertIn(("README.md", "Frost alerts by email"), check_map.hidden_features(data, facts))
+        self.assertTrue(check_map.check_map(data, facts, ICONS, set()))
+
+    def test_the_note_is_advisory_and_changes_no_check_result(self) -> None:
+        facts = with_readme_sections(FACTS, "Frost alerts by email")
+        args = (ICONS, set(), None)
+        self.assertEqual(check_map.check_map(GOOD_MAP, facts, *args), check_map.check_map(GOOD_MAP, FACTS, *args))
+
+    @unittest.skipUnless((ROOT / "node_modules" / "lucide-static").is_dir(), "needs `npm ci`")
+    def test_check_notes_a_hidden_feature_once_and_still_passes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_fixture_repo("mixed", Path(tmp))
+            with (repo / "README.md").open("a", encoding="utf-8") as readme:
+                readme.write("\n## Frost alerts by email\n\nThe digest can email a frost alert.\n")
+            git(repo, "commit", "-qam", "alerts")
+            work, out = Path(tmp) / "work", Path(tmp) / "out"
+            out.mkdir()
+            data = copy.deepcopy(GOOD_MAP)
+            data["repo"]["commit"] = git(repo, "rev-parse", "HEAD").strip()
+            (out / "map.json").write_text(json.dumps(data), encoding="utf-8")
+            run = [sys.executable, str(ROOT / "trailhead"), "{}", str(repo), "--work", str(work), "--out", str(out)]
+            subprocess.run([a.format("scan") if a == "{}" else a for a in run], capture_output=True, check=True)
+            checked = subprocess.run([a.format("check") if a == "{}" else a for a in run], capture_output=True, text=True)
+        self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+        self.assertEqual(checked.stderr.count("may be hard to find"), 1, checked.stderr)
+        self.assertIn('1 documented feature(s) may be hard to find', checked.stderr)
+        self.assertIn('"Frost alerts by email" (README.md)', checked.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
