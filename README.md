@@ -33,6 +33,12 @@ Status: in development. The build plan is [docs/PLAN.md](docs/PLAN.md), and futu
 
 The installer never overwrites a folder or a link it didn't make; it reports them instead.
 
+To update, on each computer: run `git pull` in this repo, then `./install.sh` and
+`./install.sh --check`. Maps you already have keep working; to give them a new version's
+changes, see "A map made before this feature" under "Publish on Pages". Pages setup files are
+committed in the mapped repo, so another computer gets them with `git pull` there; only a
+self-hosted GitLab host must be named again in each new clone (`trailhead scan --gitlab-host`).
+
 ## Map a repo
 
 Open the repo you want to map in Claude Code and type:
