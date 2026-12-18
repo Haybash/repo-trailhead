@@ -4,9 +4,9 @@
   "repo": {
     "name": "repo-trailhead",
     "purpose": "Tools that help someone new to a repository see its shape before its details",
-    "commit": "5d6a2d8e35e6e14e865ac3240ba4b4004c715f26",
-    "generated_on": "2026-12-17",
-    "drawn_by": "66040cd"
+    "commit": "e55440273baafe99f8a4482a0a0d9221c23a1727",
+    "generated_on": "2026-12-18",
+    "drawn_by": "e554402+changes"
   },
   "layout_type": "layered",
   "groups": [
@@ -138,7 +138,7 @@
       "folder": "trailhead",
       "icon": "terminal",
       "group": "start",
-      "purpose": "Runs the scripted steps scan, check, render, upgrade and quiz, with no AI",
+      "purpose": "Runs the scripted steps scan, check, render, upgrade, pages and quiz, with no AI",
       "sources": [
         "trailhead"
       ]
@@ -197,11 +197,11 @@
     },
     {
       "id": "drawing",
-      "label": "Layout and page drawing",
+      "label": "Layout, page drawing and Pages setup",
       "folder": "skills/repo-atlas",
       "icon": "layout-dashboard",
       "group": "draw",
-      "purpose": "Lays out the boxes, checks the lines and writes map.html and map.svg",
+      "purpose": "Lays out the boxes, checks the lines, writes map.html and map.svg, and sets up Pages",
       "quote": {
         "text": "The page works offline and has three depth levels: Overview, Details and Sources.",
         "source": "README.md#repo-trailhead"
@@ -211,6 +211,7 @@
         "skills/repo-atlas/scripts/line_checks.mjs",
         "skills/repo-atlas/scripts/line_checks.py",
         "skills/repo-atlas/scripts/render.py",
+        "skills/repo-atlas/scripts/pages_setup.py",
         "skills/repo-atlas/template"
       ],
       "children": {
@@ -271,6 +272,21 @@
             "sources": [
               "skills/repo-atlas/template"
             ]
+          },
+          {
+            "id": "pages-setup",
+            "label": "Pages setup",
+            "folder": "pages_setup.py",
+            "icon": "globe",
+            "group": "draw-page",
+            "purpose": "Plans the files that publish docs/ on GitHub or GitLab Pages, for trailhead pages",
+            "quote": {
+              "text": "It never otherwise edits your CI file: if the line can't be added safely, it says what to add by hand.",
+              "source": "README.md#publish-on-pages"
+            },
+            "sources": [
+              "skills/repo-atlas/scripts/pages_setup.py"
+            ]
           }
         ],
         "edges": [
@@ -291,6 +307,12 @@
             "to": "template",
             "label": "fills",
             "kind": "uses"
+          },
+          {
+            "from": "renderer",
+            "to": "pages-setup",
+            "label": "page it publishes",
+            "kind": "flow"
           }
         ]
       }
