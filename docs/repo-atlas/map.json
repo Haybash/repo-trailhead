@@ -4,9 +4,9 @@
   "repo": {
     "name": "repo-trailhead",
     "purpose": "Tools that help someone new to a repository see its shape before its details",
-    "commit": "411cef3adc3ba3d1486585b89ef509261b5d83ff",
+    "commit": "a53838b992df35cd966cc254da4f9c6c2ecd5945",
     "generated_on": "2026-12-18",
-    "drawn_by": "411cef3+changes"
+    "drawn_by": "v0.2.0 (a53838b+changes)"
   },
   "layout_type": "layered",
   "groups": [
@@ -43,6 +43,7 @@
         "AGENTS.md",
         "CLAUDE.md",
         "README.md",
+        "CHANGELOG.md",
         "ROADMAP.md",
         "docs",
         "ai-guidance.lock.json",
@@ -67,15 +68,16 @@
             "label": "Plan, rules and roadmap",
             "icon": "book-open",
             "group": "guide-docs",
-            "purpose": "The build plan, decisions, design notes and rules for agents",
+            "purpose": "Using and developing repo-trailhead, the build plan, decisions, design notes and rules for agents",
             "quote": {
               "text": "Claude Code loads it through CLAUDE.md, which contains only @AGENTS.md; Copilot reads AGENTS.md directly.",
-              "source": "README.md#agent-guidance"
+              "source": "docs/DEVELOPMENT.md#agent-guidance"
             },
             "sources": [
               "AGENTS.md",
               "CLAUDE.md",
               "README.md",
+              "CHANGELOG.md",
               "ROADMAP.md",
               "docs",
               "ai-guidance.lock.json"
@@ -124,7 +126,7 @@
       "purpose": "Links the skill into Claude Code and Copilot and installs the icons",
       "quote": {
         "text": "The installer never overwrites a folder or a link it didn't make; it reports them instead.",
-        "source": "README.md#install"
+        "source": "docs/USAGE.md#install"
       },
       "sources": [
         "install.sh",
@@ -138,9 +140,10 @@
       "folder": "trailhead",
       "icon": "terminal",
       "group": "start",
-      "purpose": "Rebuilds a map without AI: runs scan, check, render, upgrade, pages and quiz",
+      "purpose": "Re-draws and refreshes maps without AI: scan, check, render, upgrade, refresh, readme, pages and quiz",
       "sources": [
-        "trailhead"
+        "trailhead",
+        "VERSION"
       ]
     },
     {
@@ -149,7 +152,7 @@
       "icon": "folder-git-2",
       "group": "make",
       "outside": true,
-      "purpose": "The repository the user asks to map; its output goes to docs/, and the map picture can show in its README",
+      "purpose": "The repository the user asks to map; its output goes to docs/, and links to the map and quiz can go at the top of its README",
       "sources": [
         "README.md"
       ]
@@ -212,6 +215,7 @@
         "skills/repo-atlas/scripts/line_checks.py",
         "skills/repo-atlas/scripts/render.py",
         "skills/repo-atlas/scripts/pages_setup.py",
+        "skills/repo-atlas/scripts/readme_block.py",
         "skills/repo-atlas/template"
       ],
       "children": {
@@ -275,17 +279,18 @@
           },
           {
             "id": "pages-setup",
-            "label": "Pages setup",
+            "label": "Pages setup and README links",
             "folder": "pages_setup.py",
             "icon": "globe",
             "group": "draw-page",
-            "purpose": "Plans the files that publish docs/ on GitHub or GitLab Pages, for trailhead pages",
+            "purpose": "Plans the Pages files and the README's map and quiz links, for trailhead pages and readme",
             "quote": {
               "text": "It never otherwise edits your CI file: if the line can't be added safely, it says what to add by hand.",
-              "source": "README.md#publish-on-pages"
+              "source": "docs/USAGE.md#publish-on-pages"
             },
             "sources": [
-              "skills/repo-atlas/scripts/pages_setup.py"
+              "skills/repo-atlas/scripts/pages_setup.py",
+              "skills/repo-atlas/scripts/readme_block.py"
             ]
           }
         ],
