@@ -192,9 +192,9 @@ def hidden_features(map_data: dict, facts: dict) -> list[tuple[str, str]]:
     """Documented features the map may cite without showing, as (doc path, heading) pairs, in
     doc order: an advisory for the reader to judge, not a problem (TASK-23). A candidate is a
     level-2 or level-3 section of the top README, or the title of a doc a box cites (in
-    `sources` or as its quote's doc). Generic sections (install, development, license and the
-    like), headings marked archived or old, level-3 sections under such a level-2 section, and
-    docs in `skipped` are no candidates. A candidate counts as
+    `sources` or as its quote's doc). Ignore generic and archived headings and docs in `skipped`.
+    A nested heading under a generic section can qualify if it names a folder the README links
+    to; headings under an archived section never qualify. A candidate counts as
     shown when one box's label, purpose or quote holds at least half of its words (_words):
     naming it is enough, it needs no box of its own."""
     boxes = [node for _, node in _boxes(map_data).values()]
@@ -214,7 +214,8 @@ def hidden_features(map_data: dict, facts: dict) -> list[tuple[str, str]]:
         if path in skipped:
             continue
         if path == "README.md":
-            candidates += [(path, text) for text in _readme_sections(doc.get("headings", []))]
+            sections = _readme_sections(doc.get("headings", []), doc.get("links", []))
+            candidates += [(path, text) for text in sections]
         elif path in cited and doc.get("title"):
             candidates.append((path, doc["title"]))
     hidden = []
@@ -233,22 +234,30 @@ def _not_a_feature(heading: str) -> bool:
     return not words or words <= GENERIC_SECTIONS or bool(ARCHIVED.search(heading))
 
 
-def _readme_sections(headings: list[dict]) -> list[str]:
+def _readme_sections(headings: list[dict], links: list[str]) -> list[str]:
     """The texts of README `headings` (scan.py's list, in doc order) at level 2, and at level 3
-    when they sit in a level-2 section that is not generic or archived (_not_a_feature). A
-    level-3 heading before any level-2 one, or after a level-1 one, is in no such section."""
-    found, parent_ok = [], False
+    when they sit in a level-2 section that is not archived and either is not generic
+    (_not_a_feature) or the level-3 heading holds every word of a linked folder: the first part
+    of a README `links` path that has a folder. A level-3 heading before any level-2 one, or
+    after a level-1 one, is in no section and never counts."""
+    cleaned = [_clean_path(path) for path in links]
+    linked_folders = {path.partition("/")[0] for path in cleaned if "/" in path}
+    folder_words = [words for folder in linked_folders if (words := _words(folder))]
+    found = []
+    parent = ""
     for heading in headings:
         text = heading.get("text")
         if not _is_text(text):
             continue
         if heading.get("level") == 1:
-            parent_ok = False
+            parent = ""
         elif heading.get("level") == 2:
-            parent_ok = not _not_a_feature(text)
+            parent = text
             found.append(text)
-        elif heading.get("level") == 3 and parent_ok:
-            found.append(text)
+        elif heading.get("level") == 3 and parent and not ARCHIVED.search(parent):
+            words = _words(text)
+            if not _not_a_feature(parent) or any(folder <= words for folder in folder_words):
+                found.append(text)
     return found
 
 

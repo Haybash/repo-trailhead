@@ -820,6 +820,23 @@ class HiddenFeatureTests(unittest.TestCase):
         self.assertNotIn(("README.md", "Optional templates"), check_map.hidden_features(data, facts))
         self.assertEqual(len(data["nodes"]), len(GOOD_MAP["nodes"]))
 
+    def test_install_can_document_a_feature_in_a_linked_folder(self) -> None:
+        facts = with_readme_sections(FACTS, "Install")
+        readme = next(doc for doc in facts["docs"] if doc["path"] == "README.md")
+        readme["links"].append("templates/default.txt")
+        readme["headings"].extend([
+            {"level": 3, "text": "Optional templates"},
+            {"level": 3, "text": "Homebrew formula"},
+            {"level": 2, "text": "Archived setup"},
+            {"level": 3, "text": "Legacy templates"},
+            {"level": 3, "text": "Template library"},
+        ])
+        data = copy.deepcopy(GOOD_MAP)
+        data["nodes"][0]["sources"].append("templates")
+        self.assertEqual(check_map.hidden_features(data, facts), [("README.md", "Optional templates")])
+        data["nodes"][0]["purpose"] = "Runs the digest, with optional templates for common tasks"
+        self.assertEqual(check_map.hidden_features(data, facts), [])
+
     def test_nested_setup_steps_and_archived_headings_are_no_candidates(self) -> None:
         facts = with_readme_sections(FACTS, "Installation", "Old exporter (archived)")
         readme = next(doc for doc in facts["docs"] if doc["path"] == "README.md")

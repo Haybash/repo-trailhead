@@ -142,5 +142,7 @@ It reports every problem, one per line, and fails if there is any:
   facts.json's, and note, without failing, the boxes no doc covers: no quote, no Markdown doc
   among their sources and no doc in `facts.json` linking to their paths; and the documented
   features no box's label, purpose or quote names: level-2 sections of the top README, the
-  level-3 sections inside them, and the titles of docs a box cites, leaving out generic and
-  archived sections (and the level-3 sections under them) and skipped docs.)
+  level-3 sections inside them, and the titles of docs a box cites. Generic and archived
+  headings, headings under archived sections, and skipped docs are left out. A heading under
+  a generic section can still qualify if it names a top-level folder containing a file the
+  README links to.)
