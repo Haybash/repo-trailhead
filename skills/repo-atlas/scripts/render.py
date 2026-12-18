@@ -19,6 +19,7 @@ from urllib.parse import quote, unquote
 TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "template"
 PLACEHOLDER = re.compile(r"__(TITLE|REPO_NAME|REPO_PURPOSE|QUIZ_LINK|SNAPSHOT|GENERATED|OUTLINE|ICONS|CSS|JS|DATA)__")
 ALWAYS_ICONS = {"layers"}  # the "has its own map" badge
+PAGE_DATA = re.compile(r'<script type="application/json" id="trailhead-data">(.*?)</script>', re.S)
 
 
 class RenderError(Exception):
@@ -98,12 +99,43 @@ def pages_links(targets: list[str], repo_root: Path, forge: dict | None, commit:
     links = {}
     for target in sorted(set(targets)):
         path, _, anchor = target.partition("#")
-        if path == "docs" or path.startswith("docs/"):
+        if not outside_docs(target):
             continue
         kind = "tree" if (repo_root / path).is_dir() else "blob"
         fragment = f"#{anchor}" if anchor else ""
         links[target] = forge_url(forge, kind, commit, path.rstrip("/")) + fragment
     return links
+
+
+def outside_docs(target: str) -> bool:
+    """True when `target` (a repo path, maybe with a `#heading`) lies outside the repo's `docs/`
+    folder, so Pages doesn't serve it and the page needs a forge link for it."""
+    path = target.partition("#")[0]
+    return not (path == "docs" or path.startswith("docs/"))
+
+
+def page_links(page: str) -> tuple[dict[str, str], dict[str, str]]:
+    """The relative links and the forge (Pages) links embedded in `page`, the text of a
+    map.html this module wrote (data_json). Raises RenderError when the page holds no readable
+    data, for example a page from another tool or a hand-edited one."""
+    found = PAGE_DATA.search(page)
+    try:
+        data = json.loads(found.group(1)) if found else None
+    except json.JSONDecodeError as err:
+        raise RenderError("the map page's embedded data isn't valid JSON; run `trailhead render` again") from err
+    if not isinstance(data, dict) or not isinstance(data.get("links"), dict):
+        raise RenderError("the map page holds no link table; run `trailhead render` again")
+    pages = data.get("pages") if isinstance(data.get("pages"), dict) else {}
+    return data["links"], pages
+
+
+def missing_pages_links(links: dict[str, str], pages: dict[str, str], forge: dict) -> list[str]:
+    """The link targets outside `docs/` that have no forge link in `pages` on `forge`, in
+    order: on Pages these fall back to relative paths, which are 404s there. A link to another
+    host (the page was drawn before the forge changed) counts as missing."""
+    prefix = forge["url"] + ("/-/" if forge["kind"] == "gitlab" else "/")
+    return [target for target in sorted(links)
+            if outside_docs(target) and not str(pages.get(target, "")).startswith(prefix)]
 
 
 def broken_links(links: dict[str, str], repo_root: Path, out_dir: Path) -> list[str]:

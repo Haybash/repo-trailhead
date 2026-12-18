@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import importlib.machinery
+import importlib.util
 import json
 import os
 import pty
@@ -70,9 +72,16 @@ class ScanHostTest(unittest.TestCase):
         self.assertIsNone(facts["repo"]["github_url"])
 
 
+def page_with_links(links: dict[str, str], pages: dict[str, str]) -> str:
+    """A rendered-looking map page whose embedded data holds `links` and `pages` (render.data_json)."""
+    data = json.dumps({"map": {}, "layout": {}, "links": links, "pages": pages})
+    return f'<!DOCTYPE html>\n<script type="application/json" id="trailhead-data">{data}</script>\n'
+
+
 def pages_repo(parent: Path, files: dict[str, str] | None = None) -> Path:
-    """A committed repo with a rendered-looking map page in docs/repo-atlas."""
-    return make_repo(parent / "repo", {"README.md": "# r\n", "docs/repo-atlas/map.html": "<!DOCTYPE html>\n",
+    """A committed repo with a rendered-looking map page in docs/repo-atlas that links nothing
+    outside docs/."""
+    return make_repo(parent / "repo", {"README.md": "# r\n", "docs/repo-atlas/map.html": page_with_links({}, {}),
                                        **(files or {})})
 
 
@@ -208,6 +217,39 @@ class PlanTest(unittest.TestCase):
             pages_setup.plan_pages(repo, GITHUB, self.parent / "elsewhere", [])
 
 
+class ForgeLinkCheckTest(unittest.TestCase):
+    """TASK-22: a map page drawn before the scan recorded the forge, or for another host, stops
+    the plan, since its links outside docs/ would be 404s on Pages."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.parent = Path(self.tmp.name)
+
+    def plan_with_page(self, page: str, forge: dict) -> pages_setup.PagesPlan:
+        repo = pages_repo(self.parent, {"docs/repo-atlas/map.html": page})
+        return pages_setup.plan_pages(repo, forge, repo / "docs" / "repo-atlas", scan.tracked_paths(repo))
+
+    def test_a_page_without_forge_links_stops_the_plan(self) -> None:
+        page = page_with_links({"src": "../../src", "README.md": "../../README.md", "docs/a.md": "../a.md"}, {})
+        with self.assertRaisesRegex(pages_setup.PagesError, r"2 file\(s\).*README.md, src.*render` again"):
+            self.plan_with_page(page, GITLAB)
+
+    def test_links_to_another_host_stop_the_plan(self) -> None:
+        page = page_with_links({"src": "../../src"}, {"src": "https://github.com/example-org/handbook/tree/abc/src"})
+        with self.assertRaisesRegex(pages_setup.PagesError, "git.example.com/team/sub/handbook link for 1"):
+            self.plan_with_page(page, GITLAB)
+
+    def test_a_page_with_forge_links_passes(self) -> None:
+        page = page_with_links({"src": "../../src", "docs/a.md": "../a.md"},
+                               {"src": "https://git.example.com/team/sub/handbook/-/tree/abc/src"})
+        self.assertEqual(self.plan_with_page(page, GITLAB).kind, "gitlab")
+
+    def test_a_page_with_no_data_stops_the_plan(self) -> None:
+        with self.assertRaisesRegex(pages_setup.PagesError, "no link table"):
+            self.plan_with_page("<!DOCTYPE html>\n", GITHUB)
+
+
 class PagesCommandTest(unittest.TestCase):
     """`trailhead pages`: --check writes nothing, no terminal and no --yes writes nothing, --yes
     writes; warns when the map's commit isn't pushed."""
@@ -333,6 +375,76 @@ class UpgradePathTest(unittest.TestCase):
         for url in pages.values():
             self.assertTrue(url.startswith("https://git.example.com/team/sub/weather-digest/-/"), url)
         self.assertEqual(before, after)
+
+
+class RenderWarningTest(unittest.TestCase):
+    """TASK-22: `trailhead render` warns about missing forge links only for a page in docs/ that
+    links something outside docs/ while no forge is known."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        loader = importlib.machinery.SourceFileLoader("trailhead_command", str(ROOT / "trailhead"))
+        cls.command = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        loader.exec_module(cls.command)
+
+    def warning(self, out: str, sources: list[str], forge: dict | None) -> str | None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            map_data = {"repo": {"commit": "abc"}, "nodes": [{"sources": sources}]}
+            return self.command.pages_link_warning(repo, repo / out, map_data, {"repo": {"forge": forge}})
+
+    def test_warns_for_a_page_in_docs_with_outside_links_and_no_forge(self) -> None:
+        self.assertIn("--gitlab-host", self.warning("docs/repo-atlas", ["src", "docs/a.md"], None))
+
+    def test_quiet_outside_docs_with_only_docs_links_or_with_a_forge(self) -> None:
+        self.assertIsNone(self.warning("atlas", ["src"], None))
+        self.assertIsNone(self.warning("docs/repo-atlas", ["docs/a.md", "docs"], None))
+        self.assertIsNone(self.warning("docs/repo-atlas", ["src"], GITLAB))
+
+
+@NEEDS_NODE
+class SelfHostedEndToEndTest(unittest.TestCase):
+    """TASK-22: on a self-hosted GitLab, the order that broke links (render, then scan with
+    --gitlab-host) is caught by `trailhead pages`, and the fixed order gives folder links to
+    /-/tree/ and file links to /-/blob/ on the self-hosted host, at the map's commit."""
+
+    HOST = "https://git.example.com/team/sub/weather-digest"
+
+    def test_stale_page_is_stopped_and_a_fresh_render_links_the_host(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, work, staged = prepare("mixed", Path(tmp))
+            out = repo / "docs" / "repo-atlas"
+            out.mkdir(parents=True)
+            shutil.copy(staged / "map.json", out / "map.json")
+            git(repo, "remote", "set-url", "origin", "git@git.example.com:team/sub/weather-digest.git")
+            unknown = run("scan", repo, "--work", work)
+            self.assertEqual(unknown.returncode, 0, unknown.stderr)
+            drawn = run("render", repo, "--work", work)
+            self.assertEqual(drawn.returncode, 0, drawn.stderr)
+            self.assertIn("--gitlab-host", drawn.stderr)
+
+            scanned = run("scan", repo, "--work", work, "--gitlab-host", "git.example.com")
+            self.assertEqual(scanned.returncode, 0, scanned.stderr)
+            stale = run("pages", repo, "--work", work, "--check")
+            self.assertEqual(stale.returncode, 1)
+            self.assertIn("run `trailhead render` again", stale.stderr)
+
+            again = run("render", repo, "--work", work)
+            self.assertEqual(again.returncode, 0, again.stderr)
+            self.assertNotIn("--gitlab-host", again.stderr)
+            fresh = run("pages", repo, "--work", work, "--check")
+            self.assertEqual(fresh.returncode, 0, fresh.stderr)
+            data = page_data((out / "map.html").read_text("utf-8"))
+            commit = json.loads((out / "map.json").read_text("utf-8"))["repo"]["commit"]
+            folders = [target for target in data["pages"] if (repo / target.partition("#")[0]).is_dir()]
+            files = [target for target in data["pages"] if (repo / target.partition("#")[0]).is_file()]
+        self.assertTrue(folders and files)
+        for target in folders:
+            self.assertEqual(data["pages"][target], f"{self.HOST}/-/tree/{commit}/{target.rstrip('/')}")
+        for target in files:
+            self.assertTrue(data["pages"][target].startswith(f"{self.HOST}/-/blob/{commit}/{target.partition('#')[0]}"))
+        outside = [target for target in data["links"] if target != "docs" and not target.startswith("docs/")]
+        self.assertEqual(sorted(data["pages"]), sorted(outside))
 
 
 if __name__ == "__main__":

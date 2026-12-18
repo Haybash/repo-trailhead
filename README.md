@@ -166,13 +166,21 @@ same step and writes only after you say yes. It never changes repo settings.
 
 It stops, writing nothing, when the setup would clash with what the repo has: a `pages` job
 already, a GitHub workflow that deploys Pages, a Jekyll site in `docs/` (`docs/_config.yml`),
-tracked files in `public/`, or a map outside `docs/`. It warns when the map's commit isn't pushed: on Pages, links to files outside `docs/` go
-to the forge at that commit, so they are 404s until it is.
+tracked files in `public/`, or a map outside `docs/`. It also stops when the map page has no
+GitHub or GitLab link for a file outside `docs/`, or links to another host: the page was drawn
+before the scan knew the host, and those links would be 404s on Pages. Run `trailhead render`
+again, then `trailhead pages`. It warns when the map's commit isn't pushed: on Pages, links to
+files outside `docs/` go to the forge at that commit, so they are 404s until it is.
 
 For a self-hosted GitLab, name the server once per clone: `./trailhead scan <repo> --gitlab-host
 gitlab.example.com`. It is saved in the work folder (`.trailhead/gitlab-host.txt` by default), so
 later scans of that clone know it; a new `--gitlab-host` replaces the saved list. gitlab.com and
-github.com are known already.
+github.com are known already. Do this before `trailhead render`: `facts.json`'s `repo.forge`
+should then name the server. When `render` draws a page into `docs/` with no known host, it
+warns that the page's links outside `docs/` would be 404s on Pages.
+
+After publishing, open the map on its Pages address and follow one folder link and one file
+link: both should open the repo on GitHub or GitLab. GitLab's own access rules still apply.
 
 On Pages, or any web address, the page's links to files outside `docs/` go to the file on GitHub
 or GitLab at the map's commit. Opened as a file, or from this machine (`localhost`, `*.localhost`, `127.x.x.x`, `0.0.0.0`), every link stays a path

@@ -49,6 +49,10 @@ suggest the change. Every `map.json` starts with the `note` field from the forma
 1. Run `trailhead scan REPO`. Then read `facts.json` and the repo's top README before anything
    else. `shared/schema/facts.schema.md` (in `$SKILL_DIR/../..`) explains each field.
    If the scan says it found the previous map, this is a rerun: see "Rerunning" below first.
+   If `repo.forge` in `facts.json` is null but the repo's origin is a self-hosted GitLab, ask the
+   user for the server's host name and run `trailhead scan REPO --gitlab-host HOST` now, before
+   rendering: a page drawn without it has no links for Pages (render warns about this). Check
+   that `repo.forge` then names the host.
 2. Find the repo's purpose in one line, in the README's own words where possible.
 3. Choose the top-level boxes by what each part is for, seen from the reader's side. Merge folders
    that serve one purpose. Split a folder only when it does two unrelated jobs.
@@ -101,7 +105,9 @@ suggest the change. Every `map.json` starts with the `note` field from the forma
     after a clear yes, run `trailhead pages REPO --yes`, then pass on the "by hand" steps
     (turning Pages on is a repo setting only the owner can change). If it reports a clash, show
     it and stop: never edit the repo's CI files yourself. For a self-hosted GitLab, ask for the
-    server's host name and run `trailhead scan REPO --gitlab-host HOST` first. Never run it
+    server's host name and run `trailhead scan REPO --gitlab-host HOST` first, then
+    `trailhead render REPO` again, since the page holds the host's links only once re-drawn;
+    `trailhead pages` stops on a page drawn before the scan named the host. Never run it
     without `--check` or `--yes`, and never `--yes` without the user's yes.
     Then, if the README's picture links to `map.html` by path, offer to link it to the map's
     Pages address instead, since GitHub and GitLab show a linked `map.html` as source code. Use

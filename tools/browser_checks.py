@@ -9,7 +9,9 @@ and the colour switch is tested: a choice overrides the system setting, is kept 
 and "system" follows the system again. A quiz page built from the mixed fixture's bank, with
 one level grown past 10 questions, must ask exactly 10 of them per session (Q4). Served from
 a web address (a custom Pages domain, not *.github.io), its sources outside docs/ must link to
-the forge, and opened as a file they must stay paths (D24, D25).
+the forge, and opened as a file they must stay paths (D24, D25). The same holds for a map page
+scanned with `--gitlab-host` and rendered into docs/: on a Pages address its cards link folders
+to the self-hosted GitLab's /-/tree/ and files to /-/blob/ (TASK-22).
 
 Playwright is not a dependency of this repo (install it as tools/screenshots.py says), and these
 checks are not part of `python3 -m unittest discover -s tests`. Generated pages never use
@@ -25,6 +27,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import shutil
 import sys
 import tempfile
@@ -248,6 +251,68 @@ class PagesLinkTest(unittest.TestCase):
     def test_a_lan_address_counts_as_a_web_address(self) -> None:
         links = self.source_links("http://192.168.1.5:8000/docs/repo-quiz/quiz.html")
         self.assertTrue([url for url in links if url.startswith("https://git.example.com/")])
+
+
+@NEEDS_BROWSER
+class MapPagesLinkTest(unittest.TestCase):
+    """TASK-22: a map scanned with --gitlab-host and rendered into docs/repo-atlas links, served
+    from a Pages address, folders outside docs/ to the self-hosted GitLab's /-/tree/ and files to
+    its /-/blob/; opened as a file or from localhost, every source stays a path."""
+
+    HOST = "https://git.example.com/team/sub/weather-digest/-/"
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        from fixture_repos import git, make_map_fixture
+        folder = Path(TMP.name) / "selfhosted"
+        folder.mkdir()
+        repo, map_data = make_map_fixture("mixed", folder)
+        git(repo, "remote", "set-url", "origin", "git@git.example.com:team/sub/weather-digest.git")
+        work, out = folder / "work", repo / "docs" / "repo-atlas"
+        scanned = fixture_maps.trailhead("scan", repo, "--work", work, "--gitlab-host", "git.example.com")
+        if scanned.returncode != 0:
+            raise AssertionError(scanned.stderr)
+        map_data["repo"]["commit"] = json.loads((work / "facts.json").read_text("utf-8"))["repo"]["commit"]
+        out.mkdir(parents=True)
+        (out / "map.json").write_text(json.dumps(map_data), "utf-8")
+        rendered = fixture_maps.trailhead("render", repo, "--work", work, "--draw-anyway")
+        if rendered.returncode != 0:
+            raise AssertionError(rendered.stderr)
+        cls.page = out / "map.html"
+        cls.nodes = [node["id"] for node in map_data["nodes"]]
+
+    def card_links(self, url: str | None) -> list[str]:
+        """Every source link in the top screen's cards, with the page served at `url`, or opened
+        as a file when `url` is None."""
+        text = self.page.read_text("utf-8")
+        base = url or self.page.resolve().as_uri()
+        links = []
+        with SYNC_PLAYWRIGHT() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            try:
+                page = browser.new_page()
+                for host in ("https://pages.example.com/**", "http://localhost:8000/**"):
+                    page.route(host, lambda route: route.fulfill(body=text, content_type="text/html"))
+                for node in self.nodes:
+                    page.goto(f"{base}#details/{node}")
+                    page.wait_for_selector("#card a[href]", state="attached")
+                    links += page.eval_on_selector_all("#card a[href]", "els => els.map(e => e.getAttribute('href'))")
+            finally:
+                browser.close()
+        return [link for link in links if not link.startswith("#")]
+
+    def test_on_pages_folders_and_files_go_to_the_self_hosted_forge(self) -> None:
+        links = self.card_links("https://pages.example.com/team/sub/weather-digest/repo-atlas/map.html")
+        self.assertTrue([link for link in links if link.startswith(self.HOST + "tree/")], links)
+        self.assertTrue([link for link in links if link.startswith(self.HOST + "blob/")], links)
+        self.assertFalse([link for link in links if link.startswith("../../")], links)
+
+    def test_as_a_file_or_from_localhost_every_source_stays_a_path(self) -> None:
+        for url in (None, "http://localhost:8000/docs/repo-atlas/map.html"):
+            with self.subTest(url=url):
+                links = self.card_links(url)
+                self.assertTrue(links)
+                self.assertFalse([link for link in links if "git.example.com" in link], links)
 
 
 def main(argv: list[str]) -> int:

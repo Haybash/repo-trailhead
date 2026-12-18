@@ -399,11 +399,32 @@ def cmd_render(args: argparse.Namespace) -> int:
     except render.RenderError as err:
         raise CommandError(str(err)) from err
     print(f"trailhead render: {page} and {image}", file=sys.stderr)
+    warning = pages_link_warning(args.repo, out, map_data, facts)
+    if warning:
+        print(warning, file=sys.stderr)
     if not out.resolve().is_relative_to(args.repo.resolve()):
         print(f"trailhead render: note: {out} is not inside {args.repo}, so the page's file links reach "
               "into the repo from there and break if the page is moved; render it where it will live",
               file=sys.stderr)
     return 0
+
+
+def pages_link_warning(repo: Path, out: Path, map_data: dict, facts: dict) -> str | None:
+    """A warning when the page drawn into `out`, inside the repo's docs/ (the folder Pages
+    serves), links files outside docs/ but carries no forge links for them, because facts.json
+    names no forge: on Pages those links would be 404s. None otherwise."""
+    if not out.resolve().is_relative_to((repo / "docs").resolve()):
+        return None
+    if render.repo_forge(facts.get("repo", {})):
+        return None  # check_map requires repo.commit, so the forge links are drawn
+    outside = [target for target in render.link_targets(map_data, repo.resolve(), out.resolve())
+               if render.outside_docs(target)]
+    if not outside:
+        return None
+    return (f"trailhead render: warning: the page links {len(outside)} file(s) or folder(s) outside docs/ but "
+            "has no GitHub or GitLab links for them, because the scan found no known host for origin; on Pages "
+            "they would be 404s. For a self-hosted GitLab, run `trailhead scan <repo> --gitlab-host <host>`, "
+            "then render again")
 
 
 def cmd_upgrade(args: argparse.Namespace) -> int:

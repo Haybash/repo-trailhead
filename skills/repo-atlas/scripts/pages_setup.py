@@ -15,7 +15,9 @@ A clash stops the plan with a PagesError, and nothing is changed: an existing `p
 GitHub workflow that already deploys Pages, a Jekyll site in `docs/` (a `_config.yml`, which
 `.nojekyll` would stop being built), tracked files in `public/` (the folder GitLab publishes),
 a changed `.gitlab/trailhead-pages.yml`, a map outside `docs/`, or a file to write that a
-symlink would put outside the repo.
+symlink would put outside the repo. A map page drawn without forge links for its files
+outside `docs/`, or with links to another host, stops the plan too: on Pages those links
+would be 404s, so the page must be rendered again after the scan has recorded the forge.
 """
 
 from __future__ import annotations
@@ -61,6 +63,8 @@ JEKYLL_HOMES = ("docs/index.md", "docs/index.markdown", "docs/README.md")
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "shared" / "scan"))
 from scan import COMMIT_ID
 
+import render
+
 class PagesError(Exception):
     """Pages can't be set up as planned; the message says why and what to do. Nothing changed."""
 
@@ -101,6 +105,7 @@ def plan_pages(repo_root: Path, forge: dict | None, atlas_dir: Path, tracked: li
                          "into docs/ (the default, docs/repo-atlas) first")
     if not (atlas / "map.html").is_file():
         raise PagesError(f"there is no map page in {atlas_dir}; run `trailhead render` first")
+    check_forge_links(atlas / "map.html", forge)
     plan = PagesPlan(kind=forge["kind"])
     base = pages_base(forge)
     if base:
@@ -117,6 +122,24 @@ def plan_pages(repo_root: Path, forge: dict | None, atlas_dir: Path, tracked: li
             raise PagesError(f"{change.path} would be written outside the repo (a symlink on the way?); "
                              "set Pages up by hand")
     return plan
+
+
+def check_forge_links(page_path: Path, forge: dict) -> None:
+    """Raise PagesError when the map page at `page_path` lacks a forge link on `forge` for a
+    file or folder outside `docs/`: it was drawn before the scan recorded the forge (or for
+    another host), and on Pages it would fall back to paths that are 404s there."""
+    try:
+        links, pages = render.page_links(page_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError) as err:
+        raise PagesError(f"can't read the map page {page_path}: {err}") from err
+    except render.RenderError as err:
+        raise PagesError(str(err)) from err
+    missing = render.missing_pages_links(links, pages, forge)
+    if missing:
+        shown = ", ".join(missing[:3]) + (", ..." if len(missing) > 3 else "")
+        raise PagesError(f"the map page has no {forge['url']} link for {len(missing)} file(s) or folder(s) "
+                         f"outside docs/ ({shown}), so they would be 404s on Pages; it was drawn before the "
+                         "scan recorded this host: run `trailhead render` again, then this command")
 
 
 def _plan_github(plan: PagesPlan, repo_root: Path, tracked: list[str]) -> None:
