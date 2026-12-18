@@ -40,5 +40,12 @@ Future tools and features, listed only. None of these are built in the MVP, whic
   reported, never fatal). Scoring reveal routes in the layout search would catch the rest, but
   when tried on the private test repo it made layout about 10 times slower (2 s to 19 s) and the test suite 49 s
   to 227 s, and added bends.
+- **The column's side lanes can crowd their labels.** When a map's wide views are forced into
+  the column (`--fallback-layout`), four or more lanes on one side of it leave no room for
+  their labels between them: the "loop-back" fixture shape gets a label nearer another arrow
+  than its own (listed in `tests/fixture_repos.py`, `FALLBACK_LINE_PROBLEMS`), and this repo's
+  own map gets 12 line-check problems. Its own layout keeps the rules, since rows that point
+  left beat the column (D18). Fix: place lane labels by the room each lane has, or spread
+  lanes over both sides, then remove the entry.
 - **Box heights are estimates.** Text height is estimated from character widths set
   generously for fallback fonts, so some boxes keep about one spare line.
