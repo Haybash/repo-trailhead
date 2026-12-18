@@ -88,12 +88,12 @@ use one, or pass `--work <folder> --out <folder>` to the commands below.
 ```
 
 The image follows the reader's light or dark mode. GitHub shows `map.html` as source code, not
-as a page, so the link is most useful in a local clone or from a site that serves the folder.
-If the repo publishes `docs/` on GitHub Pages, link the image to the page's Pages address
-instead, as this README does. Links inside the page are paths from the page's folder to the
-files, so they work in a clone and offline. Render the page where it will live: a page copied
-to another folder has broken links (`trailhead render` checks every link from the folder it
-writes to).
+as a page, so the link is most useful in a local clone or from a site that serves the folder. If
+the repo publishes `docs/` on GitHub Pages, link the image to the page's Pages address instead,
+as this README does; this repo's `docs/index.html` also sends the bare Pages address to the map.
+Links inside the page are paths from the page's folder to the files, so they work in a clone and
+offline. Render the page where it will live: a page copied to another folder has broken links
+(`trailhead render` checks every link from the folder it writes to).
 
 ## Rebuild without AI
 
