@@ -191,6 +191,53 @@ class RefreshCommandTests(unittest.TestCase):
         self.assertFalse((quiz_dir / "quiz.html").exists())
         self.assertNotIn("repo-quiz", result.stderr.split("verdict:")[-1])
 
+    def outputs(self) -> dict[Path, bytes]:
+        paths = [self.atlas / name for name in ("map.json", "map.html", "map.svg")]
+        return {path: path.read_bytes() for path in paths + [self.repo / "docs" / "repo-quiz" / "quiz.html"]}
+
+    def test_check_reports_and_writes_nothing(self) -> None:
+        self.add_quiz()
+        self.refresh()
+        old = self.read_map()
+        old["repo"]["drawn_by"] = "abc1234"
+        self.write_map(old)
+        (self.repo / "extra").mkdir()
+        (self.repo / "extra" / "tool.py").write_text("print('new')\n", encoding="utf-8")
+        git(self.repo, "add", "extra")
+        git(self.repo, "commit", "-q", "-m", "Add a folder")
+        before = self.outputs()
+        result = run("refresh", self.repo, "--work", self.work, "--check")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f'drawn by v0.1.0 ("abc1234") before, would be re-drawn by v{VERSION}', result.stderr)
+        self.assertIn("1 new top-level part(s) have no box: extra", result.stderr)
+        self.assertIn("nothing in the output folders was written", result.stderr)
+        self.assertEqual(self.outputs(), before)
+
+    def test_check_names_a_missing_quiz_page(self) -> None:
+        quiz_dir = self.add_quiz()
+        result = run("refresh", self.repo, "--work", self.work, "--check")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("the quiz has no quiz.html yet", result.stderr)
+        self.assertFalse((quiz_dir / "quiz.html").exists())
+
+    def test_check_names_an_older_format_and_writes_nothing(self) -> None:
+        old = self.read_map()
+        old["schema_version"] = 4
+        self.write_map(old)
+        before = (self.atlas / "map.json").read_bytes()
+        result = run("refresh", self.repo, "--work", self.work, "--check")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("older format (schema_version 4)", result.stderr)
+        self.assertEqual((self.atlas / "map.json").read_bytes(), before)
+
+    def test_check_says_when_the_map_cant_be_redrawn(self) -> None:
+        broken = self.read_map()
+        broken["nodes"][0]["sources"] = ["no/such/path"]
+        self.write_map(broken)
+        result = run("refresh", self.repo, "--work", self.work, "--check")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("verdict: the map can't be re-drawn as it is", result.stderr)
+
     def test_the_version_report_comes_even_when_render_fails(self) -> None:
         broken = self.read_map()
         broken["nodes"][0]["sources"] = ["no/such/path"]

@@ -13,7 +13,8 @@
                               or GitLab Pages, ask, then write them (pages_setup.py)
     trailhead refresh <repo>  bring a map and its quiz up to this trailhead in one go: scan,
                               upgrade if older, render, re-draw the quiz if there is one; then
-                              say whether the content needs a skill run
+                              say whether the content needs a skill run (--check: only the
+                              version report and the verdict, writing nothing in the output folders)
     trailhead readme <repo>   show the links to the map and the quiz for the top of the README,
                               ask, then write them (readme_block.py)
     trailhead quiz check <repo>
@@ -468,14 +469,11 @@ def stamp_drawing(map_path: Path, map_data: dict) -> None:
     repo["generated_on"], repo["drawn_by"] = today, drawn
 
 
-def cmd_render(args: argparse.Namespace) -> int:
-    """Check the map, lay it out, run the line checks and write map.html and map.svg; return 1
-    if the map has problems or (without --draw-anyway) its layout fails the line checks. A map
-    made at an older commit is re-drawn as it is, with a note, and with a warning when that
-    commit isn't on the history of the repo's HEAD (commit_warning), and names the boxes whose
-    files changed since it (stale_warning) and the top-level parts added since (new_area_note).
-    Notes the boxes no doc covers (doc_gap_note) and the documented features no box names
-    (hidden_feature_note)."""
+def drawable_map(args: argparse.Namespace) -> tuple[dict, dict, dict] | None:
+    """Render's checks without writing to the output folder: check the map, print render's
+    warnings and notes, lay it out (layout.json goes to the work folder) and run the line checks.
+    Returns the map, the facts and the layout, or None when the map has problems or (without
+    args.draw_anyway) its layout fails the line checks."""
     out = _out_dir(args)
     map_path = out / "map.json"
     map_data, facts, problems = _checked_map(args, redraw=True)
@@ -488,14 +486,31 @@ def cmd_render(args: argparse.Namespace) -> int:
             print(warning, file=sys.stderr)
     if _report("render", map_path, problems):
         print("trailhead render: fix these first; nothing was drawn", file=sys.stderr)
-        return 1
+        return None
     made, now = map_data["repo"]["commit"], facts["repo"].get("commit")
     if now and made != now:
         print(f"trailhead render: note: map.json was made at {made[:7]} and the repo is at {now[:7]} now; "
               "re-drawing it as it is (rerun the skill to bring its content up to date)", file=sys.stderr)
     layout = run_layout(map_path, _work_dir(args) / "layout.json", args.fallback_layout)
     if not line_problems(layout, map_data, args.draw_anyway):
+        return None
+    return map_data, facts, layout
+
+
+def cmd_render(args: argparse.Namespace) -> int:
+    """Check the map, lay it out, run the line checks and write map.html and map.svg; return 1
+    if the map has problems or (without --draw-anyway) its layout fails the line checks. A map
+    made at an older commit is re-drawn as it is, with a note, and with a warning when that
+    commit isn't on the history of the repo's HEAD (commit_warning), and names the boxes whose
+    files changed since it (stale_warning) and the top-level parts added since (new_area_note).
+    Notes the boxes no doc covers (doc_gap_note) and the documented features no box names
+    (hidden_feature_note)."""
+    out = _out_dir(args)
+    map_path = out / "map.json"
+    drawable = drawable_map(args)
+    if drawable is None:
         return 1
+    map_data, facts, layout = drawable
     stamp_drawing(map_path, map_data)
     try:
         page, image = render.write_outputs(map_data, layout, facts, args.repo.resolve(), out.resolve(), LUCIDE_DIR)
@@ -729,15 +744,17 @@ def cmd_refresh(args: argparse.Namespace) -> int:
     quiz page when docs/repo-quiz/quiz.json exists and the map is in the default folder (the
     only atlas that quiz belongs to). Reports the version that drew the map before,
     the changelog lines since, and a verdict (refresh_verdict). Returns 0 when everything was
-    re-drawn, whatever the verdict says, else the failing step's code."""
+    re-drawn, whatever the verdict says, else the failing step's code. With --check, runs the
+    scan and render's checks but writes nothing in the output folders (check_refresh)."""
     out = _out_dir(args)
     before = _read_json(out / "map.json", "there is no map to refresh; make it first with the repo-atlas skill")
     drawn_before = before.get("repo", {}).get("drawn_by") if isinstance(before, dict) else None
     code = cmd_scan(args)
     if code:
         return code
-    if isinstance(before, dict) and isinstance(before.get("schema_version"), int) \
-            and before["schema_version"] < check_map.SCHEMA_VERSION:
+    if args.check:
+        return check_refresh(args, before, drawn_before)
+    if older_format(before):
         code = cmd_upgrade(args)
         if code:
             return code
@@ -764,7 +781,46 @@ def cmd_refresh(args: argparse.Namespace) -> int:
             print("trailhead refresh: verdict: the quiz page wasn't re-drawn (above). Rerun the repo-quiz skill",
                   file=sys.stderr)
             return code
+    print_verdict(refresh_verdict(args))
+    return 0
+
+
+def older_format(map_data: object) -> bool:
+    """True when map.json's schema_version is older than this trailhead's, so upgrade applies."""
+    return isinstance(map_data, dict) and isinstance(map_data.get("schema_version"), int) \
+        and map_data["schema_version"] < check_map.SCHEMA_VERSION
+
+
+def check_refresh(args: argparse.Namespace, before: object, drawn_before: object) -> int:
+    """`refresh --check`, after the scan: print the version report and a verdict, writing
+    nothing in the output folders. An older map format is named in the verdict, since the
+    checks need the upgraded map; otherwise runs render's checks (drawable_map) and adds a
+    missing quiz page to the verdict. Returns 1 when the map can't be re-drawn as it is, else 0."""
+    for line in version_report(drawn_before, check=True):
+        print(f"trailhead refresh: {line}", file=sys.stderr)
+    if older_format(before):
+        print("trailhead refresh: verdict: 1 thing(s) to do:", file=sys.stderr)
+        print(f"  - map.json has an older format (schema_version {before['schema_version']}); run "
+              "`trailhead refresh` without --check to upgrade and re-draw it, then read its verdict",
+              file=sys.stderr)
+        return 0
+    render_args = argparse.Namespace(repo=args.repo, work=args.work, out=args.out,
+                                     fallback_layout=False, draw_anyway=False)
+    if drawable_map(render_args) is None:
+        print("trailhead refresh: verdict: the map can't be re-drawn as it is (above). Rerun the repo-atlas skill "
+              "(\"update the map of this repo\")", file=sys.stderr)
+        return 1
     todo = refresh_verdict(args)
+    if (args.repo / "docs" / "repo-quiz" / "quiz.json").is_file() and default_atlas(args) \
+            and not (args.repo / render.QUIZ_PAGE).is_file():
+        todo.append("the quiz has no quiz.html yet: run `trailhead refresh` to draw it and link it from the atlas")
+    print_verdict(todo, check=True)
+    return 0
+
+
+def print_verdict(todo: list[str], check: bool = False) -> None:
+    """Print refresh's verdict: up to date, or each thing left with its fix. With `check`, adds
+    that nothing was re-drawn."""
     if not todo:
         print("trailhead refresh: verdict: up to date. The map and quiz match the repo; nothing else to do",
               file=sys.stderr)
@@ -772,7 +828,9 @@ def cmd_refresh(args: argparse.Namespace) -> int:
         print(f"trailhead refresh: verdict: {len(todo)} thing(s) to do:", file=sys.stderr)
         for item in todo:
             print(f"  - {item}", file=sys.stderr)
-    return 0
+    if check:
+        print("trailhead refresh: --check: nothing in the output folders was written; run `trailhead refresh` "
+              "to re-draw", file=sys.stderr)
 
 
 def default_atlas(args: argparse.Namespace) -> bool:
@@ -781,15 +839,17 @@ def default_atlas(args: argparse.Namespace) -> bool:
     return _out_dir(args).resolve() == (args.repo / "docs" / "repo-atlas").resolve()
 
 
-def version_report(drawn_before: object) -> list[str]:
+def version_report(drawn_before: object, check: bool = False) -> list[str]:
     """Lines saying which version drew the map before this refresh and, when it is older than
-    this trailhead, the changelog lines since (changes_since)."""
+    this trailhead, the changelog lines since (changes_since). With `check`, says the map would
+    be re-drawn rather than that it was."""
     now = trailhead_version()
     was = drawn_version(drawn_before)
     stamp = f"\"{drawn_before}\"" if isinstance(drawn_before, str) else "no stamp"
     if version_key(was) >= version_key(now):
         return [f"drawn by v{was} ({stamp}) before; this trailhead is v{now}"]
-    lines = [f"drawn by v{was} ({stamp}) before, now re-drawn by v{now}. What changed since (CHANGELOG.md):"]
+    redrawn = f"would be re-drawn by v{now}" if check else f"now re-drawn by v{now}"
+    lines = [f"drawn by v{was} ({stamp}) before, {redrawn}. What changed since (CHANGELOG.md):"]
     try:
         changelog = (HOME / "CHANGELOG.md").read_text(encoding="utf-8")
     except OSError:
@@ -917,6 +977,8 @@ def build_parser() -> argparse.ArgumentParser:
     refresh_command = add("refresh", "re-draw the map and its quiz with this trailhead, and say whether the "
                           "content needs a skill run (the quiz only with the map in docs/repo-atlas)",
                           cmd_refresh, with_out=True)
+    refresh_command.add_argument("--check", action="store_true",
+                                 help="print the version report and the verdict; write nothing in the output folders")
     refresh_command.add_argument("--gitlab-host", action="append", metavar="HOST",
                                  help="a self-hosted GitLab server, passed on to the scan (see scan --help)")
     readme_command = add("readme", "show, ask, then write the links to the map and the quiz at the top of the "

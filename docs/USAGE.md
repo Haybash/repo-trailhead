@@ -114,6 +114,12 @@ It exits 0 when everything was re-drawn, whatever the verdict says, 1 when the m
 problems, and 2 when it couldn't run. For a self-hosted GitLab, add `--gitlab-host <host>` the
 first time in each clone (see [Publish on Pages](#publish-on-pages)).
 
+To read the verdict without re-drawing anything, run `./trailhead refresh --check <repo>`. It
+scans (the work folder is updated), runs render's checks and prints the version report and the
+verdict, but writes nothing in the output folders, so map.json, map.html, map.svg and quiz.html
+stay as they are. A map in an older format is named in the verdict instead, since the checks
+need the upgraded map. It exits 1 when the map can't be re-drawn as it is, else 0.
+
 Pages setup files are committed in the mapped repo, so another computer gets them with
 `git pull` there; only a self-hosted GitLab host must be named again in each new clone.
 
@@ -127,6 +133,7 @@ Run these from this repo's root. None of them uses AI, and none changes what a m
 ./trailhead render  <repo>  # check again, lay out, check the lines, write map.html and map.svg
 ./trailhead upgrade <repo>  # bring a map from an older format version up to the current one
 ./trailhead refresh <repo>  # all of the above that a new trailhead version needs, then a verdict
+./trailhead refresh --check <repo>  # the version report and the verdict only; writes no output
 ./trailhead readme  <repo>  # show, ask, then write the map and quiz links at the top of the README
 ./trailhead pages   <repo>  # show, ask, then write the files that publish docs/ on GitHub or GitLab Pages
 ./trailhead quiz check  <repo>  # prove every quiz answer from map.json and the tracked files

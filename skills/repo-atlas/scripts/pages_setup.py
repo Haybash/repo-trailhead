@@ -175,7 +175,7 @@ def _plan_gitlab(plan: PagesPlan, repo_root: Path, tracked: list[str]) -> None:
                          "keep it and leave Pages as it is")
     if job is None:
         plan.changes.append(FileChange(GITLAB_JOB_FILE, None, GITLAB_JOB))
-    ci = _read(repo_root / GITLAB_CI_FILE)
+    ci = _read(repo_root / GITLAB_CI_FILE, keep_newlines=True)
     if ci is not None and TOP_LEVEL_PAGES_JOB.search(ci):
         raise PagesError(f"{GITLAB_CI_FILE} already has a pages job; GitLab runs one Pages site, so add docs/ "
                          "to that job instead")
@@ -300,7 +300,8 @@ def apply(plan: PagesPlan, repo_root: Path) -> list[Path]:
         path = repo_root / change.path
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(change.new, encoding="utf-8")
+            with path.open("w", encoding="utf-8", newline="") as handle:  # write the text's line endings as they are (LF on every OS for new files)
+                handle.write(change.new)
         except OSError as err:
             done = ", ".join(str(p) for p in written) or "none"
             raise PagesError(f"can't write {path} ({err}); files written before it: {done}") from err
@@ -321,9 +322,12 @@ def commit_pushed(repo_root: Path, commit: str | None) -> bool:
     return result.returncode == 0 and bool(result.stdout.strip())
 
 
-def _read(path: Path) -> str | None:
+def _read(path: Path, keep_newlines: bool = False) -> str | None:
+    """The file's text, or None when it doesn't exist. With `keep_newlines`, CRLF line endings
+    stay as they are (so a rewrite can keep them); otherwise they read as LF. Raises PagesError
+    when the file can't be read."""
     try:
-        with path.open(encoding="utf-8") as handle:
+        with path.open(encoding="utf-8", newline="" if keep_newlines else None) as handle:
             return handle.read()
     except FileNotFoundError:
         return None

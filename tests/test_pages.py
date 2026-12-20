@@ -331,6 +331,21 @@ class PagesCommandTest(unittest.TestCase):
         self.assertEqual(code, 0, output)
         self.assertTrue((self.repo / ".gitlab" / "trailhead-pages.yml").is_file())
 
+    def test_yes_keeps_crlf_in_an_existing_ci_file(self) -> None:
+        (self.repo / ".gitlab-ci.yml").write_bytes(b"test:\r\n  script: [make]\r\n")
+        result = self.pages("--yes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        written = (self.repo / ".gitlab-ci.yml").read_bytes()
+        self.assertEqual(written, b"test:\r\n  script: [make]\r\n\r\ninclude:\r\n"
+                                  b"  - local: '.gitlab/trailhead-pages.yml'\r\n")
+
+    def test_yes_keeps_crlf_when_adding_to_an_include_list(self) -> None:
+        (self.repo / ".gitlab-ci.yml").write_bytes(b"include:\r\n  - local: a.yml\r\n")
+        result = self.pages("--yes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.repo / ".gitlab-ci.yml").read_bytes(),
+                         b"include:\r\n  - local: '.gitlab/trailhead-pages.yml'\r\n  - local: a.yml\r\n")
+
     def test_a_clash_writes_nothing_and_fails(self) -> None:
         (self.repo / ".gitlab-ci.yml").write_text("pages:\n  script: [echo]\n", "utf-8")
         result = self.pages("--yes")
