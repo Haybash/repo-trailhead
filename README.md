@@ -2,6 +2,10 @@
 
 Tools that help someone new to a repository see its shape before its details.
 
+A new repo can be a lot to take in: many Markdown docs and a lot of code, often partly written by
+AI. repo-trailhead gives you a map first. One glance shows what the repo does and how its parts
+fit together. Then you can go deeper where you need to.
+
 The first tool is **repo-atlas**, a skill for coding agents. Ask your agent to "map this
 repo" and it produces one self-contained web page: a calm map of how the repo's parts fit
 together, where every box links to the real files and docs behind it. The page works offline and
