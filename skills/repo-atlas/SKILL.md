@@ -25,13 +25,12 @@ asks to update or refresh it, follow "Updating a map" below instead of starting 
 - **The repo** is the root of the git repo the user wants mapped (`REPO` below), usually the
   current workspace.
 - **Versioned Pages links.** Only if requested, add `--version-links` to `refresh`, `quiz render`,
-  `pages` and `readme`, including previews. After a re-draw, repeat steps 13 and 14 for the
-  updated links. See [Version Pages links](../../docs/USAGE.md#version-pages-links).
+  `pages` and `readme`, including previews. See [Version Pages links](../../docs/USAGE.md#version-pages-links).
 - **Folders.** By default facts go to `REPO/.trailhead/` and the page to `REPO/docs/repo-atlas/`.
   If the user wants the output somewhere else (for example a scratch folder, to review it before
-  it goes into the repo), add `--work <folder>` and `--out <folder>` to every command, and write
-  `map.json` into the `--out` folder. Suggest adding `.trailhead/` to the repo's `.gitignore`, but
-  don't edit it unasked.
+  it goes into the repo), pass `--work <folder>` and use `--out <folder>` for the folder where
+  you write `map.json`. On quiz commands the map folder is `--atlas` and `--out` is the quiz
+  folder. Suggest adding `.trailhead/` to the repo's `.gitignore`, but don't edit it unasked.
 - **Render where the page will live.** The page's file links are paths from the folder `render`
   writes to, so never copy a rendered page to another folder: its links break. To move a map
   reviewed in a scratch folder into the repo, copy only `map.json` there and run `trailhead
@@ -108,7 +107,8 @@ suggest the change. Every `map.json` starts with the `note` field from the forma
 12. Offer the quiz. Ask whether the user wants a quiz on this map too: repo-quiz writes a
     checked multiple-choice quiz from it, which takes another round of work. Skip the question
     when `docs/repo-quiz/quiz.json` exists already: say the quiz is there, and follow repo-quiz's
-    "Rerunning" if this run changed boxes. Only after a yes, follow the repo-quiz skill
+    "Rerunning" if this run changed boxes. For versioned links, follow "Finishing versioned
+    links" below even if no question changed. Only after a yes, follow the repo-quiz skill
     (`$SKILL_DIR/../repo-quiz/SKILL.md`) from its step 1 now, then come back here. Steps 13 and
     14 then run once, with both pages in place.
 13. Offer to publish the map, and the quiz if there is one, on Pages (D25), only when the repo is
@@ -118,8 +118,9 @@ suggest the change. Every `map.json` starts with the `note` field from the forma
     "by hand" steps (turning Pages on is a repo setting only the owner can change). If it reports
     a clash, show it and stop: never edit the repo's CI files yourself. For a self-hosted GitLab,
     ask for the server's host name and run `trailhead scan REPO --gitlab-host HOST` first, then
-    `trailhead render REPO` again, since the page holds the host's links only once re-drawn;
-    `trailhead pages` stops on a page drawn before the scan named the host. Never run it
+    `trailhead render REPO` again, since the page holds the host's links only once re-drawn.
+    Pages stops if the page predates that scan. Follow "Finishing versioned links" again
+    before retrying a versioned Pages preview. Never run `trailhead pages`
     without `--check` or `--yes`, and never `--yes` without the user's yes. Note the
     `pages address:` line it prints, for step 14. Don't turn on Pages yourself: that is the
     owner's choice.
@@ -174,7 +175,8 @@ repo-trailhead version.
    folders). It scans, upgrades an older format, re-draws the map and the quiz without changing
    their content, prints which version drew the map before and what changed since, and ends
    with a verdict.
-2. **Up to date:** report the versions and the re-drawn files. Done.
+2. **Up to date:** report the versions and the re-drawn files. For versioned links, still
+   follow step 5 below to check the Pages redirect. Otherwise stop here.
 3. **Boxes out of date, or new top-level parts with no box:** the content needs this skill. Do
    a rerun ("Rerunning" below) that changes only what the verdict names: rewrite the boxes it
    lists as out of date (their files changed), and place each new part: in an existing box's
@@ -183,16 +185,25 @@ repo-trailhead version.
    README again and judge the grouping as in steps 2 to 9. Then run steps 10 and 11.
 4. **The quiz was built from another map**, or this update changed boxes that quiz questions
    are about (their `box_id`): follow repo-quiz's "Rerunning" for those questions only.
-5. **The README's trailhead block is out of date:** follow step 14.
+5. **Versioned links:** finish them as below, then follow steps 13 and 14 once. Otherwise,
+   if the README's trailhead block is out of date, follow step 14.
 6. **The map can't be re-drawn as it is** (refresh stops after render's problems): this is a
    full rerun. Follow the steps from step 1.
+
+## Finishing versioned links
+
+Before previewing Pages or the README, check which command last drew the map. If it was
+`trailhead render` and this map has a quiz bank, run `trailhead quiz render REPO --version-links`.
+Leave unchanged questions alone. The quiz needs the final map's version even if only the
+commit changed. If the command fails, report the error and stop before publishing.
+`refresh --version-links` and `quiz render --version-links` already do this for the default pair.
 
 ## Rerunning
 
 When the output folder already holds a `map.json`, `trailhead scan` saves it in the work folder
-as `previous.json`: `map` is the last run's map, `commit` its commit and `changed` the repo paths
-changed since (`null` when that can't be told: `scan` then warns that the old commit isn't in
-the repo, as after a history rewrite). Read it before anything else, and start from
+as `previous.json`: `map` is the last run's map, `commit` its commit and `changed` the paths
+changed since, excluding generated output and links. If the old commit is missing, as after
+a history rewrite, `scan` warns and sets `changed` to `null`. Read it first, and start from
 that map, not from a blank page:
 
 - Keep every group name, box id, order and wording for parts of the repo that haven't changed.

@@ -51,11 +51,13 @@ import argparse
 import difflib
 import json
 import re
+import shlex
 import shutil
 import subprocess
 import sys
 from datetime import date
 from pathlib import Path
+from urllib.parse import quote
 
 HOME = Path(__file__).resolve().parent
 sys.path.insert(0, str(HOME / "shared" / "scan"))
@@ -149,10 +151,7 @@ def save_previous(args: argparse.Namespace) -> None:
         return
     old = _read_json(map_path, "")
     commit = map_commit(old)
-    try:
-        changed = scan.changed_since(args.repo, commit)
-    except scan.ScanError as err:
-        raise CommandError(str(err)) from err
+    changed = map_changes(args.repo, commit, _out_dir(args))
     record.write_text(json.dumps({"commit": commit, "changed": changed, "map": old}, indent=1) + "\n", encoding="utf-8")
     warning = commit_warning("scan", args.repo, commit)
     if changed is not None:
@@ -193,28 +192,48 @@ def commit_warning(name: str, repo: Path, commit: object) -> str | None:
     return f"trailhead {name}: warning: map.json's repo.commit ({shown}) {found}. Rerun the skill to record the current commit"
 
 
+def map_changes(repo: Path, commit: object, out: Path) -> list[str] | None:
+    """Changes since the map's commit, excluding its outputs and generated links. Use the same
+    paths for the refresh verdict and for the boxes a rerun must keep unchanged."""
+    root, atlas = repo.resolve(), out.resolve()
+    outputs = {"docs/repo-quiz/quiz.html", "docs/repo-quiz/quiz.json"}
+    if atlas.is_relative_to(root):
+        folder = atlas.relative_to(root)
+        outputs.update((folder / name).as_posix() for name in ("map.json", "map.html", "map.svg"))
+    try:
+        changed = scan.changed_since(repo, commit)
+        if changed is None:
+            return None
+        return [path for path in changed if path not in outputs
+                and not _generated_links_only(root, commit, path, atlas)]
+    except scan.ScanError as err:
+        raise CommandError(str(err)) from err
+
+
+def _generated_links_only(root: Path, commit: str, path: str, atlas: Path) -> bool:
+    docs = root / "docs"
+    if path.lower() in readme_block.README_NAMES:
+        texts = scan.tracked_text_change(root, commit, path)
+        return texts is not None and texts[0] is not None and readme_block.only_block_changed(*texts)
+    if path == "docs/index.html" and atlas.is_relative_to(docs):
+        texts = scan.tracked_text_change(root, commit, path)
+        target = quote((atlas / "map.html").relative_to(docs).as_posix())
+        return texts is not None and all(t is None or pages_setup.is_redirect(t, target) for t in texts)
+    return False
+
+
 def stale_since(repo: Path, map_data: object, facts: object, out: Path) -> dict[str, list[str]]:
-    """The boxes whose files changed or were removed since the map's commit, uncommitted changes
-    included, each with those paths (check_map.stale_boxes); none when the map is of facts.json's
-    commit or what changed can't be told (commit_warning covers a commit the repo lacks). Changes
-    to the map's own output folder `out` and to docs/repo-quiz don't count: committing the map
-    would otherwise make every box that cites docs/ look out of date."""
+    """The boxes whose sources changed since the map's commit, excluding generated output
+    (map_changes). Skip maps at the current commit and those with no known comparison."""
     if not isinstance(map_data, dict) or not isinstance(facts, dict):
         return {}
     commit = map_commit(map_data)
     if commit == facts.get("repo", {}).get("commit"):
         return {}  # a map of the current commit; uncommitted edits alone would warn on every fresh run
-    try:
-        changed = scan.changed_since(repo, commit)
-    except scan.ScanError as err:
-        raise CommandError(str(err)) from err
+    changed = map_changes(repo, commit, out)
     if changed is None:
         return {}
-    outputs = [Path("docs") / "repo-quiz"]
-    if out.resolve().is_relative_to(repo.resolve()):
-        outputs.append(out.resolve().relative_to(repo.resolve()))
-    own = tuple(f"{folder.as_posix()}/" for folder in outputs)
-    return check_map.stale_boxes(map_data, [path for path in changed if not path.startswith(own)], facts)
+    return check_map.stale_boxes(map_data, changed, facts)
 
 
 def stale_warning(name: str, repo: Path, map_data: object, facts: object, out: Path) -> str | None:
@@ -909,8 +928,12 @@ def readme_update(args: argparse.Namespace) -> str | None:
         return f"the README's trailhead block can't be checked ({err})"
     if plan.how == "unchanged":
         return None
-    flag = " --version-links" if args.version_links else ""
-    return f"{name}'s trailhead block is out of date: run `trailhead readme {args.repo}{flag}` to see and write the change"
+    command = ["trailhead", "readme", str(args.repo)]
+    if args.out is not None:
+        command.extend(["--out", str(args.out)])
+    if args.version_links:
+        command.append("--version-links")
+    return f"{name}'s trailhead block is out of date: run `{shlex.join(command)}` to see and write the change"
 
 
 def cmd_readme(args: argparse.Namespace) -> int:

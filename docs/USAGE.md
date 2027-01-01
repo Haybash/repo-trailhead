@@ -110,7 +110,11 @@ left, each with its fix:
 - a quiz built from another version of the map: a repo-quiz rerun;
 - a README block that `trailhead readme` would change, such as a quiz line to add.
 
-It exits 0 when everything was re-drawn, whatever the verdict says, 1 when the map or quiz has
+When checking boxes, the scan ignores the map and quiz output files and changes confined
+to Trailhead's generated README block or its exact Pages redirect. Edits to other README text
+or a custom home page still count.
+
+`refresh` exits 0 when everything was re-drawn, whatever the verdict says, 1 when the map or quiz has
 problems, and 2 when it couldn't run. For a self-hosted GitLab, add `--gitlab-host <host>` the
 first time in each clone (see [Publish on Pages](#publish-on-pages)).
 
@@ -287,6 +291,10 @@ Run these in order for each update. Use your repo path and the address that serv
 ```
 
 Review both previews. Run each again without `--check` to approve the changes.
+
+If you run `./trailhead render <repo>` again after refreshing, run
+`./trailhead quiz render <repo> --version-links` for an existing quiz before either preview.
+This updates the link back to the final map without editing the question bank.
 
 - `refresh` and `quiz render` version the quiz's **Open the map** link on the web. Local links
   stay plain. The map's **Quiz me** link stays plain so the two files don't depend on each

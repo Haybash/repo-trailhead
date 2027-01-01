@@ -36,6 +36,21 @@ class FixtureFactsTests(unittest.TestCase):
 class TrackedFilesOnlyTests(unittest.TestCase):
     """The scanner lists and reads only files git tracks."""
 
+    def test_comparing_text_skips_symlinks_and_untracked_replacements(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(Path(tmp) / "repo", {"README.md": "Original\n"})
+            commit = git(repo, "rev-parse", "HEAD").strip()
+            path = repo / "README.md"
+            target = Path(tmp) / "outside"
+            target.write_text("Changed\n", encoding="utf-8")
+            path.unlink()
+            path.symlink_to(target)
+            self.assertIsNone(scan.tracked_text_change(repo, commit, "README.md"))
+            path.unlink()
+            git(repo, "rm", "--cached", "README.md")
+            path.write_text("Replacement\n", encoding="utf-8")
+            self.assertIsNone(scan.tracked_text_change(repo, commit, "README.md"))
+
     def test_ignored_and_untracked_files_never_appear(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             repo = make_fixture_repo("mixed", Path(tmp))

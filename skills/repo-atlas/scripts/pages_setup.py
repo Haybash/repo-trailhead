@@ -261,6 +261,12 @@ def redirect_page(target: str) -> str:
 """
 
 
+def is_redirect(text: str, target: str) -> bool:
+    """True only for our exact redirect to this map, with or without a version."""
+    previous = render.VERSION_QUERY.search(text)
+    return text == redirect_page(target + (previous.group() if previous else ""))
+
+
 def _plan_index(plan: PagesPlan, repo_root: Path, target: str, version: str) -> None:
     """Only replace a redirect we generated for this exact map, including its fallback link."""
     index = repo_root / "docs" / "index.html"
@@ -271,9 +277,7 @@ def _plan_index(plan: PagesPlan, repo_root: Path, target: str, version: str) -> 
     new = redirect_page(target + version)
     if current == new:
         return
-    previous = render.VERSION_QUERY.search(current or "")
-    old_target = target + (previous.group() if previous else "")
-    if current is None or current == redirect_page(old_target):
+    if current is None or is_redirect(current, target):
         plan.changes.append(FileChange("docs/index.html", current, new))
     else:
         plan.notes.append("docs/index.html exists, so it is left as it is; link it to the map yourself "

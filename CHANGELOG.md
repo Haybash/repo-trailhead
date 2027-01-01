@@ -4,6 +4,12 @@ Changes a mapped repo would notice: new page features, changed links, format ver
 version is a `## X.Y.Z` heading, newest first, and matches the `VERSION` file. `trailhead
 refresh` prints the lines of every version newer than the one that drew a map.
 
+## 0.3.1 (2027-01-01)
+
+- Publishing updated README links and a generated Pages redirect no longer makes the map look stale.
+- The atlas skill updates the quiz's versioned map link after a redraw even when questions stay the same.
+- The README command suggested by `refresh` keeps your `--out` folder and quotes paths with spaces.
+
 ## 0.3.0 (2027-01-01)
 
 - Use `--version-links` with `refresh`, `quiz render`, `pages` and `readme` to give browsers a new Pages link when the linked HTML changes.
