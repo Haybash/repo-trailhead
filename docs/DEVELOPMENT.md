@@ -61,5 +61,4 @@ Start with [AGENTS.md](../AGENTS.md) and follow its required reads.
 The [adoption ledger](../.agent-rules/ai-guidance/ledger.md) records decisions and earlier assessments.
 The [lock](../.agent-rules/ai-guidance/ai-guidance.lock.json) records the verified release and rule owners.
 
-For Copilot CLI, ask it to open the root AGENTS.md and follow all matching
-reads before editing. Check the tool log before accepting changes.
+For Copilot CLI, start with “First open only the full root AGENTS.md. Finish every unconditional read. Then list and open all matching guidance in full, including documentation for a README review. Only after those reads finish may you inspect task files. Never batch task files with instructions. Use consecutive view_range calls if truncated.” Check the tool log before accepting changes.

@@ -15,16 +15,25 @@ history. Do not run old versions expecting root records here.
 
 ### R16 — Effective, agent-aware instruction delivery
 
-Write always-on and must-never-break rules directly in root `AGENTS.md`,
-including critical local variations. Keep scope, test integrity, validation,
-reporting, safety and documentation ownership actionable there. Point to
-supporting sources and require agents to read the ones their task needs.
+Keep root `AGENTS.md` focused on entry points, required reads and safeguards
+agents must see even if a read fails. Keep those safeguards in full there,
+including critical local variations and approval boundaries. Put the complete
+shared rules for every task in `.agent-rules/core.md`. Give them one owner.
+Keep scope, test integrity, validation, reporting, safety and documentation
+ownership mandatory for every task.
+
+Near the top of root `AGENTS.md`, under `## Required on every task`, write:
+“Before every task, you must read `.agent-rules/core.md` in full.”
+Require this before planning, investigation, edits or review, even for a
+question or a one-line change. Stop and report missing or unreadable required
+guidance. A link, a client import or the existence of a file is not evidence
+of a complete read. Verify this route before moving existing rules.
 
 Keep one owner for each shared detail. Use `.agent-rules/<topic>.md` across
 folders and a nested `AGENTS.md` for rules limited to one folder. Keep this
 maintenance rule in `.agent-rules/ai-guidance/maintenance.md`. Keep adoption
 records separate. Under **File-specific guidance** in root `AGENTS.md`, give
-each rule file in `.agent-rules/` and each nested `AGENTS.md` its own “must read”
+each scoped rule file in `.agent-rules/` and each nested `AGENTS.md` its own “must read”
 line naming the action, affected files and exact repository-relative path
 in backticks or as a link destination. Require all matching reads before
 work, even for a one-line change.
