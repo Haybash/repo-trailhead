@@ -152,6 +152,34 @@ def block_lines(map_link: str, quiz_link: str | None, svg_link: str) -> list[str
     return lines + [f"[![Map of this repo]({svg_link})]({map_link})", END]
 
 
+def only_block_changed(before: str, after: str) -> bool:
+    """True for an inserted or updated generated block with no edits to the surrounding text."""
+    try:
+        old, new = _block_span(before), _block_span(after)
+    except ReadmeError:
+        return False
+    if not new:
+        return False
+    block = after[new[0]:new[1]]
+    if not _generated_block(block):
+        return False
+    if not old:
+        return _insert(before, block, "\n") == after
+    return (_generated_block(before[old[0]:old[1]]) and
+            before[:old[0]] + block + before[old[1]:] == after)
+
+
+def _generated_block(block: str) -> bool:
+    picture = PICTURE_LINE.search(block)
+    if not picture:
+        return False
+    svg, page = picture.groups()
+    if not re.search(rf"(?:^|/)map\.html(?:{render.VERSION_QUERY.pattern})?$", page):
+        return False
+    quiz = re.search(rf"\]\(([^)\s]+/quiz\.html(?:{render.VERSION_QUERY.pattern})?)\)", block)
+    return block == "\n".join(block_lines(page, quiz.group(1) if quiz else None, svg))
+
+
 def _link(page: Path, folder: Path, docs: Path, site: str | None) -> str:
     """A link to `page`: on the Pages site when `site` is given, else a path from `folder`."""
     if site is None:

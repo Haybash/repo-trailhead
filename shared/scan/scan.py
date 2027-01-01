@@ -138,6 +138,31 @@ def changed_since(repo: Path, commit: str) -> list[str] | None:
     return sorted({p for p in since.split("\0") if p})
 
 
+def tracked_text_change(repo: Path, commit: str, path: str) -> tuple[str | None, str] | None:
+    """Return the old and working text of a changed tracked file, or None if comparison is
+    unsafe. A new file has no old text. Never follow a symlink or read a deleted file's replacement."""
+    if not COMMIT_ID.fullmatch(commit):
+        return None
+    root = _repo_root(repo)
+    current = root / path
+    if not current.is_file() or current.resolve() != current:
+        return None
+    entry = _git(root, "--literal-pathspecs", "ls-files", "--stage", "-z", "--", path)
+    if not entry.startswith("100") or entry.count("\0") != 1:
+        return None
+    old = _git(root, "--literal-pathspecs", "ls-tree", "-z", commit, "--", path)
+    if old and not old.startswith("100"):
+        return None
+    before = _git(root, "cat-file", "blob", f"{commit}:{path}") if old else None
+    if before and "\ufffd" in before:
+        return None  # git output with undecodable bytes can't prove a generated-only change
+    try:
+        after = current.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    return (before, after) if before != after else None
+
+
 def commit_standing(repo: Path, commit: object) -> str:
     """Where `commit` stands in `repo`'s history: "ancestor" when it is HEAD or an ancestor of
     HEAD; "elsewhere" when the repo holds it but HEAD's history doesn't (a rewritten history
