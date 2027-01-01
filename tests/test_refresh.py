@@ -78,6 +78,40 @@ class VersionTests(unittest.TestCase):
         self.assertEqual(self.cli.changes_since(changelog, "0.1.0", "0.2.0"), ["## 0.2.0", "- Second."])
 
 
+class MapChangesTests(unittest.TestCase):
+    """Which tracked changes count when deciding whether a map needs an update."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.repo = make_repo(Path(tmp.name) / "repo", {"docs/guide.md": "# Guide\n"})
+        self.commit = git(self.repo, "rev-parse", "HEAD").strip()
+
+    def test_custom_atlas_folder_can_also_hold_real_docs(self) -> None:
+        docs = self.repo / "docs"
+        (docs / "index.html").write_text("<h1>Our home page</h1>\n", encoding="utf-8")
+        git(self.repo, "add", "docs/index.html")
+        changes = load_trailhead().map_changes(self.repo, self.commit, docs)
+        self.assertEqual(changes, ["docs/index.html"])
+
+    def test_new_readme_with_only_generated_links_still_counts_as_changed(self) -> None:
+        block = readme_block.block_lines("docs/repo-atlas/map.html", None, "docs/repo-atlas/map.svg")
+        (self.repo / "README.md").write_text("\n".join(block) + "\n", encoding="utf-8")
+        git(self.repo, "add", "README.md")
+        changes = load_trailhead().map_changes(self.repo, self.commit, self.repo / "docs" / "repo-atlas")
+        self.assertEqual(changes, ["README.md"])
+
+    def test_only_default_quiz_outputs_are_ignored(self) -> None:
+        for folder in ("repo-quiz", "custom"):
+            directory = self.repo / "docs" / folder
+            directory.mkdir()
+            for name in ("quiz.html", "quiz.json"):
+                (directory / name).touch()
+        git(self.repo, "add", "docs")
+        changes = load_trailhead().map_changes(self.repo, self.commit, self.repo / "docs" / "repo-atlas")
+        self.assertEqual(changes, ["docs/custom/quiz.html", "docs/custom/quiz.json"])
+
+
 @NEEDS_NODE
 class RefreshCommandTests(unittest.TestCase):
     """`trailhead refresh` on the mixed fixture, with its atlas drawn in docs/repo-atlas."""
@@ -237,13 +271,6 @@ class RefreshCommandTests(unittest.TestCase):
         self.assertEqual(json.loads((self.work / "previous.json").read_text("utf-8"))["changed"],
                          ["README.md", "docs/index.html"])
 
-    def test_custom_atlas_folder_can_also_hold_real_docs(self) -> None:
-        docs = self.repo / "docs"
-        (docs / "index.html").write_text("<h1>Our home page</h1>\n", encoding="utf-8")
-        git(self.repo, "add", "docs/index.html")
-        changes = load_trailhead().map_changes(self.repo, self.map["repo"]["commit"], docs)
-        self.assertEqual(changes, ["docs/index.html"])
-
     def test_readme_suggestion_can_be_replayed_with_a_custom_atlas(self) -> None:
         repo = self.repo.rename(self.tmp / "repo with spaces")
         atlas = repo / "docs" / "other atlas"
@@ -365,15 +392,6 @@ class ReadmeBlockTests(unittest.TestCase):
     def plan(self, readme: str, quiz: bool = False, site: str | None = None) -> readme_block.ReadmePlan:
         repo = readme_repo(self.parent, readme, quiz)
         return readme_block.plan_readme(repo, "README.md", repo / "docs" / "repo-atlas", site)
-
-    def test_new_readme_with_only_generated_links_still_counts_as_changed(self) -> None:
-        repo = make_repo(self.parent / "repo", {"docs/guide.md": "# Guide\n"})
-        commit = git(repo, "rev-parse", "HEAD").strip()
-        block = readme_block.block_lines("docs/repo-atlas/map.html", None, "docs/repo-atlas/map.svg")
-        (repo / "README.md").write_text("\n".join(block) + "\n", encoding="utf-8")
-        git(repo, "add", "README.md")
-        changes = load_trailhead().map_changes(repo, commit, repo / "docs" / "repo-atlas")
-        self.assertEqual(changes, ["README.md"])
 
     def test_only_a_generated_block_can_be_ignored_when_checking_for_changes(self) -> None:
         plan = self.plan("# Tool\n\nIntro.\n")

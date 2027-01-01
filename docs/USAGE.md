@@ -110,9 +110,10 @@ left, each with its fix:
 - a quiz built from another version of the map: a repo-quiz rerun;
 - a README block that `trailhead readme` would change, such as a quiz line to add.
 
-When checking boxes, the scan ignores the map and quiz output files and changes confined
-to Trailhead's generated README block or its exact Pages redirect. Edits to other README text
-or a custom home page still count.
+When checking boxes, the scan ignores the map output files and the default quiz files
+(`docs/repo-quiz/quiz.html` and `docs/repo-quiz/quiz.json`). Quiz files in a custom folder
+still count. The scan also ignores edits confined to Trailhead's generated README block or
+its exact Pages redirect. Edits to other README text or a custom home page still count.
 
 `refresh` exits 0 when everything was re-drawn, whatever the verdict says, 1 when the map or quiz has
 problems, and 2 when it couldn't run. For a self-hosted GitLab, add `--gitlab-host <host>` the
