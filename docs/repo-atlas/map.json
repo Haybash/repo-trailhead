@@ -4,9 +4,9 @@
   "repo": {
     "name": "repo-trailhead",
     "purpose": "Tools that help someone new to a repository see its shape before its details",
-    "commit": "f52ba2f490436eac5db5b53932f34454c50b6b80",
-    "generated_on": "2026-12-18",
-    "drawn_by": "v0.2.0 (cfde1aa)"
+    "commit": "96fb85fec898ab5a2a4b1d4646da8dd34b4ff6c8",
+    "generated_on": "2027-01-01",
+    "drawn_by": "v0.3.1 (45a99f6)"
   },
   "layout_type": "layered",
   "groups": [
@@ -41,13 +41,14 @@
       "purpose": "The build plans, decisions, agent rules and the formats every step reads or writes",
       "sources": [
         "AGENTS.md",
-        "CLAUDE.md",
         "README.md",
         "CHANGELOG.md",
         "ROADMAP.md",
         "docs",
-        "ai-guidance.lock.json",
-        "shared/schema"
+        "shared/schema",
+        ".agent-rules",
+        ".agent-rules/ai-guidance/ai-guidance.lock.json",
+        ".agent-rules/ai-guidance/ledger.md"
       ],
       "children": {
         "groups": [
@@ -70,17 +71,18 @@
             "group": "guide-docs",
             "purpose": "Using and developing repo-trailhead, the build plan, decisions, design notes and rules for agents",
             "quote": {
-              "text": "Claude Code loads it through CLAUDE.md, which contains only @AGENTS.md; Copilot reads AGENTS.md directly.",
+              "text": "Start with AGENTS.md and follow its required reads.",
               "source": "docs/DEVELOPMENT.md#agent-guidance"
             },
             "sources": [
               "AGENTS.md",
-              "CLAUDE.md",
               "README.md",
               "CHANGELOG.md",
               "ROADMAP.md",
               "docs",
-              "ai-guidance.lock.json"
+              ".agent-rules",
+              ".agent-rules/ai-guidance/ai-guidance.lock.json",
+              ".agent-rules/ai-guidance/ledger.md"
             ]
           },
           {
