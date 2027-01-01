@@ -10,6 +10,8 @@
 #   ~/.copilot/skills/<skill>   the same links for GitHub Copilot (VS Code agent mode, Copilot CLI)
 #   node_modules/               `npm ci` here, once, for the page's icons (lucide-static)
 # It never overwrites a real folder, or a link it didn't make; it reports them instead.
+# --check also lists links into this repo whose target is gone (say, a renamed skill), and how to
+# remove each one. It never removes them itself.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -20,7 +22,7 @@ PACKAGES="lucide-static"
 check=0
 case "${1:-}" in
   --check) check=1 ;;
-  -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   "") ;;
   *) echo "unknown option: $1 (try --help)" >&2; exit 2 ;;
 esac
@@ -67,6 +69,47 @@ if command -v node >/dev/null 2>&1; then
 fi
 
 # ---- skill links --------------------------------------------------------------------------
+# True when path $1 is a dead link that ends up inside this repo. It walks the path one part at a
+# time from the link's real folder, following every link on the way, so a relative target, a linked
+# folder or ".." can't make a target elsewhere look like ours, or ours look foreign. Parts that are
+# missing count by name. It runs in a subshell: its cd and variables don't leak.
+dead_repo_link() (
+  [ -L "$1" ] && [ ! -e "$1" ] || exit 1
+  CDPATH='' cd -P -- "${1%/*}/" 2>/dev/null || exit 1
+  at="${PWD%/}"; rest="${1##*/}/"; hops=0
+  while [ -n "$rest" ]; do
+    part="${rest%%/*}"; rest="${rest#*/}"
+    case "$part" in
+      ""|.) ;;
+      ..) at="${at%/*}" ;;
+      *)
+        if [ -L "$at/$part" ]; then
+          hops=$((hops + 1)); [ "$hops" -le 40 ] || exit 1  # links that go round in a circle
+          to="$(readlink -n "$at/$part"; echo x)"; to="${to%x}"  # the x keeps newlines that end it
+          case "$to" in /*) at="" ;; esac
+          rest="$to/$rest"
+        else
+          at="$at/$part"
+        fi ;;
+    esac
+  done
+  # Compare folders, not text: a disk that ignores letter case has several spellings of one path.
+  while [ -n "$at" ]; do
+    if [ "$at" -ef "$REPO" ]; then exit 0; fi
+    at="${at%/*}"
+  done
+  exit 1
+)
+
+report_dead_links() {  # target folder
+  for entry in "$1"/* "$1"/.[!.]* "$1"/..?*; do
+    dead_repo_link "$entry" || continue
+    # %q quotes odd names, so the printed command is safe to paste.
+    problem "$(printf '! %q: dead link into this repo, %q is gone (remove the link with: rm -- %q)' \
+      "${entry##*/}" "$(readlink "$entry")" "$entry")"
+  done
+}
+
 link_skills() {  # target folder, label
   echo "$2"
   for skill in "$REPO"/skills/*/; do
@@ -74,6 +117,8 @@ link_skills() {  # target folder, label
     name="$(basename "$skill")"; target="$1/$name"; want="$REPO/skills/$name"
     if [ -L "$target" ] && [ "$(readlink "$target")" = "$want" ]; then
       echo "✓ $name"
+    elif [ "$check" = 1 ] && dead_repo_link "$target"; then
+      :  # report_dead_links lists it
     elif [ -L "$target" ]; then
       problem "! $name: $target links to $(readlink "$target"), left alone (if that is an old clone, remove it with: rm \"$target\")"
     elif [ -e "$target" ]; then
@@ -84,6 +129,7 @@ link_skills() {  # target folder, label
       mkdir -p "$1"; ln -s "$want" "$target"; echo "+ $name: linked"
     fi
   done
+  if [ "$check" = 1 ]; then report_dead_links "$1"; fi
 }
 link_skills "$CLAUDE_SKILLS" "Claude Code skills ($CLAUDE_SKILLS)"
 link_skills "$COPILOT_SKILLS" "Copilot skills ($COPILOT_SKILLS)"

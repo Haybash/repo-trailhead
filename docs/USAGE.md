@@ -22,9 +22,22 @@ You need:
 2. From the repo root, run `./install.sh`. It links the `repo-atlas` and `repo-quiz` skills
    into `~/.claude/skills/` (Claude Code) and `~/.copilot/skills/` (GitHub Copilot), and runs
    `npm ci` once for its one pinned package, lucide-static, for the icons.
-3. Run `./install.sh --check` at any time to see what is missing or stale. It changes nothing.
+3. Run `./install.sh --check` at any time to see what is missing or stale. It changes nothing,
+   and exits with code 1 if it finds a problem.
 
 The installer never overwrites a folder or a link it didn't make; it reports them instead.
+
+**Dead links.** When a skill is renamed or removed, its old link stays behind and leads nowhere.
+`./install.sh --check` lists each link in the two skills folders that leads into this clone but
+whose target is missing:
+
+```text
+! old-skill: dead link into this repo, /code/repo-trailhead/skills/old-skill is gone (remove the link with: rm -- /home/me/.claude/skills/old-skill)
+```
+
+To fix it, copy the `rm` command from that line, without the closing bracket, and run it in Bash.
+It removes only the link. The check never removes anything itself, and it doesn't list dead links
+that lead anywhere else.
 
 **To update** to a new version, on each computer: run `git pull` in this repo, then
 `./install.sh` and `./install.sh --check`. [CHANGELOG.md](../CHANGELOG.md) says what changed.
