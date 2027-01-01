@@ -1,0 +1,486 @@
+{
+  "schema_version": 1,
+  "kit_id": "ai-guidance-toolkit",
+  "release": "2.16.0",
+  "checksums_sha256": "7cc2ad104ee6983074d21444702437fffba3b9d026b926b77f55bfd70fc18773",
+  "rules": {
+    "R01": {
+      "revision": 1,
+      "source_sha256": "56772a415c6bc1b7852578fb08e56700ccc20c4c6f1ebca19917025664f7a86f",
+      "disposition": "adapted",
+      "layer": "core",
+      "owners": [
+        {
+          "path": "AGENTS.md",
+          "section": "R01 — Evidence and existing conventions",
+          "sha256": "bd1eeec97bec306d7f16522d7e50e2ef0742f264c5c09b55a868953958a4caeb"
+        },
+        {
+          "path": "AGENTS.md",
+          "section": "Clients and scope",
+          "sha256": "977c7901c19e0ecc12913e5163bde7f1ac256627110661a3df42f96e8b4c4f74"
+        },
+        {
+          "path": "AGENTS.md",
+          "section": "Orientation",
+          "sha256": "6efccf1db7806905c08a380d12ced9fabfc17570f8dc69cb2bda60efcb005339"
+        },
+        {
+          "path": "AGENTS.md",
+          "section": "Checkout safeguards",
+          "sha256": "93ba8b5b335be5fd2c80fe4b08ee949fdad6e593745347e043f0b19870077f6a"
+        }
+      ],
+      "checked_on": "2027-01-01"
+    },
+    "R02": {
+      "revision": 3,
+      "source_sha256": "ee876f2975b3e2280c2705b297a151fdbbf78cac9f6789813f317dc3371052b4",
+      "disposition": "adapted",
+      "layer": "core",
+      "owners": [
+        {
+          "path": "AGENTS.md",
+          "section": "R02 — Scope and approval",
+          "sha256": "a5e4b309a0484f0a957c06efa6420c9994ef57425301cdd0906b34301e45c65c"
+        },
+        {
+          "path": "AGENTS.md",
+          "section": "Checkout safeguards",
+          "sha256": "93ba8b5b335be5fd2c80fe4b08ee949fdad6e593745347e043f0b19870077f6a"
+        }
+      ],
+      "checked_on": "2027-01-01"
+    },
+    "R03": {
+      "revision": 3,
+      "source_sha256": "71f6c9df625c1829df526dcf56cbf6cd3aa8a4034cec56a7fd8f52316c27facd",
+      "disposition": "adopted",
+      "layer": "file-scoped",
+      "owners": [
+        {
+          "path": ".agent-rules/python.md",
+          "section": "R03 — Simple, purposeful design and reuse",
+          "sha256": "e7e10dbc48755c019d882f47e41567e50dc3a1310020677fa4e5ba6427d10130"
+        }
+      ],
+      "checked_on": "2027-01-01"
+    },
+    "R04": {
+      "revision": 6,
+      "source_sha256": "8dea9372e15fd9352115979097f482dc8cc5bfb15e2a177699ecf7900762d6ed",
+      "disposition": "adapted",
+      "layer": "file-scoped",
+      "owners": [
+        {
+          "path": ".agent-rules/python.md",
+          "section": "R04 — Architecture, ownership and public contracts",
+          "sha256": "d7306275b04ec7ed6b7a9a8d2cadf203dc56c6547c3bf2b9e1301cb7666addeb"
+        },
+        {
+          "path": ".agent-rules/python.md",
+          "section": "Local contracts",
+          "sha256": "2bdbdab7afe497cdc72d8e95b12f9037c05980f298144e17384211967eb4e7c9"
+        },
+        {
+          "path": "AGENTS.md",
+          "section": "Checkout safeguards",
+          "sha256": "93ba8b5b335be5fd2c80fe4b08ee949fdad6e593745347e043f0b19870077f6a"
+        }
+      ],
+      "checked_on": "2027-01-01"
+    },
+    "R05": {
+      "revision": 2,
+      "source_sha256": "96790b1d40ac2c2c3d42dbe3c1af61d48a2cfb325c1aa01aca358b5cbe2fb94d",
+      "disposition": "adapted",
+      "layer": "file-scoped",
+      "owners": [
+        {
+          "path": ".agent-rules/python.md",
+          "section": "R05 — Explicit error handling",
+          "sha256": "45316a34e1e0947d6582eaa8b377f5cef814abe5e2d91916fa4eae298d8d7404"
+        },
+        {
+          "path": ".agent-rules/python.md",
+          "section": "Local contracts",
+          "sha256": "2bdbdab7afe497cdc72d8e95b12f9037c05980f298144e17384211967eb4e7c9"
+        },
+        {
+          "path": ".agent-rules/python.md",
+          "section": "Local replacement for R19",
+          "sha256": "dd490d578f673e7fce2e95edb9a7a3f71e37dca1269f2ea4b6f66244678511b7"
+        }
+      ],
+      "checked_on": "2027-01-01"
+    },
+    "R06": {
+      "revision": 2,
+      "source_sha256": "405fc7213c1f8d079fdd9f512c888f2cbd1cc4122668aeddc919a64de99b1052",
+      "disposition": "adapted",
+      "layer": "file-scoped",
+      "owners": [
+        {
+          "path": ".agent-rules/python.md",
+          "section": "R06 — Boundary validation and resource handling",
+          "sha256": "1ab2580565f09cd863f7f890e2b5f0c062bd25286a62f9c55442a98196857efb"
+        },
+        {
+          "path": ".agent-rules/python.md",
+          "section": "Local contracts",
+          "sha256": "2bdbdab7afe497cdc72d8e95b12f9037c05980f298144e17384211967eb4e7c9"
+        },
+        {
+          "path": "AGENTS.md",
+          "section": "Checkout safeguards",
+          "sha256": "93ba8b5b335be5fd2c80fe4b08ee949fdad6e593745347e043f0b19870077f6a"
+        },
+        {
+          "path": "AGENTS.md",
+          "section": "Rules for this repo",
+          "sha256": "990598877cdebca49875848e72a72d6550a57b2d059dee8e2209af27671972c5"
+        }
+      ],
+      "checked_on": "2027-01-01"
+    },
+    "R07": {
+      "revision": 1,
+      "source_sha256": "7efe2da8dcb67217650c32f0ceb69882949f139f5e8ce0615c4c7841e3695810",
+      "disposition": "adapted",
+      "layer": "file-scoped",
+      "owners": [
+        {
+          "path": ".agent-rules/python.md",
+          "section": "R07 — Accurate Python typing",
+          "sha256": "7efe2da8dcb67217650c32f0ceb69882949f139f5e8ce0615c4c7841e3695810"
+        },
+        {
+          "path": ".agent-rules/python.md",
+          "section": "Local contracts",
+          "sha256": "2bdbdab7afe497cdc72d8e95b12f9037c05980f298144e17384211967eb4e7c9"
+        }
+      ],
+      "checked_on": "2027-01-01"
+    },
+    "R08": {
+      "revision": 2,
+      "source_sha256": "2d84ca5466032afff2e8fd40a0d372b55a2b0953180e6b7cdd3eeb20e831a158",
+      "disposition": "adapted",
+      "layer": "file-scoped",
+      "owners": [
+        {
+          "path": ".agent-rules/dependencies.md",
+          "section": "R08 — Compatibility, packaging and dependencies",
+          "sha256": "2d84ca5466032afff2e8fd40a0d372b55a2b0953180e6b7cdd3eeb20e831a158"
+        },
+        {
+          "path": ".agent-rules/python.md",
+          "section": "Local contracts",
+          "sha256": "2bdbdab7afe497cdc72d8e95b12f9037c05980f298144e17384211967eb4e7c9"
+        },
+        {
+          "path": "AGENTS.md",
+          "section": "Checkout safeguards",
+          "sha256": "93ba8b5b335be5fd2c80fe4b08ee949fdad6e593745347e043f0b19870077f6a"
+        }
+      ],
+      "checked_on": "2027-01-01"
+    },
+    "R09": {
+      "revision": 4,
+      "source_sha256": "bd5274f6cc4040983a30b50ce21b78c1ef116748c95856512ba31af650c19ec1",
+      "disposition": "adapted",
+      "layer": "file-scoped",
+      "owners": [
+        {
+          "path": ".agent-rules/testing.md",
+          "section": "R09 — Meaningful tests of behavior",
+          "sha256": "bd5274f6cc4040983a30b50ce21b78c1ef116748c95856512ba31af650c19ec1"
+        },
+        {
+          "path": "AGENTS.md",
+          "section": "Orientation",
+          "sha256": "6efccf1db7806905c08a380d12ced9fabfc17570f8dc69cb2bda60efcb005339"
+        },
+        {
+          "path": "AGENTS.md",
+          "section": "Checkout safeguards",
+          "sha256": "93ba8b5b335be5fd2c80fe4b08ee949fdad6e593745347e043f0b19870077f6a"
+        }
+      ],
+      "checked_on": "2027-01-01"
+    },
+    "R10": {
+      "revision": 4,
+      "source_sha256": "c75e6eb1b1bef67962b83b8a94e30e5d110241849224a39fa758fbe704590321",
+      "disposition": "adapted",
+      "layer": "core",
+      "owners": [
+        {
+          "path": "AGENTS.md",
+          "section": "R10 — Test integrity",
+          "sha256": "029e21b603c84548899becdc5f3e52f730bbb99cef8eda32dd3fbb58d24cbd3f"
+        },
+        {
+          "path": "AGENTS.md",
+          "section": "Checkout safeguards",
+          "sha256": "93ba8b5b335be5fd2c80fe4b08ee949fdad6e593745347e043f0b19870077f6a"
+        }
+      ],
+      "checked_on": "2027-01-01"
+    },
+    "R11": {
+      "revision": 2,
+      "source_sha256": "d2ebe115d34c32a9f6c76cc22312d3679aa063f5446845c977f9d457944f7af2",
+      "disposition": "adapted",
+      "layer": "core",
+      "owners": [
+        {
+          "path": "AGENTS.md",
+          "section": "R11 — Existing validation and honest evidence",
+          "sha256": "4f26831607ef0251d492780cd70d463b4b951a14d2dbe6a4f5f498554ec4bd36"
+        },
+        {
+          "path": "AGENTS.md",
+          "section": "Orientation",
+          "sha256": "6efccf1db7806905c08a380d12ced9fabfc17570f8dc69cb2bda60efcb005339"
+        },
+        {
+          "path": "AGENTS.md",
+          "section": "Checkout safeguards",
+          "sha256": "93ba8b5b335be5fd2c80fe4b08ee949fdad6e593745347e043f0b19870077f6a"
+        },
+        {
+          "path": "AGENTS.md",
+          "section": "Rules for this repo",
+          "sha256": "990598877cdebca49875848e72a72d6550a57b2d059dee8e2209af27671972c5"
+        }
+      ],
+      "checked_on": "2027-01-01"
+    },
+    "R12": {
+      "revision": 2,
+      "source_sha256": "2504c968f7a013849521f6bdf6993877c70ef17677c068b5dcdca791cb5293bb",
+      "disposition": "adapted",
+      "layer": "core",
+      "owners": [
+        {
+          "path": "AGENTS.md",
+          "section": "R12 — Secrets, artifacts and execution safety",
+          "sha256": "6ac6f36c461ee8699ae1246249c4b52a9864ed504df52294300291398ea482e4"
+        },
+        {
+          "path": "AGENTS.md",
+          "section": "Checkout safeguards",
+          "sha256": "93ba8b5b335be5fd2c80fe4b08ee949fdad6e593745347e043f0b19870077f6a"
+        },
+        {
+          "path": "AGENTS.md",
+          "section": "Rules for this repo",
+          "sha256": "990598877cdebca49875848e72a72d6550a57b2d059dee8e2209af27671972c5"
+        }
+      ],
+      "checked_on": "2027-01-01"
+    },
+    "R13": {
+      "revision": 2,
+      "source_sha256": "6b69f715b9e4bdf76d0babbc1c517ef1d45160cf492fde2a7a24178bf0eb2e74",
+      "disposition": "adapted",
+      "layer": "core",
+      "owners": [
+        {
+          "path": "AGENTS.md",
+          "section": "R13 — External references and supply-chain boundaries",
+          "sha256": "41d3641a658b358a82aba4e635d9106fc4e082b09cdf875c42949c605d298a85"
+        },
+        {
+          "path": "AGENTS.md",
+          "section": "Checkout safeguards",
+          "sha256": "93ba8b5b335be5fd2c80fe4b08ee949fdad6e593745347e043f0b19870077f6a"
+        }
+      ],
+      "checked_on": "2027-01-01"
+    },
+    "R14": {
+      "revision": 3,
+      "source_sha256": "4b26454dd50c48cb60d746960e45114eb8d6baf75a906c1419868b8ad7d937fb",
+      "disposition": "adapted",
+      "layer": "core",
+      "owners": [
+        {
+          "path": "AGENTS.md",
+          "section": "R14 — One authoritative documentation owner per topic",
+          "sha256": "b8f07ce2894ba183184b1fd787562dfc2dcc5d4d2670aa646b282bb93b0a235a"
+        },
+        {
+          "path": "AGENTS.md",
+          "section": "Checkout safeguards",
+          "sha256": "93ba8b5b335be5fd2c80fe4b08ee949fdad6e593745347e043f0b19870077f6a"
+        }
+      ],
+      "checked_on": "2027-01-01"
+    },
+    "R15": {
+      "revision": 4,
+      "source_sha256": "63498cf9cb9011a08ce2b26f1de40d0d793f4c3c767baa01327d220431e89c96",
+      "disposition": "adapted",
+      "layer": "file-scoped",
+      "owners": [
+        {
+          "path": ".agent-rules/documentation.md",
+          "section": "R15 — Purposeful documents, navigation and clear prose",
+          "sha256": "63498cf9cb9011a08ce2b26f1de40d0d793f4c3c767baa01327d220431e89c96"
+        },
+        {
+          "path": ".agent-rules/documentation.md",
+          "section": "Writing here",
+          "sha256": "0957c4f0b9dc12e80c47aa34184e2e189eef6e36de195ddba9eed9bde594141a"
+        }
+      ],
+      "checked_on": "2027-01-01"
+    },
+    "R16": {
+      "revision": 5,
+      "source_sha256": "17afc6236b69d341bfb8b4c2735600c0eefed2668bc584bd929f674b3fa75e7f",
+      "disposition": "adapted",
+      "layer": "file-scoped",
+      "owners": [
+        {
+          "path": ".agent-rules/ai-guidance/maintenance.md",
+          "section": "R16 — Effective, agent-aware instruction delivery",
+          "sha256": "17afc6236b69d341bfb8b4c2735600c0eefed2668bc584bd929f674b3fa75e7f"
+        },
+        {
+          "path": "AGENTS.md",
+          "section": "File-specific guidance",
+          "sha256": "c4255c02d67a87127b85c7e420632f1c68453430c1b5fc10bdfefdc597398cad"
+        },
+        {
+          "path": ".agent-rules/ai-guidance/maintenance.md",
+          "section": "Local maintenance",
+          "sha256": "087f873f86dcc36927c4de3eec792e3a86c19eb804b639af228cad48a8525c2d"
+        },
+        {
+          "path": "AGENTS.md",
+          "section": "Clients and scope",
+          "sha256": "977c7901c19e0ecc12913e5163bde7f1ac256627110661a3df42f96e8b4c4f74"
+        }
+      ],
+      "checked_on": "2027-01-01"
+    },
+    "R17": {
+      "revision": 2,
+      "source_sha256": "b14661960daad678cbaffab75dac7cc71632186ba914af6d090b2f1489848994",
+      "disposition": "adapted",
+      "layer": "core",
+      "owners": [
+        {
+          "path": "AGENTS.md",
+          "section": "R17 — Organization policy and human accountability",
+          "sha256": "f7bc936c35aae24cc0053d9feab85866ff08abc607413677dfa18b3e0ee78a10"
+        },
+        {
+          "path": "AGENTS.md",
+          "section": "Checkout safeguards",
+          "sha256": "93ba8b5b335be5fd2c80fe4b08ee949fdad6e593745347e043f0b19870077f6a"
+        }
+      ],
+      "checked_on": "2027-01-01"
+    },
+    "R18": {
+      "revision": 3,
+      "source_sha256": "a9b79619bc7aef08cdb13ec2007afcd25e31f9c29cc9f3ecb4188d7b6d7903ca",
+      "disposition": "adapted",
+      "layer": "core",
+      "owners": [
+        {
+          "path": "AGENTS.md",
+          "section": "R18 — Review, local work preservation and handoff",
+          "sha256": "a9b79619bc7aef08cdb13ec2007afcd25e31f9c29cc9f3ecb4188d7b6d7903ca"
+        },
+        {
+          "path": "AGENTS.md",
+          "section": "Checkout safeguards",
+          "sha256": "93ba8b5b335be5fd2c80fe4b08ee949fdad6e593745347e043f0b19870077f6a"
+        }
+      ],
+      "checked_on": "2027-01-01"
+    },
+    "R19": {
+      "revision": 1,
+      "source_sha256": "6aedb6be6a471d4e80bf41b5c0857b45b028427ed335dc57c4a5982bc8be7d99",
+      "disposition": "adapted",
+      "layer": "file-scoped",
+      "owners": [
+        {
+          "path": ".agent-rules/python.md",
+          "section": "Local replacement for R19",
+          "sha256": "dd490d578f673e7fce2e95edb9a7a3f71e37dca1269f2ea4b6f66244678511b7"
+        }
+      ],
+      "checked_on": "2027-01-01"
+    },
+    "R20": {
+      "revision": 1,
+      "source_sha256": "0e4e4ff397dedcb721b66091791dd5744bb8136f4f3db9343b11ee8b0a833697",
+      "disposition": "adapted",
+      "layer": "file-scoped",
+      "owners": [
+        {
+          "path": ".agent-rules/browser.md",
+          "section": "R20 — Proportionate browser end-to-end verification",
+          "sha256": "0e4e4ff397dedcb721b66091791dd5744bb8136f4f3db9343b11ee8b0a833697"
+        },
+        {
+          "path": ".agent-rules/browser.md",
+          "section": "Visual checks",
+          "sha256": "3378d211610cf64075d575f4711ecf68e614c513faa906870895fa4d908b2d7d"
+        },
+        {
+          "path": "AGENTS.md",
+          "section": "Rules for this repo",
+          "sha256": "990598877cdebca49875848e72a72d6550a57b2d059dee8e2209af27671972c5"
+        }
+      ],
+      "checked_on": "2027-01-01"
+    },
+    "R21": {
+      "revision": 2,
+      "source_sha256": "efbc1af952f0bfb956c5fd2e5dd51dff8505be7d91e40eb660b026b10f7404da",
+      "disposition": "adapted",
+      "layer": "file-scoped",
+      "owners": [
+        {
+          "path": ".agent-rules/layout.md",
+          "section": "R21 — Repository layout",
+          "sha256": "efbc1af952f0bfb956c5fd2e5dd51dff8505be7d91e40eb660b026b10f7404da"
+        },
+        {
+          "path": ".agent-rules/layout.md",
+          "section": "Current paths",
+          "sha256": "873a5b8904502ce6657a3ee87160ed078751c8493cef5c32ed4505e60a20fc46"
+        },
+        {
+          "path": "AGENTS.md",
+          "section": "Orientation",
+          "sha256": "6efccf1db7806905c08a380d12ced9fabfc17570f8dc69cb2bda60efcb005339"
+        }
+      ],
+      "checked_on": "2027-01-01"
+    },
+    "R22": {
+      "revision": 1,
+      "source_sha256": "dd1c3fc0cad780a1e6ec879961e6fc99aa81ad3e61d2001c1f451d31a605d2de",
+      "disposition": "adopted",
+      "layer": "file-scoped",
+      "owners": [
+        {
+          "path": ".agent-rules/features.md",
+          "section": "R22 — Adding and retiring features",
+          "sha256": "dd1c3fc0cad780a1e6ec879961e6fc99aa81ad3e61d2001c1f451d31a605d2de"
+        }
+      ],
+      "checked_on": "2027-01-01"
+    }
+  }
+}
