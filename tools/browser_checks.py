@@ -201,6 +201,28 @@ class PagesLinkTest(unittest.TestCase):
     docs/ links to the forge (GitLab here); opened as a file or from localhost, every source
     keeps its relative path."""
 
+    def test_only_the_hosted_quiz_uses_the_map_version(self) -> None:
+        import test_render_quiz
+        folder = Path(TMP.name)
+        version = "?v=1234567890abcdef"
+        text = test_render_quiz.render_quiz.render_page(
+            test_render_quiz.good_bank()["questions"], test_render_quiz.MAP, test_render_quiz.SVG, folder,
+            folder / "docs/repo-quiz", folder / "docs/repo-atlas", atlas_version=version)
+        path = folder / "versioned-quiz.html"
+        path.write_text(text, encoding="utf-8")
+        with SYNC_PLAYWRIGHT() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            try:
+                page = browser.new_page()
+                page.route("http*://**/quiz.html", lambda route: route.fulfill(body=text, content_type="text/html"))
+                for url, suffix in [(path.as_uri(), ""), ("http://localhost/quiz.html", ""),
+                                    ("https://pages.example.org/quiz.html", version)]:
+                    with self.subTest(url=url):
+                        page.goto(url)
+                        self.assertEqual(page.get_attribute("#atlas-link", "href"), "../repo-atlas/map.html" + suffix)
+            finally:
+                browser.close()
+
     def source_links(self, url: str | None) -> list[str]:
         """The quiz's source links in one session, with the page served at `url`, or opened
         as a file when `url` is None."""

@@ -32,6 +32,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote
 
+import render
+
 START = "<!-- trailhead:start -->"
 END = "<!-- trailhead:end -->"
 QUIZ_PAGE = Path("docs") / "repo-quiz" / "quiz.html"  # the only quiz the atlas links to (Q2)
@@ -67,18 +69,22 @@ def find_readme(tracked: list[str]) -> str:
 
 def site_of(link: str, atlas_from_docs: str) -> str | None:
     """The Pages address of the repo's docs/ folder, ending in "/", when `link` is a web address
-    of the map page (`<site><atlas_from_docs>/map.html`); else None."""
+    of the map page, with or without a generated version query, else None."""
     if not re.match(r"https?://", link):
         return None
+    path, _, query = link.partition("?")
+    if render.VERSION_QUERY.fullmatch("?" + query):
+        link = path
     tail = "map.html" if atlas_from_docs == "." else f"{atlas_from_docs}/map.html"
     return link[:-len(tail)] if link.endswith("/" + tail) else None
 
 
-def plan_readme(repo_root: Path, readme: str, atlas_dir: Path, site: str | None = None) -> ReadmePlan:
+def plan_readme(repo_root: Path, readme: str, atlas_dir: Path, site: str | None = None,
+                version_links: bool = False) -> ReadmePlan:
     """Plan the block in `readme` (a repo path, see find_readme) for the map drawn in
     `atlas_dir`. `site` is the Pages address of the repo's docs/ folder; without it, the one
-    in the README's current map link is kept, if any. Raises ReadmeError (see the module
-    docstring)."""
+    in the README's current map link is kept, if any. Only site links get optional HTML
+    versions. Raises ReadmeError if the plan or version lookup fails."""
     root = repo_root.resolve()
     atlas = atlas_dir.resolve()
     for name in ("map.html", "map.svg"):
@@ -90,11 +96,18 @@ def plan_readme(repo_root: Path, readme: str, atlas_dir: Path, site: str | None 
     pictures = list(PICTURE_LINE.finditer(text[span[0]:span[1]] if span else text))
     docs = (root / "docs").resolve()
     if site is None and pictures and atlas.is_relative_to(docs):
-        site = site_of(pictures[0].group(2), atlas.relative_to(docs).as_posix())
+        site = site_of(pictures[0].group(2), quote(atlas.relative_to(docs).as_posix()))
     folder = path.parent
     quiz = root / QUIZ_PAGE
     map_link = _link(atlas / "map.html", folder, docs, site)
     quiz_link = _link(quiz, folder, docs, site) if quiz.is_file() else None
+    if version_links and site:
+        try:
+            map_link += render.page_version(atlas / "map.html", root)
+            if quiz_link:
+                quiz_link += render.page_version(quiz, root)
+        except render.RenderError as err:
+            raise ReadmeError(str(err)) from err
     svg_link = quote(Path(os.path.relpath(atlas / "map.svg", folder)).as_posix())
     ending = "\r\n" if "\r\n" in text else "\n"
     block = ending.join(block_lines(map_link, quiz_link, svg_link))
@@ -137,6 +150,34 @@ def block_lines(map_link: str, quiz_link: str | None, svg_link: str) -> list[str
     if quiz_link:
         lines += [f"**Test what you know about this repo: [take the quiz →]({quiz_link})**", ""]
     return lines + [f"[![Map of this repo]({svg_link})]({map_link})", END]
+
+
+def only_block_changed(before: str, after: str) -> bool:
+    """True for an inserted or updated generated block with no edits to the surrounding text."""
+    try:
+        old, new = _block_span(before), _block_span(after)
+    except ReadmeError:
+        return False
+    if not new:
+        return False
+    block = after[new[0]:new[1]]
+    if not _generated_block(block):
+        return False
+    if not old:
+        return _insert(before, block, "\n") == after
+    return (_generated_block(before[old[0]:old[1]]) and
+            before[:old[0]] + block + before[old[1]:] == after)
+
+
+def _generated_block(block: str) -> bool:
+    picture = PICTURE_LINE.search(block)
+    if not picture:
+        return False
+    svg, page = picture.groups()
+    if not re.search(rf"(?:^|/)map\.html(?:{render.VERSION_QUERY.pattern})?$", page):
+        return False
+    quiz = re.search(rf"\]\(([^)\s]+/quiz\.html(?:{render.VERSION_QUERY.pattern})?)\)", block)
+    return block == "\n".join(block_lines(page, quiz.group(1) if quiz else None, svg))
 
 
 def _link(page: Path, folder: Path, docs: Path, site: str | None) -> str:

@@ -54,7 +54,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var session = null;
 
-  $("atlas-link").href = DATA.atlas;
+  $("atlas-link").href = ON_PAGES ? DATA.atlas : DATA.atlas.split("?")[0];
   $("map-light").src = DATA.images.light;
   $("map-dark").src = DATA.images.dark;
 

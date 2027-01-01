@@ -5,9 +5,11 @@ README block is planned, placed and replaced in place, and written only after a 
 from __future__ import annotations
 
 import copy
+import hashlib
 import importlib.machinery
 import importlib.util
 import json
+import shlex
 import shutil
 import subprocess
 import sys
@@ -74,6 +76,40 @@ class VersionTests(unittest.TestCase):
                          ["## 0.3.0 (2027-01-02)", "- Third.", "  More of it.", "## 0.2.0", "- Second."])
         self.assertEqual(self.cli.changes_since(changelog, "0.2.0", "0.2.0"), [])
         self.assertEqual(self.cli.changes_since(changelog, "0.1.0", "0.2.0"), ["## 0.2.0", "- Second."])
+
+
+class MapChangesTests(unittest.TestCase):
+    """Which tracked changes count when deciding whether a map needs an update."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.repo = make_repo(Path(tmp.name) / "repo", {"docs/guide.md": "# Guide\n"})
+        self.commit = git(self.repo, "rev-parse", "HEAD").strip()
+
+    def test_custom_atlas_folder_can_also_hold_real_docs(self) -> None:
+        docs = self.repo / "docs"
+        (docs / "index.html").write_text("<h1>Our home page</h1>\n", encoding="utf-8")
+        git(self.repo, "add", "docs/index.html")
+        changes = load_trailhead().map_changes(self.repo, self.commit, docs)
+        self.assertEqual(changes, ["docs/index.html"])
+
+    def test_new_readme_with_only_generated_links_still_counts_as_changed(self) -> None:
+        block = readme_block.block_lines("docs/repo-atlas/map.html", None, "docs/repo-atlas/map.svg")
+        (self.repo / "README.md").write_text("\n".join(block) + "\n", encoding="utf-8")
+        git(self.repo, "add", "README.md")
+        changes = load_trailhead().map_changes(self.repo, self.commit, self.repo / "docs" / "repo-atlas")
+        self.assertEqual(changes, ["README.md"])
+
+    def test_only_default_quiz_outputs_are_ignored(self) -> None:
+        for folder in ("repo-quiz", "custom"):
+            directory = self.repo / "docs" / folder
+            directory.mkdir()
+            for name in ("quiz.html", "quiz.json"):
+                (directory / name).touch()
+        git(self.repo, "add", "docs")
+        changes = load_trailhead().map_changes(self.repo, self.commit, self.repo / "docs" / "repo-atlas")
+        self.assertEqual(changes, ["docs/custom/quiz.html", "docs/custom/quiz.json"])
 
 
 @NEEDS_NODE
@@ -144,6 +180,24 @@ class RefreshCommandTests(unittest.TestCase):
         self.assertIn("Quiz me", (self.atlas / "map.html").read_text("utf-8"))
         self.assertIn("verdict: up to date", result.stderr)
 
+    def test_versioned_refresh_uses_the_final_map_and_checks_the_readme(self) -> None:
+        quiz = self.add_quiz() / "quiz.html"
+        args = ("refresh", self.repo, "--work", self.work, "--version-links")
+        readme = ("readme", self.repo, "--site", "https://example.org/site/", "--version-links", "--yes")
+        self.assertEqual(run(*readme).returncode, 0)
+        first = run(*args)
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertIn(f"trailhead readme {self.repo} --version-links", first.stderr)
+        version = hashlib.sha256((self.atlas / "map.html").read_bytes()).hexdigest()[:16]
+        self.assertIn(f"../repo-atlas/map.html?v={version}", quiz.read_text("utf-8"))
+        self.assertEqual(run(*readme).returncode, 0)
+        before = quiz.read_bytes()
+        for flags in [("--check",), ()]:
+            again = run(*args, *flags)
+            self.assertEqual(again.returncode, 0, again.stderr)
+            self.assertIn("verdict: up to date", again.stderr)
+            self.assertEqual(quiz.read_bytes(), before)
+
     def test_a_quiz_from_another_map_asks_for_a_quiz_run(self) -> None:
         self.add_quiz(structure_hash="0" * 16)
         result = self.refresh()
@@ -172,6 +226,64 @@ class RefreshCommandTests(unittest.TestCase):
         git(self.repo, "commit", "-q", "-m", "Commit the map and the quiz")
         result = self.refresh()
         self.assertIn("verdict: up to date", result.stderr)
+
+    def test_publishing_new_link_versions_does_not_require_another_map_update(self) -> None:
+        quiz = self.add_quiz()
+        bank = (quiz / "quiz.json").read_bytes()
+        readme, index = self.repo / "README.md", self.repo / "docs" / "index.html"
+
+        def publish() -> None:
+            for command in [("pages", self.repo, "--work", self.work),
+                            ("readme", self.repo, "--site", "https://example.org/site/")]:
+                result = run(*command, "--version-links", "--yes")
+                self.assertEqual(result.returncode, 0, result.stderr)
+            git(self.repo, "add", "docs", "README.md")
+            git(self.repo, "commit", "-q", "-m", "Publish the map and quiz")
+
+        self.refresh()
+        publish()
+        before = readme.read_bytes(), index.read_bytes()
+        # A skill rerun records a new commit without changing any questions.
+        self.assertEqual(run("scan", self.repo, "--work", self.work).returncode, 0)
+        updated = self.read_map()
+        updated["repo"]["commit"] = git(self.repo, "rev-parse", "HEAD").strip()
+        self.write_map(updated)
+        for command in [("render", self.repo), ("quiz", "render", self.repo, "--version-links")]:
+            result = run(*command, "--work", self.work)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        version = hashlib.sha256((self.atlas / "map.html").read_bytes()).hexdigest()[:16]
+        self.assertIn(f"../repo-atlas/map.html?v={version}", (quiz / "quiz.html").read_text("utf-8"))
+        self.assertEqual((quiz / "quiz.json").read_bytes(), bank)
+        publish()
+        self.assertNotEqual(readme.read_bytes(), before[0])
+        self.assertNotEqual(index.read_bytes(), before[1])
+
+        def check() -> str:
+            result = run("refresh", self.repo, "--work", self.work, "--version-links", "--check")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return result.stderr
+
+        self.assertIn("verdict: up to date", check())
+        self.assertEqual(json.loads((self.work / "previous.json").read_text("utf-8"))["changed"], [])
+        readme.write_text(readme.read_text("utf-8") + "\nMore instructions.\n", encoding="utf-8")
+        index.write_text(index.read_text("utf-8") + "<!-- custom -->\n", encoding="utf-8")
+        self.assertIn("box(es) may be out of date: guides", check())
+        self.assertEqual(json.loads((self.work / "previous.json").read_text("utf-8"))["changed"],
+                         ["README.md", "docs/index.html"])
+
+    def test_readme_suggestion_can_be_replayed_with_a_custom_atlas(self) -> None:
+        repo = self.repo.rename(self.tmp / "repo with spaces")
+        atlas = repo / "docs" / "other atlas"
+        (repo / "docs" / "repo-atlas").rename(atlas)
+        result = run("readme", repo, "--out", atlas, "--site", "https://example.org/", "--yes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        result = run("refresh", repo, "--work", self.work, "--out", atlas, "--version-links", "--check")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        command = shlex.split(result.stderr.split("run `trailhead readme ")[1].split("`")[0])
+        self.assertEqual(command, [str(repo), "--out", str(atlas), "--version-links"])
+        preview = run("readme", *command, "--check")
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        self.assertIn("https://example.org/other%20atlas/map.html?v=", preview.stdout)
 
     def test_an_out_of_date_readme_block_is_named(self) -> None:
         readme = self.repo / "README.md"
@@ -281,6 +393,15 @@ class ReadmeBlockTests(unittest.TestCase):
         repo = readme_repo(self.parent, readme, quiz)
         return readme_block.plan_readme(repo, "README.md", repo / "docs" / "repo-atlas", site)
 
+    def test_only_a_generated_block_can_be_ignored_when_checking_for_changes(self) -> None:
+        plan = self.plan("# Tool\n\nIntro.\n")
+        self.assertTrue(readme_block.only_block_changed(plan.old, plan.new))
+        for edit in [plan.new.replace(readme_block.END, ""), plan.new + readme_block.START,
+                     plan.new.replace("open the repo map", "our own link"), plan.new + "Extra text."]:
+            with self.subTest(edit=edit):
+                self.assertFalse(readme_block.only_block_changed(plan.new, edit))
+                self.assertFalse(readme_block.only_block_changed(edit, plan.new))
+
     def test_block_goes_under_the_title_with_paths_and_no_quiz_line(self) -> None:
         plan = self.plan("# Tool\n\nIt does things.\n")
         self.assertEqual(plan.how, "added the block under the title")
@@ -373,6 +494,40 @@ class ReadmeCommandTests(unittest.TestCase):
         self.assertIn("+<!-- trailhead:start -->", result.stdout)
         self.assertIn("quiz link: docs/repo-quiz/quiz.html", result.stdout)
         self.assertEqual(self.readme.read_text("utf-8"), "# Tool\n\nIntro.\n")
+
+    def test_only_pages_links_get_independent_html_versions(self) -> None:
+        site = "https://example.org/project/"
+        args = ("readme", self.repo, "--version-links")
+        self.assertNotIn("?v=", run(*args, "--check").stdout)
+        page = self.repo / "docs/repo-atlas/map.html"
+        quiz = self.repo / "docs/repo-quiz/quiz.html"
+        quiz.write_bytes(b"Quiz\r\n")
+        first = run(*args, "--site", site, "--yes")
+        self.assertEqual(first.returncode, 0, first.stderr)
+        block = self.readme.read_text("utf-8")
+        link = site + "repo-atlas/map.html?v=" + hashlib.sha256(page.read_bytes()).hexdigest()[:16]
+        self.assertEqual(block.count(link), 2)
+        self.assertIn("(docs/repo-atlas/map.svg)", block)
+        self.assertIn(site + "repo-quiz/quiz.html?v=" + hashlib.sha256(quiz.read_bytes()).hexdigest()[:16], block)
+        page.touch()
+        self.assertIn("nothing to write", run(*args, "--check").stdout)
+        quiz.write_bytes(b"Quiz\n")
+        self.assertEqual(run(*args, "--yes").returncode, 0)
+        changed = self.readme.read_text("utf-8")
+        self.assertNotEqual(changed, block)
+        self.assertEqual(changed.count(link), 2)
+        self.assertIn(site + "repo-quiz/quiz.html?v=" + hashlib.sha256(quiz.read_bytes()).hexdigest()[:16], changed)
+        self.assertEqual(run("readme", self.repo, "--yes").returncode, 0)
+        self.assertIn(site + "repo-atlas/map.html)", self.readme.read_text("utf-8"))
+
+    def test_version_lookup_refuses_a_quiz_symlink_outside_docs(self) -> None:
+        quiz = self.repo / "docs/repo-quiz/quiz.html"
+        quiz.unlink()
+        quiz.symlink_to(self.readme)
+        result = run("readme", self.repo, "--site", "https://example.org/", "--version-links", "--yes")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("outside the repo's docs/", result.stderr)
+        self.assertNotIn(readme_block.START, self.readme.read_text("utf-8"))
 
     def test_without_a_terminal_or_yes_nothing_is_written(self) -> None:
         result = run("readme", self.repo)

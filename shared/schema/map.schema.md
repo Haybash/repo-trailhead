@@ -101,8 +101,11 @@ It reports every problem, one per line, and fails if there is any:
 
 - `note` is the exact "don't edit" line above, and `schema_version` is 5;
 - on a rerun (`trailhead scan` found a map in the output folder and saved it as
-  `<work>/previous.json`, with the paths changed since its commit): a box of the previous map
-  none of whose sources or quote doc changed keeps its id, screen, group, `label`, `icon`,
+  `<work>/previous.json`), `changed` lists paths changed since the map's commit. It excludes
+  the map output files, the default quiz files in `docs/repo-quiz/`, and edits confined to
+  the generated README block or Pages redirect
+  (see [Keep them current](../../docs/USAGE.md#keep-them-current)). A box whose
+  sources and quote doc stayed unchanged keeps its id, screen, group, `label`, `icon`,
   `folder`, `purpose`, `quote`, `outside` and `sources`; its group keeps its `label` and
   `tone`; such boxes keep their order; an arrow between two of them keeps its `label` and
   `kind`. A field of such a box that breaks one of these rules today isn't held, so a rerun

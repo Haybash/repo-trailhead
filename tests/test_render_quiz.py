@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import shutil
 import subprocess
@@ -206,6 +207,21 @@ class QuizRenderCommandTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.shown_ids(), [q["id"] for q in good_bank()["questions"]])
         self.assertNotIn("dropped", result.stderr)
+
+    def test_open_map_versions_the_redrawn_page_and_is_stable_on_rerun(self) -> None:
+        (self.quiz_dir / "quiz.json").write_text(json.dumps(good_bank()), "utf-8")
+        args = ("quiz", "render", self.repo, "--work", self.work)
+        before = self.atlas_page()
+        result = run_trailhead(*args, "--version-links")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotEqual(self.atlas_page(), before)
+        version = hashlib.sha256((self.atlas / "map.html").read_bytes()).hexdigest()[:16]
+        first = self.page.read_text("utf-8")
+        self.assertEqual(json.loads(DATA.search(first).group(1))["atlas"], f"../repo-atlas/map.html?v={version}")
+        self.assertEqual(run_trailhead(*args, "--version-links").returncode, 0)
+        self.assertEqual(self.page.read_text("utf-8"), first)
+        self.assertEqual(run_trailhead(*args).returncode, 0)
+        self.assertEqual(json.loads(DATA.search(self.page.read_text("utf-8")).group(1))["atlas"], "../repo-atlas/map.html")
 
     def test_a_failing_question_is_dropped_and_named(self) -> None:
         bank = good_bank()

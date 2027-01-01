@@ -169,11 +169,12 @@ def data_json(questions: list[dict], images: dict[str, str], width: float, heigh
 
 
 def render_page(questions: list[dict], map_data: dict, svg_text: str, repo_root: Path, out_dir: Path,
-                atlas_dir: Path, template_dir: Path = TEMPLATE_DIR, forge: dict | None = None) -> str:
+                atlas_dir: Path, template_dir: Path = TEMPLATE_DIR, forge: dict | None = None,
+                atlas_version: str = "") -> str:
     """Return the finished quiz.html text for `questions`, which passed the check. `forge` is
     the repo's GitHub or GitLab record (render.repo_forge), for the links used on Pages (D24,
-    D25). Raises
-    QuizRenderError when a level has none, or when map.svg lacks a box the questions need."""
+    D25). `atlas_version` is the optional query string for the map on Pages. Raises
+    QuizRenderError when a level has no questions or map.svg lacks a box they need."""
     empty = empty_levels(questions)
     if empty:
         raise QuizRenderError(f"the {', '.join(empty)} level(s) have no questions, so there is no page to "
@@ -191,7 +192,7 @@ def render_page(questions: list[dict], map_data: dict, svg_text: str, repo_root:
     except OSError as err:
         raise QuizRenderError(f"page template missing: {err}") from err
     name = map_data["repo"]["name"]
-    atlas_link = quote(Path(os.path.relpath(atlas_dir / "map.html", out_dir)).as_posix())
+    atlas_link = quote(Path(os.path.relpath(atlas_dir / "map.html", out_dir)).as_posix()) + atlas_version
     values = {
         "TITLE": html.escape(f"{name}: quiz"),
         "REPO_NAME": html.escape(name),
@@ -207,9 +208,10 @@ def render_page(questions: list[dict], map_data: dict, svg_text: str, repo_root:
 
 
 def write_page(questions: list[dict], map_data: dict, svg_text: str, repo_root: Path, out_dir: Path,
-               atlas_dir: Path, forge: dict | None = None) -> Path:
-    """Write quiz.html into `out_dir`; return its path. Nothing is written on a QuizRenderError."""
-    page = render_page(questions, map_data, svg_text, repo_root, out_dir, atlas_dir, forge=forge)
+               atlas_dir: Path, forge: dict | None = None, atlas_version: str = "") -> Path:
+    """Write quiz.html with the optional map version for Pages. Return its path."""
+    page = render_page(questions, map_data, svg_text, repo_root, out_dir, atlas_dir, forge=forge,
+                       atlas_version=atlas_version)
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / "quiz.html"
     path.write_text(page, encoding="utf-8")

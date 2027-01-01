@@ -51,11 +51,13 @@ import argparse
 import difflib
 import json
 import re
+import shlex
 import shutil
 import subprocess
 import sys
 from datetime import date
 from pathlib import Path
+from urllib.parse import quote
 
 HOME = Path(__file__).resolve().parent
 sys.path.insert(0, str(HOME / "shared" / "scan"))
@@ -149,10 +151,7 @@ def save_previous(args: argparse.Namespace) -> None:
         return
     old = _read_json(map_path, "")
     commit = map_commit(old)
-    try:
-        changed = scan.changed_since(args.repo, commit)
-    except scan.ScanError as err:
-        raise CommandError(str(err)) from err
+    changed = map_changes(args.repo, commit, _out_dir(args))
     record.write_text(json.dumps({"commit": commit, "changed": changed, "map": old}, indent=1) + "\n", encoding="utf-8")
     warning = commit_warning("scan", args.repo, commit)
     if changed is not None:
@@ -193,28 +192,48 @@ def commit_warning(name: str, repo: Path, commit: object) -> str | None:
     return f"trailhead {name}: warning: map.json's repo.commit ({shown}) {found}. Rerun the skill to record the current commit"
 
 
+def map_changes(repo: Path, commit: object, out: Path) -> list[str] | None:
+    """Changes since the map's commit, excluding its outputs and generated links. Use the same
+    paths for the refresh verdict and for the boxes a rerun must keep unchanged."""
+    root, atlas = repo.resolve(), out.resolve()
+    outputs = {"docs/repo-quiz/quiz.html", "docs/repo-quiz/quiz.json"}
+    if atlas.is_relative_to(root):
+        folder = atlas.relative_to(root)
+        outputs.update((folder / name).as_posix() for name in ("map.json", "map.html", "map.svg"))
+    try:
+        changed = scan.changed_since(repo, commit)
+        if changed is None:
+            return None
+        return [path for path in changed if path not in outputs
+                and not _generated_links_only(root, commit, path, atlas)]
+    except scan.ScanError as err:
+        raise CommandError(str(err)) from err
+
+
+def _generated_links_only(root: Path, commit: str, path: str, atlas: Path) -> bool:
+    docs = root / "docs"
+    if path.lower() in readme_block.README_NAMES:
+        texts = scan.tracked_text_change(root, commit, path)
+        return texts is not None and texts[0] is not None and readme_block.only_block_changed(*texts)
+    if path == "docs/index.html" and atlas.is_relative_to(docs):
+        texts = scan.tracked_text_change(root, commit, path)
+        target = quote((atlas / "map.html").relative_to(docs).as_posix())
+        return texts is not None and all(t is None or pages_setup.is_redirect(t, target) for t in texts)
+    return False
+
+
 def stale_since(repo: Path, map_data: object, facts: object, out: Path) -> dict[str, list[str]]:
-    """The boxes whose files changed or were removed since the map's commit, uncommitted changes
-    included, each with those paths (check_map.stale_boxes); none when the map is of facts.json's
-    commit or what changed can't be told (commit_warning covers a commit the repo lacks). Changes
-    to the map's own output folder `out` and to docs/repo-quiz don't count: committing the map
-    would otherwise make every box that cites docs/ look out of date."""
+    """The boxes whose sources changed since the map's commit, excluding generated output
+    (map_changes). Skip maps at the current commit and those with no known comparison."""
     if not isinstance(map_data, dict) or not isinstance(facts, dict):
         return {}
     commit = map_commit(map_data)
     if commit == facts.get("repo", {}).get("commit"):
         return {}  # a map of the current commit; uncommitted edits alone would warn on every fresh run
-    try:
-        changed = scan.changed_since(repo, commit)
-    except scan.ScanError as err:
-        raise CommandError(str(err)) from err
+    changed = map_changes(repo, commit, out)
     if changed is None:
         return {}
-    outputs = [Path("docs") / "repo-quiz"]
-    if out.resolve().is_relative_to(repo.resolve()):
-        outputs.append(out.resolve().relative_to(repo.resolve()))
-    own = tuple(f"{folder.as_posix()}/" for folder in outputs)
-    return check_map.stale_boxes(map_data, [path for path in changed if not path.startswith(own)], facts)
+    return check_map.stale_boxes(map_data, changed, facts)
 
 
 def stale_warning(name: str, repo: Path, map_data: object, facts: object, out: Path) -> str | None:
@@ -595,7 +614,7 @@ def cmd_pages(args: argparse.Namespace) -> int:
     try:
         tracked = scan.tracked_paths(args.repo)
         plan = pages_setup.plan_pages(args.repo, render.repo_forge(facts.get("repo", {})), out, tracked,
-                                      index=not args.no_index)
+                                      index=not args.no_index, version_links=args.version_links)
     except scan.ScanError as err:
         raise CommandError(str(err)) from err
     except pages_setup.PagesError as err:
@@ -652,16 +671,13 @@ def cmd_quiz_check(args: argparse.Namespace) -> int:
 def cmd_quiz_render(args: argparse.Namespace) -> int:
     """Write the quiz page (write_quiz_page), then re-draw the atlas (redraw_atlas), so its page
     links to the quiz (Q2). Returns 1 when the page wasn't written, else the re-draw's code."""
-    code = write_quiz_page(args)
-    if code:
-        return code
-    atlas = args.atlas if args.atlas is not None else args.repo / "docs" / "repo-atlas"
-    return redraw_atlas(args, atlas)
+    return write_quiz_page(args, redraw=True)
 
 
-def write_quiz_page(args: argparse.Namespace) -> int:
+def write_quiz_page(args: argparse.Namespace, *, redraw: bool) -> int:
     """Check quiz.json as `quiz check` does, drop the questions that fail (Q16) and write
-    quiz.html next to it, showing the atlas's map.svg; return 0, or 1 when nothing was written.
+    quiz.html next to it, showing the atlas's map.svg. With `redraw`, re-draw the atlas once
+    the quiz exists. Return 0 on success or 1 on a failed check or re-draw.
     Refuses, writing nothing, when the bank itself is broken (note, version, atlas or questions
     list), or when a level is left with no questions. Lists every dropped question with its
     problems. Takes the repo's GitHub or GitLab address from facts.json, as the atlas does (D24,
@@ -708,12 +724,26 @@ def write_quiz_page(args: argparse.Namespace) -> int:
               f"{len(kept)} kept", file=sys.stderr)
     for note in check_quiz.level_notes({"questions": kept}):
         print(f"trailhead quiz render: note: {note}", file=sys.stderr)
-    try:
-        page = render_quiz.write_page(kept, map_data, svg_text, args.repo.resolve(), quiz_dir.resolve(),
-                                      atlas.resolve(), forge=forge)
-    except render_quiz.QuizRenderError as err:
-        raise CommandError(str(err)) from err
+    root, folder, atlas = args.repo.resolve(), quiz_dir.resolve(), atlas.resolve()
+    versioned = args.version_links and folder.is_relative_to(root / "docs") and atlas.is_relative_to(root / "docs")
+
+    def draw(version_links: bool) -> Path:
+        try:
+            version = render.page_version(atlas / "map.html", root) if version_links else ""
+            return render_quiz.write_page(kept, map_data, svg_text, root, folder, atlas, forge=forge,
+                                          atlas_version=version)
+        except (render_quiz.QuizRenderError, render.RenderError, OSError) as err:
+            raise CommandError(str(err)) from err
+
+    # A first quiz must exist before the atlas can add "Quiz me". Hash only the final atlas.
+    page = draw(versioned and not redraw)
     print(f"trailhead quiz render: {page}", file=sys.stderr)
+    if redraw:
+        code = redraw_atlas(args, atlas)
+        if code:
+            return code
+        if versioned:
+            draw(True)
     return 0
 
 
@@ -773,10 +803,9 @@ def cmd_refresh(args: argparse.Namespace) -> int:
         print("trailhead refresh: note: the quiz in docs/repo-quiz belongs to the map in docs/repo-atlas, not "
               f"{out}; it was left as it is", file=sys.stderr)
     elif quiz_json.is_file():
-        quiz_args = argparse.Namespace(repo=args.repo, work=args.work, atlas=out, out=None)
-        code = write_quiz_page(quiz_args)
-        if code == 0 and not had_quiz_page:
-            code = redraw_atlas(quiz_args, out)  # a first quiz page: the atlas needs its "Quiz me" link
+        quiz_args = argparse.Namespace(repo=args.repo, work=args.work, atlas=out, out=None,
+                                       version_links=args.version_links)
+        code = write_quiz_page(quiz_args, redraw=not had_quiz_page)
         if code:
             print("trailhead refresh: verdict: the quiz page wasn't re-drawn (above). Rerun the repo-quiz skill",
                   file=sys.stderr)
@@ -894,12 +923,17 @@ def readme_update(args: argparse.Namespace) -> str | None:
         name = readme_block.find_readme(scan.tracked_paths(args.repo))
         if readme_block.START not in readme_block.read_readme(args.repo / name):
             return None
-        plan = readme_block.plan_readme(args.repo, name, _out_dir(args))
+        plan = readme_block.plan_readme(args.repo, name, _out_dir(args), version_links=args.version_links)
     except (scan.ScanError, readme_block.ReadmeError) as err:
         return f"the README's trailhead block can't be checked ({err})"
     if plan.how == "unchanged":
         return None
-    return f"{name}'s trailhead block is out of date: run `trailhead readme {args.repo}` to see and write the change"
+    command = ["trailhead", "readme", str(args.repo)]
+    if args.out is not None:
+        command.extend(["--out", str(args.out)])
+    if args.version_links:
+        command.append("--version-links")
+    return f"{name}'s trailhead block is out of date: run `{shlex.join(command)}` to see and write the change"
 
 
 def cmd_readme(args: argparse.Namespace) -> int:
@@ -909,7 +943,7 @@ def cmd_readme(args: argparse.Namespace) -> int:
     planned or nothing was written for want of a yes, else 0."""
     try:
         name = readme_block.find_readme(scan.tracked_paths(args.repo))
-        plan = readme_block.plan_readme(args.repo, name, _out_dir(args), args.site)
+        plan = readme_block.plan_readme(args.repo, name, _out_dir(args), args.site, version_links=args.version_links)
     except scan.ScanError as err:
         raise CommandError(str(err)) from err
     except readme_block.ReadmeError as err:
@@ -1004,6 +1038,9 @@ def build_parser() -> argparse.ArgumentParser:
     quiz_render.add_argument("--atlas", type=Path, help="folder holding map.json and map.svg (default: <repo>/docs/repo-atlas)")
     quiz_render.add_argument("--out", type=Path, help="folder holding quiz.json, where quiz.html goes (default: <repo>/docs/repo-quiz)")
     quiz_render.set_defaults(func=cmd_quiz_render, command_name="quiz render")
+    for command in (pages_command, readme_command, refresh_command, quiz_render):
+        command.add_argument("--version-links", action="store_true",
+                             help="add ?v=<content hash> to Pages links so browsers request changed HTML")
     return parser
 
 

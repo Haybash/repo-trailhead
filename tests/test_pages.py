@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.machinery
 import importlib.util
 import json
@@ -125,6 +126,21 @@ class PlanTest(unittest.TestCase):
         plan = self.plan(repo, GITHUB)
         self.assertEqual([c.path for c in plan.changes], ["docs/.nojekyll"])
         self.assertTrue([note for note in plan.notes if "docs/index.html exists" in note])
+
+    def test_versioning_leaves_a_customised_redirect_alone(self) -> None:
+        target = "repo-atlas/map.html?v=aaaaaaaaaaaaaaaa"
+        custom = pages_setup.redirect_page(target).replace("Repo map", "Our map")
+        repo = pages_repo(self.parent, {"docs/index.html": custom})
+        plan = self.plan(repo, GITHUB, version_links=True)
+        self.assertEqual([c.path for c in plan.changes], ["docs/.nojekyll"])
+        self.assertIn("docs/index.html exists", plan.notes[0])
+
+    def test_versioning_does_not_rewrite_a_redirect_through_a_symlink(self) -> None:
+        repo = pages_repo(self.parent, {"home.html": pages_setup.redirect_page("repo-atlas/map.html")})
+        (repo / "docs/index.html").symlink_to("../home.html")
+        plan = self.plan(repo, GITHUB, version_links=True)
+        self.assertEqual([c.path for c in plan.changes], ["docs/.nojekyll"])
+        self.assertIn("symlink", plan.notes[0])
 
     def test_gitlab_without_ci_creates_job_and_ci_file(self) -> None:
         repo = pages_repo(self.parent)
@@ -293,6 +309,33 @@ class PagesCommandTest(unittest.TestCase):
         again = self.pages("--yes")
         self.assertEqual(again.returncode, 0, again.stderr)
         self.assertIn("nothing to write", again.stdout)
+
+    def test_version_tracks_the_html_in_the_address_and_generated_redirect(self) -> None:
+        page = self.repo / "docs/repo-atlas/map.html"
+        index = self.repo / "docs/index.html"
+        self.assertEqual(self.pages("--yes").returncode, 0)
+        plain = pages_setup.redirect_page("repo-atlas/map.html")
+        self.assertEqual(index.read_text("utf-8"), plain)
+        for content in (page.read_bytes(), page.read_bytes() + b"\r\n"):
+            page.write_bytes(content)
+            target = "repo-atlas/map.html?v=" + hashlib.sha256(content).hexdigest()[:16]
+            before = index.read_bytes()
+            preview = self.pages("--version-links", "--check")
+            self.assertEqual(preview.returncode, 0, preview.stderr)
+            self.assertIn("pages address: https://team.gitlab.io/repo/" + target, preview.stdout)
+            self.assertIn("url=" + target, preview.stdout)
+            self.assertEqual(index.read_bytes(), before)
+            self.assertEqual(self.pages("--version-links", "--yes").returncode, 0)
+            self.assertEqual(index.read_text("utf-8"), pages_setup.redirect_page(target))
+            self.assertIn("nothing to write", self.pages("--version-links", "--check").stdout)
+        self.assertEqual(self.pages("--yes").returncode, 0)
+        self.assertEqual(index.read_text("utf-8"), plain)
+
+    def test_versioned_address_without_an_index(self) -> None:
+        result = self.pages("--no-index", "--version-links", "--yes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("map.html?v=", result.stdout)
+        self.assertFalse((self.repo / "docs/index.html").exists())
 
     def in_terminal(self, reply: bytes) -> tuple[int, str]:
         """Run `trailhead pages` in a pseudo-terminal, send `reply` at its question; return the
