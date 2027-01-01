@@ -2,7 +2,7 @@
 
 ## Current paths
 
-Keep the [root roadmap](../ROADMAP.md) and [orientation](../AGENTS.md#orientation)
+Keep the [root roadmap](../ROADMAP.md) and [orientation](navigation.md#orientation)
 until TASK-42.2 reviews the roadmap move and directory index. No layout
 migration was approved as part of guidance adoption.
 

@@ -18,12 +18,12 @@
         {
           "path": "AGENTS.md",
           "section": "Clients and scope",
-          "sha256": "ca5413b1a61022f3cfecff70e86ec5a3539a0e11fe426d0bec9b22bfa12c12fa"
+          "sha256": "1e959df57f38a684313446a81d140f88830c0d1987192258a83b50ba7c230443"
         },
         {
-          "path": "AGENTS.md",
+          "path": ".agent-rules/navigation.md",
           "section": "Orientation",
-          "sha256": "6efccf1db7806905c08a380d12ced9fabfc17570f8dc69cb2bda60efcb005339"
+          "sha256": "1386b17e3898076a5dc76f59c2fb4014ad7decab97a3c8dace9a99470ad099a8"
         },
         {
           "path": "AGENTS.md",
@@ -148,7 +148,7 @@
         {
           "path": "AGENTS.md",
           "section": "Rules for this repo",
-          "sha256": "9265d1b72698bc0335dd6a70ea40ebc9b348ce9d0488781582aa903baa09ae45"
+          "sha256": "515122f51ee3982f06b70a1ca0958c56032d95ef8f0e09f30326f492f1ecac6b"
         }
       ],
       "checked_on": "2027-01-01"
@@ -208,9 +208,9 @@
           "sha256": "bd5274f6cc4040983a30b50ce21b78c1ef116748c95856512ba31af650c19ec1"
         },
         {
-          "path": "AGENTS.md",
+          "path": ".agent-rules/navigation.md",
           "section": "Orientation",
-          "sha256": "6efccf1db7806905c08a380d12ced9fabfc17570f8dc69cb2bda60efcb005339"
+          "sha256": "1386b17e3898076a5dc76f59c2fb4014ad7decab97a3c8dace9a99470ad099a8"
         },
         {
           "path": "AGENTS.md",
@@ -256,9 +256,9 @@
           "sha256": "4f26831607ef0251d492780cd70d463b4b951a14d2dbe6a4f5f498554ec4bd36"
         },
         {
-          "path": "AGENTS.md",
+          "path": ".agent-rules/navigation.md",
           "section": "Orientation",
-          "sha256": "6efccf1db7806905c08a380d12ced9fabfc17570f8dc69cb2bda60efcb005339"
+          "sha256": "1386b17e3898076a5dc76f59c2fb4014ad7decab97a3c8dace9a99470ad099a8"
         },
         {
           "path": "AGENTS.md",
@@ -268,12 +268,17 @@
         {
           "path": "AGENTS.md",
           "section": "Rules for this repo",
-          "sha256": "9265d1b72698bc0335dd6a70ea40ebc9b348ce9d0488781582aa903baa09ae45"
+          "sha256": "515122f51ee3982f06b70a1ca0958c56032d95ef8f0e09f30326f492f1ecac6b"
         },
         {
           "path": "AGENTS.md",
           "section": "Required on every task",
           "sha256": "a74b454ca9c8445d1e81af1725688c7dc49e151a65d88ede83399fbcace478f8"
+        },
+        {
+          "path": ".agent-rules/browser.md",
+          "section": "Mandatory visual checks",
+          "sha256": "305f6c00ae051f2b9fb1c26c2fac41ac088d0e05915537f367cac6f0de24e0ca"
         }
       ],
       "checked_on": "2027-01-01"
@@ -297,7 +302,7 @@
         {
           "path": "AGENTS.md",
           "section": "Rules for this repo",
-          "sha256": "9265d1b72698bc0335dd6a70ea40ebc9b348ce9d0488781582aa903baa09ae45"
+          "sha256": "515122f51ee3982f06b70a1ca0958c56032d95ef8f0e09f30326f492f1ecac6b"
         },
         {
           "path": "AGENTS.md",
@@ -388,7 +393,7 @@
         {
           "path": "AGENTS.md",
           "section": "File-specific guidance",
-          "sha256": "0321be802a1e28f07e7e9ff96aa4bd22e989561c2537c5b14cf26bc15fb3a18d"
+          "sha256": "20bf8c1306e7e78be7b8a41ddb98d429dc498985fd3331faea36e23f3e214a62"
         },
         {
           "path": ".agent-rules/ai-guidance/maintenance.md",
@@ -398,7 +403,7 @@
         {
           "path": "AGENTS.md",
           "section": "Clients and scope",
-          "sha256": "ca5413b1a61022f3cfecff70e86ec5a3539a0e11fe426d0bec9b22bfa12c12fa"
+          "sha256": "1e959df57f38a684313446a81d140f88830c0d1987192258a83b50ba7c230443"
         },
         {
           "path": "AGENTS.md",
@@ -484,12 +489,17 @@
         {
           "path": ".agent-rules/browser.md",
           "section": "Visual checks",
-          "sha256": "3378d211610cf64075d575f4711ecf68e614c513faa906870895fa4d908b2d7d"
+          "sha256": "7520cd70d45a68638d56cf701478c0beb12fa4cf43edb85ab1ea3768f20df244"
         },
         {
           "path": "AGENTS.md",
           "section": "Rules for this repo",
-          "sha256": "9265d1b72698bc0335dd6a70ea40ebc9b348ce9d0488781582aa903baa09ae45"
+          "sha256": "515122f51ee3982f06b70a1ca0958c56032d95ef8f0e09f30326f492f1ecac6b"
+        },
+        {
+          "path": ".agent-rules/browser.md",
+          "section": "Mandatory visual checks",
+          "sha256": "305f6c00ae051f2b9fb1c26c2fac41ac088d0e05915537f367cac6f0de24e0ca"
         }
       ],
       "checked_on": "2027-01-01"
@@ -508,12 +518,12 @@
         {
           "path": ".agent-rules/layout.md",
           "section": "Current paths",
-          "sha256": "873a5b8904502ce6657a3ee87160ed078751c8493cef5c32ed4505e60a20fc46"
+          "sha256": "69671d44eebe37b1ba88a37a3ad58bf9d45d73cb6542c7258099711521402c3e"
         },
         {
-          "path": "AGENTS.md",
+          "path": ".agent-rules/navigation.md",
           "section": "Orientation",
-          "sha256": "6efccf1db7806905c08a380d12ced9fabfc17570f8dc69cb2bda60efcb005339"
+          "sha256": "1386b17e3898076a5dc76f59c2fb4014ad7decab97a3c8dace9a99470ad099a8"
         }
       ],
       "checked_on": "2027-01-01"

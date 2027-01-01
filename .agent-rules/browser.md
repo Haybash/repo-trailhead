@@ -6,9 +6,20 @@ Treat the generated static atlas and quiz pages as browser interfaces.
 Use [the existing browser checks](../tools/browser_checks.py) for affected
 flows when the local environment and permissions allow. Report any skips.
 
-The screenshot and line checks in [the root](../AGENTS.md#rules-for-this-repo)
-remain mandatory for every template, layout or renderer change. They check
-appearance. Use assertions for behavior. Keep Playwright external.
+Use assertions for behavior. Keep Playwright external.
+
+## Mandatory visual checks
+
+- **Screenshots after look changes.** Any change to the template, layout or renderer ends with
+  `python3 tools/screenshots.py <map.html> --out <scratch folder>`: 1280 x 800 and 390 px, light
+  and dark, Details with no card, a card open, each box hovered and every sub-map open, at
+  every depth. Review every screenshot, fix the problems it reports, and keep the files out of
+  the repo. If it prints "skipped", say so in the handoff. This is a developer check only:
+  Playwright stays out of `package.json` and the skill.
+- **Line rules.** Any change to the layout, template or renderer must pass the line checks on
+  every fixture and tools/screenshots.py. The report includes before/after screenshots and the
+  numbers table. No per-repo tuning. Run `python3 tools/fixture_maps.py <scratch folder>
+  --shots`; the rules and limits are in docs/DESIGN.md, "Line rules".
 
 ## Browser behavior
 

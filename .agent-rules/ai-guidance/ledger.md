@@ -31,6 +31,21 @@ root question, root README review, nested edit and nested Python test
 review. Matching reads preceded the reviews and the edit succeeded.
 Some unrelated topics were also opened. Automatic compliance is unverified.
 
+## Local guidance review · 2027-01-01
+
+The plan and local approval, privacy, expected-output and generated-map safeguards remain visible. Component and tool details moved to navigation. Browser guidance now owns all screenshot and line-check steps. The root still requires both checks.
+
+The maintainer approved this section review under TASK-42.3. The v2.17.0 rule texts and existing exceptions remain unchanged. The lock reflects the new owners.
+
+Ordered Copilot CLI 1.0.129 trials in disposable copies initially stopped
+short of the task on the root question and navigation probe. With a
+synthetic plan and ordered-read guide, the root question, nested text
+edit, feature plan and screenshot review passed. Plan reads preceded
+the edit and feature task. Navigation loaded before the task but one
+run omitted the core confirmation. Check tool logs for each use.
+These were tool-output checks with synthetic tasks. Other clients and
+startup diagnostics were not rechecked in this pass.
+
 ## Previous adoption and decisions
 
 The following records describe the earlier delivery. The current entry
