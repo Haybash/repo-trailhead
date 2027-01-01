@@ -69,30 +69,36 @@ if command -v node >/dev/null 2>&1; then
 fi
 
 # ---- skill links --------------------------------------------------------------------------
-# True when path $1 is a link with an absolute target inside this repo, and that target is missing.
-# It follows the part of the target that still exists, then works out the rest by name, so linked
-# folders and ".." can't make a target elsewhere look like ours. It runs in a subshell: its cd and
-# variables don't leak.
+# True when path $1 is a dead link that ends up inside this repo. It walks the path one part at a
+# time from the link's real folder, following every link on the way, so a relative target, a linked
+# folder or ".." can't make a target elsewhere look like ours, or ours look foreign. Parts that are
+# missing count by name. It runs in a subshell: its cd and variables don't leak.
 dead_repo_link() (
   [ -L "$1" ] && [ ! -e "$1" ] || exit 1
-  to="$(readlink -n "$1"; echo x)"; to="${to%x}"  # the x keeps newlines that end the target
-  case "$to" in /*) ;; *) exit 1 ;; esac
-  while case "$to" in //*) true ;; *) false ;; esac; do to="${to#/}"; done
-  rest=""
-  while [ ! -d "$to" ]; do
-    rest="${to##*/}/$rest"; to="${to%/*}"; to="${to:-/}"
-  done
-  cd -P -- "$to" 2>/dev/null || exit 1
-  at="${PWD%/}"
+  CDPATH='' cd -P -- "${1%/*}/" 2>/dev/null || exit 1
+  at="${PWD%/}"; rest="${1##*/}/"; hops=0
   while [ -n "$rest" ]; do
     part="${rest%%/*}"; rest="${rest#*/}"
     case "$part" in
       ""|.) ;;
       ..) at="${at%/*}" ;;
-      *) at="$at/$part" ;;
+      *)
+        if [ -L "$at/$part" ]; then
+          hops=$((hops + 1)); [ "$hops" -le 40 ] || exit 1  # links that go round in a circle
+          to="$(readlink -n "$at/$part"; echo x)"; to="${to%x}"  # the x keeps newlines that end it
+          case "$to" in /*) at="" ;; esac
+          rest="$to/$rest"
+        else
+          at="$at/$part"
+        fi ;;
     esac
   done
-  case "$at/" in "$REPO"/*) exit 0 ;; *) exit 1 ;; esac
+  # Compare folders, not text: a disk that ignores letter case has several spellings of one path.
+  while [ -n "$at" ]; do
+    if [ "$at" -ef "$REPO" ]; then exit 0; fi
+    at="${at%/*}"
+  done
+  exit 1
 )
 
 report_dead_links() {  # target folder

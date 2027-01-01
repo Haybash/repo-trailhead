@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -178,6 +179,117 @@ class DeadLinkCheckTest(unittest.TestCase):
                 self.assertEqual(before.keys() - after.keys(), {str(link)})
                 self.assertEqual(after.keys() - before.keys(), set())
                 self.assert_clean()
+
+    def assert_only_dead(self, links: list[Path]) -> list[str]:
+        """Assert the check fails and lists exactly `links`, each once with its own removal
+        command. Return those commands."""
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        commands = [line.split(REMOVE, 1)[1].removesuffix(")") for line in self.dead_lines(result)]
+        self.assertEqual(sorted(shlex.split(command) for command in commands),
+                         sorted(["rm", "--", str(link)] for link in links), result.stdout)
+        self.assertNotIn("left alone", result.stdout)
+        return commands
+
+    def test_lists_dead_relative_links_in_both_folders(self) -> None:
+        dead = []
+        for root in (self.claude, self.copilot):
+            repo = os.path.relpath(self.repo, root)
+            for name, target in {
+                "plain": f"{repo}/skills/gone",
+                "dots": f"./{repo}/./skills/../skills//gone/",
+                "through-missing": f"{repo}/gone/../skills/also-gone",
+                "through-missing-outside": f"gone/../{repo}/skills/gone",
+                "leaves-and-returns": f"{repo}/../{self.repo.name}/skills/gone",
+                "repo-root": f"{repo}/gone/..",
+                "below-a-file": f"{repo}/install.sh/gone",
+            }.items():
+                (root / name).symlink_to(target)
+                dead.append(root / name)
+        self.assert_only_dead(dead)
+
+    def test_leaves_relative_lookalikes_alone(self) -> None:
+        (self.tmp / "other").mkdir()
+        (self.repo / "way-out").symlink_to(self.tmp / "other")
+        for root in (self.claude, self.copilot):
+            repo = os.path.relpath(self.repo, root)
+            for name, target in {
+                "sibling": f"{repo}-old/skills/gone",
+                "shorter-sibling": f"{repo[:-1]}/skills/gone",
+                "leaves": f"{repo}/../other/gone",
+                "leaves-through-missing": f"{repo}/gone/../../other/gone",
+                "leaves-through-link": f"{repo}/way-out/gone",
+                "leaves-through-missing-and-link": f"{repo}/gone/../way-out/gone",
+                "same-name-elsewhere": f"{self.repo.name}/skills/gone",
+                "names-the-repo-path": f".{self.repo}/skills/gone",
+                "foreign-good": os.path.relpath(self.tmp / "other", root),
+                "live-in-repo": f"{repo}/node_modules",
+            }.items():
+                (root / name).symlink_to(target)
+        self.assert_clean()
+
+    def test_relative_link_starts_from_the_real_folder(self) -> None:
+        real = self.tmp / "dot files" / "deep" / "er" / "skills"
+        real.parent.mkdir(parents=True)
+        self.claude.rename(real)
+        self.claude.symlink_to(real)
+        (self.claude / "dead").symlink_to(os.path.relpath(self.repo / "skills" / "gone", real))
+        # Read from the linked spelling, this one would seem to enter the repo.
+        (self.claude / "foreign").symlink_to(os.path.relpath(self.repo / "skills" / "gone", self.claude))
+        self.assert_only_dead([self.claude / "dead"])
+
+    def test_follows_a_chain_of_links(self) -> None:
+        other = self.tmp / "other"
+        other.mkdir()
+        (other / "second").symlink_to("third")
+        (other / "third").symlink_to(os.path.relpath(self.repo / "skills" / "gone", other))
+        (other / "elsewhere").symlink_to("gone")
+        (self.repo / "loop").symlink_to("loop")
+        (self.claude / "into-repo").symlink_to(other / "second")
+        (self.claude / "foreign").symlink_to(other / "elsewhere")
+        (self.claude / "endless").symlink_to(self.repo / "loop")
+        self.assert_only_dead([self.claude / "into-repo"])
+
+    def test_finds_the_repo_in_another_letter_case(self) -> None:
+        spelled = self.tmp / self.repo.name.upper()
+        if not spelled.exists():
+            self.skipTest("this disk tells upper and lower case apart")
+        (self.claude / "absolute").symlink_to(spelled / "skills" / "gone")
+        (self.claude / "relative").symlink_to(os.path.relpath(spelled / "skills" / "gone", self.claude))
+        self.assert_only_dead([self.claude / "absolute", self.claude / "relative"])
+
+    def test_current_skills_with_dead_relative_links_are_reported_once(self) -> None:
+        dead = []
+        for root in (self.claude, self.copilot):
+            for name in SKILLS:
+                (root / name).unlink()
+                (root / name).symlink_to(os.path.relpath(self.repo / "skills" / "gone", root))
+                dead.append(root / name)
+        self.assert_only_dead(dead)
+
+    def test_spaces_in_every_path(self) -> None:
+        self.repo = make_checkout(self.tmp / "my  checkouts" / "repo trailhead")
+        self.copilot = self.home / "copilot  skills"
+        self.copilot.mkdir()
+        dead = []
+        for root in (self.claude, self.copilot):
+            for name in SKILLS:
+                (root / name).unlink(missing_ok=True)
+                (root / name).symlink_to(self.repo / "skills" / name)
+            repo = os.path.relpath(self.repo, root)
+            (root / "foreign one").symlink_to(f"{repo} old/skills/gone")
+            (root / "foreign two").symlink_to(self.repo.parent / "repo")
+            (root / "old  relative").symlink_to(f"{repo}/skills/old skill")
+            (root / " old absolute ").symlink_to(self.repo / "skills" / "old skill")
+            dead += [root / "old  relative", root / " old absolute "]
+        commands = self.assert_only_dead(dead)
+        before = snapshot(self.tmp)
+        for command in commands:
+            subprocess.run(["bash", "-c", command], cwd=self.tmp, check=True)
+        after = snapshot(self.tmp)
+        self.assertEqual(before.keys() - after.keys(), {str(link) for link in dead})
+        self.assertEqual(after.keys() - before.keys(), set())
+        self.assert_clean()
 
 
 if __name__ == "__main__":
