@@ -60,7 +60,7 @@ In the mapped repo:
 |---|---|
 | [docs/USAGE.md](docs/USAGE.md) | Install and update; map and quiz a repo; keep them current; the `trailhead` commands; README links; Pages |
 | [CHANGELOG.md](CHANGELOG.md) | What each version changed, for repos already mapped |
-| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Tests and checks, releasing a version, the agent guidance ledger |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Tests and checks, releasing a version, a link to the agent guidance ledger |
 | [AGENTS.md](AGENTS.md) | Rules for agents and people working on this repo |
 | [docs/PLAN.md](docs/PLAN.md), [docs/QUIZ-PLAN.md](docs/QUIZ-PLAN.md) | The build plans and their settled decisions |
 | [docs/DESIGN.md](docs/DESIGN.md) | The page's look and the line rules |
