@@ -366,6 +366,15 @@ class ReadmeBlockTests(unittest.TestCase):
         repo = readme_repo(self.parent, readme, quiz)
         return readme_block.plan_readme(repo, "README.md", repo / "docs" / "repo-atlas", site)
 
+    def test_new_readme_with_only_generated_links_still_counts_as_changed(self) -> None:
+        repo = make_repo(self.parent / "repo", {"docs/guide.md": "# Guide\n"})
+        commit = git(repo, "rev-parse", "HEAD").strip()
+        block = readme_block.block_lines("docs/repo-atlas/map.html", None, "docs/repo-atlas/map.svg")
+        (repo / "README.md").write_text("\n".join(block) + "\n", encoding="utf-8")
+        git(repo, "add", "README.md")
+        changes = load_trailhead().map_changes(repo, commit, repo / "docs" / "repo-atlas")
+        self.assertEqual(changes, ["README.md"])
+
     def test_only_a_generated_block_can_be_ignored_when_checking_for_changes(self) -> None:
         plan = self.plan("# Tool\n\nIntro.\n")
         self.assertTrue(readme_block.only_block_changed(plan.old, plan.new))

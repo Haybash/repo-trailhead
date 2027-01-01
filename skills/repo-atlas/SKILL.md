@@ -27,10 +27,10 @@ asks to update or refresh it, follow "Updating a map" below instead of starting 
 - **Versioned Pages links.** Only if requested, add `--version-links` to `refresh`, `quiz render`,
   `pages` and `readme`, including previews. See [Version Pages links](../../docs/USAGE.md#version-pages-links).
 - **Folders.** By default facts go to `REPO/.trailhead/` and the page to `REPO/docs/repo-atlas/`.
-  If the user wants the output somewhere else (for example a scratch folder, to review it before
-  it goes into the repo), pass `--work <folder>` and use `--out <folder>` for the folder where
-  you write `map.json`. On quiz commands the map folder is `--atlas` and `--out` is the quiz
-  folder. Suggest adding `.trailhead/` to the repo's `.gitignore`, but don't edit it unasked.
+  For a custom work folder, pass the same `--work <folder>` to every command. For a custom
+  map folder, write `map.json` there and pass `--out <folder>` to every atlas command.
+  On quiz commands, `--atlas` names the map folder and `--out` names the quiz folder.
+  Suggest adding `.trailhead/` to the repo's `.gitignore`, but don't edit it unasked.
 - **Render where the page will live.** The page's file links are paths from the folder `render`
   writes to, so never copy a rendered page to another folder: its links break. To move a map
   reviewed in a scratch folder into the repo, copy only `map.json` there and run `trailhead
@@ -196,7 +196,7 @@ Before previewing Pages or the README, check which command last drew the map. If
 `trailhead render` and this map has a quiz bank, run `trailhead quiz render REPO --version-links`.
 Leave unchanged questions alone. The quiz needs the final map's version even if only the
 commit changed. If the command fails, report the error and stop before publishing.
-`refresh --version-links` and `quiz render --version-links` already do this for the default pair.
+`refresh --version-links` already does this when the map and quiz are in their default folders.
 
 ## Rerunning
 
