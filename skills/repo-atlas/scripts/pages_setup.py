@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import difflib
 import html
-import os
 import re
 import subprocess
 import sys
@@ -89,11 +88,12 @@ class PagesPlan:
 
 
 def plan_pages(repo_root: Path, forge: dict | None, atlas_dir: Path, tracked: list[str],
-               index: bool = True) -> PagesPlan:
+               index: bool = True, version_links: bool = False) -> PagesPlan:
     """Plan the Pages setup for the repo at `repo_root` on `forge` (render.repo_forge), whose map
     page is in `atlas_dir`. `tracked` is the repo's tracked paths. With `index`, the plan adds a
-    `docs/index.html` that redirects to the map, when there is none. Raises PagesError on a
-    clash (see the module docstring)."""
+    `docs/index.html` redirect or updates the version in an exact copy of our redirect.
+    `version_links` adds the map's HTML version to its address and redirect. Raises PagesError
+    on a clash (see the module docstring)."""
     if not forge:
         raise PagesError("the repo's origin remote isn't on GitHub or a known GitLab server, so there is no "
                          "Pages to set up; for a self-hosted GitLab, run `trailhead scan <repo> --gitlab-host "
@@ -103,19 +103,25 @@ def plan_pages(repo_root: Path, forge: dict | None, atlas_dir: Path, tracked: li
     if not atlas.is_relative_to(docs):
         raise PagesError(f"Pages publishes the repo's docs/ folder, but the map is in {atlas_dir}; render it "
                          "into docs/ (the default, docs/repo-atlas) first")
-    if not (atlas / "map.html").is_file():
+    page = atlas / "map.html"
+    if not page.is_file():
         raise PagesError(f"there is no map page in {atlas_dir}; run `trailhead render` first")
-    check_forge_links(atlas / "map.html", forge)
+    try:
+        version = render.page_version(page, repo_root) if version_links else ""
+    except render.RenderError as err:
+        raise PagesError(str(err)) from err
+    check_forge_links(page, forge)
+    target = quote(page.relative_to(docs).as_posix())
     plan = PagesPlan(kind=forge["kind"])
     base = pages_base(forge)
     if base:
-        plan.address = base + quote(atlas.relative_to(docs).as_posix()) + "/map.html"
+        plan.address = base + quote(atlas.relative_to(docs).as_posix()) + "/map.html" + version
     if forge["kind"] == "github":
         _plan_github(plan, repo_root, tracked)
     else:
         _plan_gitlab(plan, repo_root, tracked)
     if index:
-        _plan_index(plan, repo_root, atlas)
+        _plan_index(plan, repo_root, target, version)
     root = repo_root.resolve()
     for change in plan.changes:
         if not (repo_root / change.path).resolve().is_relative_to(root):
@@ -255,15 +261,23 @@ def redirect_page(target: str) -> str:
 """
 
 
-def _plan_index(plan: PagesPlan, repo_root: Path, atlas: Path) -> None:
-    target = quote(Path(os.path.relpath(atlas / "map.html", (repo_root / "docs").resolve())).as_posix())
+def _plan_index(plan: PagesPlan, repo_root: Path, target: str, version: str) -> None:
+    """Only replace a redirect we generated for this exact map, including its fallback link."""
     index = repo_root / "docs" / "index.html"
+    if index.is_symlink():
+        plan.notes.append("docs/index.html is a symlink, so its target is left alone")
+        return
     current = _read(index)
-    if current is None:
-        plan.changes.append(FileChange("docs/index.html", None, redirect_page(target)))
-    elif current != redirect_page(target):
+    new = redirect_page(target + version)
+    if current == new:
+        return
+    previous = render.VERSION_QUERY.search(current or "")
+    old_target = target + (previous.group() if previous else "")
+    if current is None or current == redirect_page(old_target):
+        plan.changes.append(FileChange("docs/index.html", current, new))
+    else:
         plan.notes.append("docs/index.html exists, so it is left as it is; link it to the map yourself "
-                          f"({target}) if it doesn't")
+                          f"({target}{version}) if it doesn't")
 
 
 def describe(plan: PagesPlan) -> str:

@@ -200,6 +200,7 @@ as source code, not as a page, so path links are most useful in a local clone. W
 publishes `docs/` on Pages, pass `--site <address of docs/>`, such as
 `https://owner.github.io/repo/`, and the links go there; the picture stays a path. Without
 `--site`, a Pages address the README's map link already uses is kept, as in this repo's README.
+For links that change with the published HTML, see [Version Pages links](#version-pages-links).
 
 Links inside the pages are paths from the page's folder to the files, so they work in a clone
 and offline. Render the page where it will live: a page copied to another folder has broken
@@ -219,8 +220,9 @@ offers the same step and writes only after you say yes. It never changes repo se
   publishes `docs/`, and adds one `include:` line for it to `.gitlab-ci.yml` (creating that file
   if there is none). It never otherwise edits your CI file: if the line can't be added safely,
   it says what to add by hand.
-- **Both:** adds `docs/index.html`, which sends the bare Pages address to the map, unless that
-  file exists or you pass `--no-index`. It also prints the map's likely Pages address
+- **Both:** adds `docs/index.html`, which sends the bare Pages address to the map. It leaves a
+  custom home page alone. Pass `--no-index` to skip the redirect entirely. It also prints
+  the map's likely Pages address
   (`https://<owner>.github.io/<repo>/...` or `https://<group>.gitlab.io/<project>/...`; on GitLab,
   check it under Deploy > Pages). Through the agent, the skill then offers the README links with
   that address.
@@ -267,3 +269,38 @@ never changes hosting settings.
 On Pages, or any web address, the page's links to files outside `docs/` go to the file on GitHub
 or GitLab at the map's commit. Opened as a file, or from this machine (`localhost`,
 `*.localhost`, `127.x.x.x`, `0.0.0.0`), every link stays a path (D24, D25).
+
+### Version Pages links
+
+If readers see an old page after you publish, add `--version-links` to give each changed page
+a new URL, such as `map.html?v=2ed98c652fe3f6b9`. A reader following the updated link gets a
+separate [browser cache entry](https://www.rfc-editor.org/rfc/rfc9111.html#section-2).
+The version is the first 16 digits of the linked HTML file's SHA-256 hash in hexadecimal.
+It stays the same as long as the file's bytes stay the same.
+
+Run these in order for each update. Use your repo path and the address that serves `docs/`.
+
+```sh
+./trailhead refresh <repo> --version-links
+./trailhead pages <repo> --version-links --check
+./trailhead readme <repo> --version-links --site https://owner.github.io/repo/ --check
+```
+
+Review both previews. Run each again without `--check` to approve the changes.
+
+- `refresh` and `quiz render` version the quiz's **Open the map** link on the web. Local links
+  stay plain. The map's **Quiz me** link stays plain so the two files don't depend on each
+  other's hashes. `refresh` checks the README and leaves both it and the redirect for you to approve.
+- `pages` versions the printed map address when known. It creates or updates the redirect
+  only if the file is missing or still matches Trailhead's redirect for that map. It leaves
+  symbolic links alone.
+- `readme` versions the map and quiz links separately, including the link around the picture.
+  You can omit `--site` if the block already links to Pages. Local README paths and the
+  picture itself stay unchanged.
+
+The flag is off by default. Run the same commands without it to return to plain links.
+Old bookmarks, open tabs and cached redirects can still show an older page. A host can
+also reuse a cached response across versions. In checks on public HTML pages, GitHub Pages
+reported cache hits for fresh `?v=` values. GitLab Pages sent `max-age=600` but gave no
+indication whether its shared cache distinguished the versions. Neither host guarantees
+an immediate update through this flag.

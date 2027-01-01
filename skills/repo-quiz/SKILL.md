@@ -19,6 +19,8 @@ the page. Your job is the judgment in the middle: choosing good questions and wr
 - **Needs** Python 3.10+ and git.
 - **The repo** is the root of the git repo the user wants quizzed (`REPO` below), usually the
   current workspace.
+- **Versioned Pages links.** Only if requested, add `--version-links` to `quiz render` and both
+  `readme` calls. See [Version Pages links](../../docs/USAGE.md#version-pages-links).
 - **Folders.** The atlas is read from `REPO/docs/repo-atlas/` and the quiz goes to
   `REPO/docs/repo-quiz/`. If the atlas or the quiz lives somewhere else, add `--atlas <folder>`
   and `--out <folder>` to both `trailhead quiz` commands, and write `quiz.json` into the

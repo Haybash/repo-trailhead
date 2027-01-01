@@ -5,6 +5,7 @@ README block is planned, placed and replaced in place, and written only after a 
 from __future__ import annotations
 
 import copy
+import hashlib
 import importlib.machinery
 import importlib.util
 import json
@@ -143,6 +144,24 @@ class RefreshCommandTests(unittest.TestCase):
         self.assertTrue((self.repo / "docs" / "repo-quiz" / "quiz.html").is_file())
         self.assertIn("Quiz me", (self.atlas / "map.html").read_text("utf-8"))
         self.assertIn("verdict: up to date", result.stderr)
+
+    def test_versioned_refresh_uses_the_final_map_and_checks_the_readme(self) -> None:
+        quiz = self.add_quiz() / "quiz.html"
+        args = ("refresh", self.repo, "--work", self.work, "--version-links")
+        readme = ("readme", self.repo, "--site", "https://example.org/site/", "--version-links", "--yes")
+        self.assertEqual(run(*readme).returncode, 0)
+        first = run(*args)
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertIn(f"trailhead readme {self.repo} --version-links", first.stderr)
+        version = hashlib.sha256((self.atlas / "map.html").read_bytes()).hexdigest()[:16]
+        self.assertIn(f"../repo-atlas/map.html?v={version}", quiz.read_text("utf-8"))
+        self.assertEqual(run(*readme).returncode, 0)
+        before = quiz.read_bytes()
+        for flags in [("--check",), ()]:
+            again = run(*args, *flags)
+            self.assertEqual(again.returncode, 0, again.stderr)
+            self.assertIn("verdict: up to date", again.stderr)
+            self.assertEqual(quiz.read_bytes(), before)
 
     def test_a_quiz_from_another_map_asks_for_a_quiz_run(self) -> None:
         self.add_quiz(structure_hash="0" * 16)
@@ -373,6 +392,40 @@ class ReadmeCommandTests(unittest.TestCase):
         self.assertIn("+<!-- trailhead:start -->", result.stdout)
         self.assertIn("quiz link: docs/repo-quiz/quiz.html", result.stdout)
         self.assertEqual(self.readme.read_text("utf-8"), "# Tool\n\nIntro.\n")
+
+    def test_only_pages_links_get_independent_html_versions(self) -> None:
+        site = "https://example.org/project/"
+        args = ("readme", self.repo, "--version-links")
+        self.assertNotIn("?v=", run(*args, "--check").stdout)
+        page = self.repo / "docs/repo-atlas/map.html"
+        quiz = self.repo / "docs/repo-quiz/quiz.html"
+        quiz.write_bytes(b"Quiz\r\n")
+        first = run(*args, "--site", site, "--yes")
+        self.assertEqual(first.returncode, 0, first.stderr)
+        block = self.readme.read_text("utf-8")
+        link = site + "repo-atlas/map.html?v=" + hashlib.sha256(page.read_bytes()).hexdigest()[:16]
+        self.assertEqual(block.count(link), 2)
+        self.assertIn("(docs/repo-atlas/map.svg)", block)
+        self.assertIn(site + "repo-quiz/quiz.html?v=" + hashlib.sha256(quiz.read_bytes()).hexdigest()[:16], block)
+        page.touch()
+        self.assertIn("nothing to write", run(*args, "--check").stdout)
+        quiz.write_bytes(b"Quiz\n")
+        self.assertEqual(run(*args, "--yes").returncode, 0)
+        changed = self.readme.read_text("utf-8")
+        self.assertNotEqual(changed, block)
+        self.assertEqual(changed.count(link), 2)
+        self.assertIn(site + "repo-quiz/quiz.html?v=" + hashlib.sha256(quiz.read_bytes()).hexdigest()[:16], changed)
+        self.assertEqual(run("readme", self.repo, "--yes").returncode, 0)
+        self.assertIn(site + "repo-atlas/map.html)", self.readme.read_text("utf-8"))
+
+    def test_version_lookup_refuses_a_quiz_symlink_outside_docs(self) -> None:
+        quiz = self.repo / "docs/repo-quiz/quiz.html"
+        quiz.unlink()
+        quiz.symlink_to(self.readme)
+        result = run("readme", self.repo, "--site", "https://example.org/", "--version-links", "--yes")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("outside the repo's docs/", result.stderr)
+        self.assertNotIn(readme_block.START, self.readme.read_text("utf-8"))
 
     def test_without_a_terminal_or_yes_nothing_is_written(self) -> None:
         result = run("readme", self.repo)
