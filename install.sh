@@ -10,6 +10,8 @@
 #   ~/.copilot/skills/<skill>   the same links for GitHub Copilot (VS Code agent mode, Copilot CLI)
 #   node_modules/               `npm ci` here, once, for the page's icons (lucide-static)
 # It never overwrites a real folder, or a link it didn't make; it reports them instead.
+# --check also lists links into this repo whose target is gone (say, a renamed skill), and how to
+# remove each one. It never removes them itself.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -20,7 +22,7 @@ PACKAGES="lucide-static"
 check=0
 case "${1:-}" in
   --check) check=1 ;;
-  -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   "") ;;
   *) echo "unknown option: $1 (try --help)" >&2; exit 2 ;;
 esac
@@ -67,6 +69,41 @@ if command -v node >/dev/null 2>&1; then
 fi
 
 # ---- skill links --------------------------------------------------------------------------
+# True when path $1 is a link with an absolute target inside this repo, and that target is missing.
+# It follows the part of the target that still exists, then works out the rest by name, so linked
+# folders and ".." can't make a target elsewhere look like ours. It runs in a subshell: its cd and
+# variables don't leak.
+dead_repo_link() (
+  [ -L "$1" ] && [ ! -e "$1" ] || exit 1
+  to="$(readlink -n "$1"; echo x)"; to="${to%x}"  # the x keeps newlines that end the target
+  case "$to" in /*) ;; *) exit 1 ;; esac
+  while case "$to" in //*) true ;; *) false ;; esac; do to="${to#/}"; done
+  rest=""
+  while [ ! -d "$to" ]; do
+    rest="${to##*/}/$rest"; to="${to%/*}"; to="${to:-/}"
+  done
+  cd -P -- "$to" 2>/dev/null || exit 1
+  at="${PWD%/}"
+  while [ -n "$rest" ]; do
+    part="${rest%%/*}"; rest="${rest#*/}"
+    case "$part" in
+      ""|.) ;;
+      ..) at="${at%/*}" ;;
+      *) at="$at/$part" ;;
+    esac
+  done
+  case "$at/" in "$REPO"/*) exit 0 ;; *) exit 1 ;; esac
+)
+
+report_dead_links() {  # target folder
+  for entry in "$1"/* "$1"/.[!.]* "$1"/..?*; do
+    dead_repo_link "$entry" || continue
+    # %q quotes odd names, so the printed command is safe to paste.
+    problem "$(printf '! %q: dead link into this repo, %q is gone (remove the link with: rm -- %q)' \
+      "${entry##*/}" "$(readlink "$entry")" "$entry")"
+  done
+}
+
 link_skills() {  # target folder, label
   echo "$2"
   for skill in "$REPO"/skills/*/; do
@@ -74,6 +111,8 @@ link_skills() {  # target folder, label
     name="$(basename "$skill")"; target="$1/$name"; want="$REPO/skills/$name"
     if [ -L "$target" ] && [ "$(readlink "$target")" = "$want" ]; then
       echo "✓ $name"
+    elif [ "$check" = 1 ] && dead_repo_link "$target"; then
+      :  # report_dead_links lists it
     elif [ -L "$target" ]; then
       problem "! $name: $target links to $(readlink "$target"), left alone (if that is an old clone, remove it with: rm \"$target\")"
     elif [ -e "$target" ]; then
@@ -84,6 +123,7 @@ link_skills() {  # target folder, label
       mkdir -p "$1"; ln -s "$want" "$target"; echo "+ $name: linked"
     fi
   done
+  if [ "$check" = 1 ]; then report_dead_links "$1"; fi
 }
 link_skills "$CLAUDE_SKILLS" "Claude Code skills ($CLAUDE_SKILLS)"
 link_skills "$COPILOT_SKILLS" "Copilot skills ($COPILOT_SKILLS)"
