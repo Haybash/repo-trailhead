@@ -8,6 +8,7 @@ Python standard library only; ELK never runs here and none of its code reaches t
 
 from __future__ import annotations
 
+import hashlib
 import html
 import json
 import os
@@ -86,6 +87,20 @@ def forge_url(forge: dict, kind: str, commit: str, path: str = "") -> str:
     marker = "/-/" if forge["kind"] == "gitlab" else "/"
     tail = f"/{quote(path)}" if path else ""
     return f"{forge['url']}{marker}{kind}/{quote(commit)}{tail}"
+
+
+VERSION_QUERY = re.compile(r"\?v=[0-9a-f]{16}")
+
+
+def page_version(page: Path, repo_root: Path) -> str:
+    """Return a query string based on the exact HTML bytes. Refuse links out of the published tree."""
+    try:
+        docs = repo_root.resolve() / "docs"
+        if not page.resolve().is_relative_to(docs):
+            raise RenderError(f"can't version {page} outside the repo's docs/ folder")
+        return "?v=" + hashlib.sha256(page.read_bytes()).hexdigest()[:16]
+    except (OSError, RuntimeError) as err:
+        raise RenderError(f"can't read {page} to version its link: {err}") from err
 
 
 def pages_links(targets: list[str], repo_root: Path, forge: dict | None, commit: str | None) -> dict[str, str]:

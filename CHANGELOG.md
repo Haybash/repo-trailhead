@@ -4,6 +4,10 @@ Changes a mapped repo would notice: new page features, changed links, format ver
 version is a `## X.Y.Z` heading, newest first, and matches the `VERSION` file. `trailhead
 refresh` prints the lines of every version newer than the one that drew a map.
 
+## 0.3.0 (2027-01-01)
+
+- Use `--version-links` with `refresh`, `quiz render`, `pages` and `readme` to give browsers a new Pages link when the linked HTML changes.
+
 ## 0.2.0 (2026-12-18)
 
 - `trailhead refresh` re-draws a map and its quiz with the current trailhead in one command,

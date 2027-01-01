@@ -24,6 +24,9 @@ asks to update or refresh it, follow "Updating a map" below instead of starting 
   in `$SKILL_DIR/../..`.
 - **The repo** is the root of the git repo the user wants mapped (`REPO` below), usually the
   current workspace.
+- **Versioned Pages links.** Only if requested, add `--version-links` to `refresh`, `quiz render`,
+  `pages` and `readme`, including previews. After a re-draw, repeat steps 13 and 14 for the
+  updated links. See [Version Pages links](../../docs/USAGE.md#version-pages-links).
 - **Folders.** By default facts go to `REPO/.trailhead/` and the page to `REPO/docs/repo-atlas/`.
   If the user wants the output somewhere else (for example a scratch folder, to review it before
   it goes into the repo), add `--work <folder>` and `--out <folder>` to every command, and write
@@ -125,8 +128,8 @@ suggest the change. Every `map.json` starts with the `note` field from the forma
     `<!-- trailhead:end -->` markers. Run `trailhead readme REPO --check` and show the user the
     diff. If Pages is set up (step 13, or the README's map link already goes there), add
     `--site <address>`, the Pages address of the `docs/` folder: the `pages address:` line
-    without its `repo-atlas/map.html` ending. On GitLab, ask the user to confirm the address
-    under Deploy > Pages first; when it says unknown, ask them for it; without one, leave
+    without its `repo-atlas/map.html` ending or any `?v=...` query. On GitLab, ask the user to
+    confirm the address under Deploy > Pages first. If it's unknown, ask them for it. Without one, leave
     `--site` out. Only after a clear yes, run it again with `--yes` instead of `--check`. If it
     says there is nothing to write, skip this step. If it reports a problem (a lone marker, two
     map pictures), show it and leave the README to the user: never edit the README by hand

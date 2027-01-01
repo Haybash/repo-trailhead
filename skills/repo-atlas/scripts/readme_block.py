@@ -32,6 +32,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote
 
+import render
+
 START = "<!-- trailhead:start -->"
 END = "<!-- trailhead:end -->"
 QUIZ_PAGE = Path("docs") / "repo-quiz" / "quiz.html"  # the only quiz the atlas links to (Q2)
@@ -67,18 +69,22 @@ def find_readme(tracked: list[str]) -> str:
 
 def site_of(link: str, atlas_from_docs: str) -> str | None:
     """The Pages address of the repo's docs/ folder, ending in "/", when `link` is a web address
-    of the map page (`<site><atlas_from_docs>/map.html`); else None."""
+    of the map page, with or without a generated version query, else None."""
     if not re.match(r"https?://", link):
         return None
+    path, _, query = link.partition("?")
+    if render.VERSION_QUERY.fullmatch("?" + query):
+        link = path
     tail = "map.html" if atlas_from_docs == "." else f"{atlas_from_docs}/map.html"
     return link[:-len(tail)] if link.endswith("/" + tail) else None
 
 
-def plan_readme(repo_root: Path, readme: str, atlas_dir: Path, site: str | None = None) -> ReadmePlan:
+def plan_readme(repo_root: Path, readme: str, atlas_dir: Path, site: str | None = None,
+                version_links: bool = False) -> ReadmePlan:
     """Plan the block in `readme` (a repo path, see find_readme) for the map drawn in
     `atlas_dir`. `site` is the Pages address of the repo's docs/ folder; without it, the one
-    in the README's current map link is kept, if any. Raises ReadmeError (see the module
-    docstring)."""
+    in the README's current map link is kept, if any. Only site links get optional HTML
+    versions. Raises ReadmeError if the plan or version lookup fails."""
     root = repo_root.resolve()
     atlas = atlas_dir.resolve()
     for name in ("map.html", "map.svg"):
@@ -90,11 +96,18 @@ def plan_readme(repo_root: Path, readme: str, atlas_dir: Path, site: str | None 
     pictures = list(PICTURE_LINE.finditer(text[span[0]:span[1]] if span else text))
     docs = (root / "docs").resolve()
     if site is None and pictures and atlas.is_relative_to(docs):
-        site = site_of(pictures[0].group(2), atlas.relative_to(docs).as_posix())
+        site = site_of(pictures[0].group(2), quote(atlas.relative_to(docs).as_posix()))
     folder = path.parent
     quiz = root / QUIZ_PAGE
     map_link = _link(atlas / "map.html", folder, docs, site)
     quiz_link = _link(quiz, folder, docs, site) if quiz.is_file() else None
+    if version_links and site:
+        try:
+            map_link += render.page_version(atlas / "map.html", root)
+            if quiz_link:
+                quiz_link += render.page_version(quiz, root)
+        except render.RenderError as err:
+            raise ReadmeError(str(err)) from err
     svg_link = quote(Path(os.path.relpath(atlas / "map.svg", folder)).as_posix())
     ending = "\r\n" if "\r\n" in text else "\n"
     block = ending.join(block_lines(map_link, quiz_link, svg_link))
