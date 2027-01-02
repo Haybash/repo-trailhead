@@ -5,9 +5,10 @@
 The [repository index](../docs/REPO_INDEX.md) lists the folders, and
 [docs/ROADMAP.md](../docs/ROADMAP.md) holds the roadmap. Update the index in the
 same change that adds, moves, renames, removes or repurposes a folder. The
-[index test](../tests/test_repo_index.py) checks its links and coverage. Check
-by hand that each description is still true. Single files and commands are in
-the [orientation](navigation.md#orientation).
+[index test](../tests/test_repo_index.py) checks its links and coverage, and
+that the roadmap is only in `docs/`. Check by hand that each description is
+still true. Single files and commands are in the
+[orientation](navigation.md#orientation).
 
 GitHub Pages publishes `docs/`, so every file there is public on the site too.
 
