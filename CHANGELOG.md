@@ -4,6 +4,10 @@ Changes a mapped repo would notice: new page features, changed links, format ver
 version is a `## X.Y.Z` heading, newest first, and matches the `VERSION` file. `trailhead
 refresh` prints the lines of every version newer than the one that drew a map.
 
+## 0.4.0 (2027-01-02)
+
+- The atlas skill offers to add a rule to your repo's agent instructions, so that agents update the map after they change folders. Ask for an update of the map to get the offer.
+
 ## 0.3.1 (2027-01-01)
 
 - Publishing updated README links and a generated Pages redirect no longer makes the map look stale.

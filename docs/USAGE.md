@@ -68,9 +68,10 @@ The agent scans the repo, groups its parts into boxes, checks its work and draws
 reads only files that git tracks, so ignored secrets and data never reach the map, and the map
 shows structure, never values such as amounts, tokens or personal details.
 
-At the end it offers three more steps, each only after your yes: a quiz on the map, Pages
-setup, and links at the top of the README. Say yes to the quiz there to make both in one go:
-Pages and the README links then come once, after both pages exist.
+At the end it offers four more steps, each only after your yes: a quiz on the map, Pages
+setup, links at the top of the README, and a rule for the repo's agent instructions that
+[keeps the map current](#have-agents-update-the-map). Say yes to the quiz there to make both in
+one go: the other steps then come once, after both pages exist.
 
 ### Quiz a repo
 
@@ -107,6 +108,33 @@ to use one, or pass `--work <folder> --out <folder>` to the commands below.
 | You want the README links or a Pages site | `trailhead readme` and `trailhead pages` (below), or the agent's offer at the end of a run. |
 
 Then commit and push the mapped repo's changed files.
+
+### Have agents update the map
+
+A map goes out of date when folders are added, moved or removed, and nothing reminds the agent
+that did it. So the repo-atlas skill offers to add this rule to the mapped repo's own agent
+instructions, such as `AGENTS.md`:
+
+> Folder changes can leave the visual map (`docs/repo-atlas/map.html`), and any quiz made from
+> it, out of date. Never edit either by hand. After committing a folder change, update the map on
+> the same branch with the repo-atlas skill. If the change is not committed yet or you cannot run
+> the skill, say in your handoff that the map still needs updating.
+
+Where it goes:
+
+- In the file agents read before they change folders: the one the repo's instructions name for
+  that, else `AGENTS.md`, else `CLAUDE.md`. The paths are those of the repo's own map.
+- If that file is generated, or the repo keeps a checksum of it, the agent says so and follows
+  the repo's own steps for changing it.
+- If the repo has no agent instructions, the agent shows you the text. It creates a file only if
+  you ask for one.
+
+The agent shows you the file, the place and the text, and writes only after your yes. It doesn't
+offer a rule the instructions already have. For a repo mapped before version 0.4.0, ask for an
+update of its map to get the offer, or paste the text in yourself. The rule is an instruction,
+not a check: `./trailhead refresh --check <repo>` tells you whether the map is out of date.
+
+### What refresh does
 
 `./trailhead refresh <repo>` runs `scan`, then `upgrade` if the map's format is older, then
 `render`, then re-draws the quiz page if the repo has `docs/repo-quiz/quiz.json` (only for a map

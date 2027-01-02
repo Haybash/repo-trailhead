@@ -35,10 +35,10 @@ ask your agent:
 
 > map this repo
 
-At the end, the agent offers a quiz, a Pages site and links at the top of that repo's README,
-each only after your yes. Later, "update the map of this repo" keeps them current. The full
-steps, including Copilot, updates and the commands that run without AI, are in
-[docs/USAGE.md](docs/USAGE.md).
+At the end, the agent offers a quiz, a Pages site, links at the top of that repo's README and a
+rule that tells agents to keep the map current, each only after your yes. Later, "update the map
+of this repo" updates them. The full steps, including Copilot, updates and the commands that run
+without AI, are in [docs/USAGE.md](docs/USAGE.md).
 
 ## What it writes
 

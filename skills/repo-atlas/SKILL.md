@@ -109,8 +109,8 @@ suggest the change. Every `map.json` starts with the `note` field from the forma
     when `docs/repo-quiz/quiz.json` exists already: say the quiz is there, and follow repo-quiz's
     "Rerunning" if this run changed boxes. For versioned links, follow "Finishing versioned
     links" below even if no question changed. Only after a yes, follow the repo-quiz skill
-    (`$SKILL_DIR/../repo-quiz/SKILL.md`) from its step 1 now, then come back here. Steps 13 and
-    14 then run once, with both pages in place.
+    (`$SKILL_DIR/../repo-quiz/SKILL.md`) from its step 1 now, then come back here. Steps 13 to
+    15 then run once, with both pages in place.
 13. Offer to publish the map, and the quiz if there is one, on Pages (D25), only when the repo is
     on GitHub or GitLab and the map is under `docs/`. Run `trailhead pages REPO --check` and show
     the user its output: the files it would write, its notes and the steps left to do by hand.
@@ -135,6 +135,10 @@ suggest the change. Every `map.json` starts with the `note` field from the forma
     says there is nothing to write, skip this step. If it reports a problem (a lone marker, two
     map pictures), show it and leave the README to the user: never edit the README by hand
     for this step.
+15. Offer the rule in [Have agents update the
+    map](../../docs/USAGE.md#have-agents-update-the-map), unless the repo's agent instructions
+    already have one or the map won't stay in the repo. Show the user the file, the place and the
+    text. Only after a clear yes, add it and change nothing else.
 
 ## When render reports line problems
 
@@ -186,7 +190,7 @@ repo-trailhead version.
 4. **The quiz was built from another map**, or this update changed boxes that quiz questions
    are about (their `box_id`): follow repo-quiz's "Rerunning" for those questions only.
 5. **Versioned links:** finish them as below, then follow steps 13 and 14 once. Otherwise,
-   if the README's trailhead block is out of date, follow step 14.
+   if the README's trailhead block is out of date, follow step 14. Then follow step 15.
 6. **The map can't be re-drawn as it is** (refresh stops after render's problems): this is a
    full rerun. Follow the steps from step 1.
 
