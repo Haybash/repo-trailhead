@@ -1,5 +1,20 @@
 # AI Guidance Toolkit adoption
 
+## Repository layout · 2027-01-02
+
+Under TASK-42.2 the maintainer approved moving the roadmap to
+[docs/ROADMAP.md](../../docs/ROADMAP.md) and adding the
+[repository index](../../docs/REPO_INDEX.md). The folder list now lives in the
+index. The [orientation](../navigation.md#orientation) keeps the single files,
+commands and warnings. This ends the earlier hold on both changes. No required
+read, rule text or exception changed, so no live client check ran.
+
+The [index test](../../tests/test_repo_index.py) checks both links to the
+index, the link in each row and that every folder with tracked files is
+covered. A reviewer still judges the descriptions and depth. This repository
+has no CI. GitHub could require a check here because the repository is public.
+The maintainer chose local checks only, which is the recorded exception.
+
 ## Reconciliation with v2.18.0
 
 Under TASK-42.3 the maintainer approved checking this checkout against
@@ -231,7 +246,7 @@ differ. These entries describe the earlier checkouts.
   repo dependency, and the script prints "skipped" without it. The developer script
   `tools/browser_checks.py` is the first step of a Playwright suite, and prints "skipped" without
   Playwright; what it covers and what
-  comes next are in [ROADMAP.md](../../ROADMAP.md).
+  comes next are in [docs/ROADMAP.md](../../docs/ROADMAP.md).
 
 **Limits**
 

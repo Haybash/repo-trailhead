@@ -106,6 +106,8 @@ A switch at the top (Overview / Details / Sources) sets how much every box shows
 
 ## Repo structure
 
+This is the layout as planned. The [repository index](REPO_INDEX.md) lists today's folders. The roadmap is [docs/ROADMAP.md](ROADMAP.md).
+
 ```
 repo-trailhead/
 ├── AGENTS.md                  development rules for agents (core of AI Guidance Toolkit), shared by Claude and Copilot
@@ -319,7 +321,7 @@ Listed only. None of these are built in the MVP.
 | Glossary | Repo-specific terms with where each is defined. | scanner |
 | More layout types | Pipeline and hub-and-spoke, added when a real repo doesn't fit "layered". | layout step |
 | Exports | Confluence and PDF. | renderer |
-| Browser end-to-end check | Grow `tools/browser_checks.py` into a full Playwright suite for rendered pages (toolkit rule R20); details in [ROADMAP.md](../ROADMAP.md). It stays a developer tool: generated maps never run Playwright. | renderer, `tools/screenshots.py` |
+| Browser end-to-end check | Grow `tools/browser_checks.py` into a full Playwright suite for rendered pages (toolkit rule R20); details in [ROADMAP.md](ROADMAP.md). It stays a developer tool: generated maps never run Playwright. | renderer, `tools/screenshots.py` |
 
 ## Risks
 

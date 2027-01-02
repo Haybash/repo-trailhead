@@ -15,6 +15,7 @@ Guardrails from [the core](.agent-rules/core.md) apply immediately. Stay within 
 
 Shared by Claude Code and GitHub Copilot. Owner: Aneez. The build plan and
 its settled decisions, D1 onward, are in [docs/PLAN.md](docs/PLAN.md); don't reopen a decision without new information.
+To find a directory, see the [repository index](docs/REPO_INDEX.md).
 Use native discovery of the root `AGENTS.md`. At startup in a subfolder,
 check that the root file is present in context. Open it explicitly if unsure.
 Before feature work or any edit, you must read [the plan](docs/PLAN.md), including for documentation and tests.
@@ -53,7 +54,7 @@ Resolve paths from the repository root. Stop and report a missing required file.
 - Humans review and own correctness. No AI disclosure or licence header
   policy applies. Commit or push only when asked. Cite the Hub task in commits.
 - Update docs and code comments with the behavior they describe. Keep the
-  orientation current when paths change.
+  repository index and orientation current when paths change.
 - Offer follow-ups to the
   Projects Hub under `repo-trailhead`.
 - Run `python3 -m unittest discover -s tests` before and after changes. Use

@@ -18,12 +18,12 @@
         {
           "path": "AGENTS.md",
           "section": "Clients and scope",
-          "sha256": "1e959df57f38a684313446a81d140f88830c0d1987192258a83b50ba7c230443"
+          "sha256": "11e8d4c29b477d89dc10409ac34c3adbd1935d8f098da0357f347f94e8c71131"
         },
         {
           "path": ".agent-rules/navigation.md",
           "section": "Orientation",
-          "sha256": "1386b17e3898076a5dc76f59c2fb4014ad7decab97a3c8dace9a99470ad099a8"
+          "sha256": "97504f56fd4bf0a8dbb747833d10729c4d7eeb3a5826abf9551dd8ade2492c77"
         },
         {
           "path": "AGENTS.md",
@@ -47,7 +47,7 @@
         {
           "path": "AGENTS.md",
           "section": "Checkout safeguards",
-          "sha256": "4c595f38f177e1182cfae34bb122a14e830443cfc69dd7d4a9ddd540ac0c02e0"
+          "sha256": "531514e54e85cabd45fe2d7e57232f8d1fe131a098ccf7799ace4b4a98384dbd"
         },
         {
           "path": "AGENTS.md",
@@ -90,7 +90,7 @@
         {
           "path": "AGENTS.md",
           "section": "Checkout safeguards",
-          "sha256": "4c595f38f177e1182cfae34bb122a14e830443cfc69dd7d4a9ddd540ac0c02e0"
+          "sha256": "531514e54e85cabd45fe2d7e57232f8d1fe131a098ccf7799ace4b4a98384dbd"
         }
       ],
       "checked_on": "2027-01-01"
@@ -138,7 +138,7 @@
         {
           "path": "AGENTS.md",
           "section": "Checkout safeguards",
-          "sha256": "4c595f38f177e1182cfae34bb122a14e830443cfc69dd7d4a9ddd540ac0c02e0"
+          "sha256": "531514e54e85cabd45fe2d7e57232f8d1fe131a098ccf7799ace4b4a98384dbd"
         },
         {
           "path": "AGENTS.md",
@@ -186,7 +186,7 @@
         {
           "path": "AGENTS.md",
           "section": "Checkout safeguards",
-          "sha256": "4c595f38f177e1182cfae34bb122a14e830443cfc69dd7d4a9ddd540ac0c02e0"
+          "sha256": "531514e54e85cabd45fe2d7e57232f8d1fe131a098ccf7799ace4b4a98384dbd"
         }
       ],
       "checked_on": "2027-01-01"
@@ -205,12 +205,12 @@
         {
           "path": ".agent-rules/navigation.md",
           "section": "Orientation",
-          "sha256": "1386b17e3898076a5dc76f59c2fb4014ad7decab97a3c8dace9a99470ad099a8"
+          "sha256": "97504f56fd4bf0a8dbb747833d10729c4d7eeb3a5826abf9551dd8ade2492c77"
         },
         {
           "path": "AGENTS.md",
           "section": "Checkout safeguards",
-          "sha256": "4c595f38f177e1182cfae34bb122a14e830443cfc69dd7d4a9ddd540ac0c02e0"
+          "sha256": "531514e54e85cabd45fe2d7e57232f8d1fe131a098ccf7799ace4b4a98384dbd"
         }
       ],
       "checked_on": "2027-01-01"
@@ -229,7 +229,7 @@
         {
           "path": "AGENTS.md",
           "section": "Checkout safeguards",
-          "sha256": "4c595f38f177e1182cfae34bb122a14e830443cfc69dd7d4a9ddd540ac0c02e0"
+          "sha256": "531514e54e85cabd45fe2d7e57232f8d1fe131a098ccf7799ace4b4a98384dbd"
         },
         {
           "path": "AGENTS.md",
@@ -253,12 +253,12 @@
         {
           "path": ".agent-rules/navigation.md",
           "section": "Orientation",
-          "sha256": "1386b17e3898076a5dc76f59c2fb4014ad7decab97a3c8dace9a99470ad099a8"
+          "sha256": "97504f56fd4bf0a8dbb747833d10729c4d7eeb3a5826abf9551dd8ade2492c77"
         },
         {
           "path": "AGENTS.md",
           "section": "Checkout safeguards",
-          "sha256": "4c595f38f177e1182cfae34bb122a14e830443cfc69dd7d4a9ddd540ac0c02e0"
+          "sha256": "531514e54e85cabd45fe2d7e57232f8d1fe131a098ccf7799ace4b4a98384dbd"
         },
         {
           "path": "AGENTS.md",
@@ -292,7 +292,7 @@
         {
           "path": "AGENTS.md",
           "section": "Checkout safeguards",
-          "sha256": "4c595f38f177e1182cfae34bb122a14e830443cfc69dd7d4a9ddd540ac0c02e0"
+          "sha256": "531514e54e85cabd45fe2d7e57232f8d1fe131a098ccf7799ace4b4a98384dbd"
         },
         {
           "path": "AGENTS.md",
@@ -321,7 +321,7 @@
         {
           "path": "AGENTS.md",
           "section": "Checkout safeguards",
-          "sha256": "4c595f38f177e1182cfae34bb122a14e830443cfc69dd7d4a9ddd540ac0c02e0"
+          "sha256": "531514e54e85cabd45fe2d7e57232f8d1fe131a098ccf7799ace4b4a98384dbd"
         },
         {
           "path": "AGENTS.md",
@@ -345,7 +345,7 @@
         {
           "path": "AGENTS.md",
           "section": "Checkout safeguards",
-          "sha256": "4c595f38f177e1182cfae34bb122a14e830443cfc69dd7d4a9ddd540ac0c02e0"
+          "sha256": "531514e54e85cabd45fe2d7e57232f8d1fe131a098ccf7799ace4b4a98384dbd"
         },
         {
           "path": "AGENTS.md",
@@ -398,7 +398,7 @@
         {
           "path": "AGENTS.md",
           "section": "Clients and scope",
-          "sha256": "1e959df57f38a684313446a81d140f88830c0d1987192258a83b50ba7c230443"
+          "sha256": "11e8d4c29b477d89dc10409ac34c3adbd1935d8f098da0357f347f94e8c71131"
         },
         {
           "path": "AGENTS.md",
@@ -422,7 +422,7 @@
         {
           "path": "AGENTS.md",
           "section": "Checkout safeguards",
-          "sha256": "4c595f38f177e1182cfae34bb122a14e830443cfc69dd7d4a9ddd540ac0c02e0"
+          "sha256": "531514e54e85cabd45fe2d7e57232f8d1fe131a098ccf7799ace4b4a98384dbd"
         },
         {
           "path": "AGENTS.md",
@@ -446,7 +446,7 @@
         {
           "path": "AGENTS.md",
           "section": "Checkout safeguards",
-          "sha256": "4c595f38f177e1182cfae34bb122a14e830443cfc69dd7d4a9ddd540ac0c02e0"
+          "sha256": "531514e54e85cabd45fe2d7e57232f8d1fe131a098ccf7799ace4b4a98384dbd"
         },
         {
           "path": "AGENTS.md",
@@ -513,12 +513,12 @@
         {
           "path": ".agent-rules/layout.md",
           "section": "Current paths",
-          "sha256": "69671d44eebe37b1ba88a37a3ad58bf9d45d73cb6542c7258099711521402c3e"
+          "sha256": "3a5a54a4b3aae1b10406b1f91adf96e051146070fe9de8460a2ac173740c3fe1"
         },
         {
           "path": ".agent-rules/navigation.md",
           "section": "Orientation",
-          "sha256": "1386b17e3898076a5dc76f59c2fb4014ad7decab97a3c8dace9a99470ad099a8"
+          "sha256": "97504f56fd4bf0a8dbb747833d10729c4d7eeb3a5826abf9551dd8ade2492c77"
         }
       ],
       "checked_on": "2027-01-01"
