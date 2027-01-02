@@ -109,8 +109,8 @@ suggest the change. Every `map.json` starts with the `note` field from the forma
     when `docs/repo-quiz/quiz.json` exists already: say the quiz is there, and follow repo-quiz's
     "Rerunning" if this run changed boxes. For versioned links, follow "Finishing versioned
     links" below even if no question changed. Only after a yes, follow the repo-quiz skill
-    (`$SKILL_DIR/../repo-quiz/SKILL.md`) from its step 1 now, then come back here. Steps 13 and
-    14 then run once, with both pages in place.
+    (`$SKILL_DIR/../repo-quiz/SKILL.md`) from its step 1 now, then come back here. Steps 13 to
+    15 then run once, with both pages in place.
 13. Offer to publish the map, and the quiz if there is one, on Pages (D25), only when the repo is
     on GitHub or GitLab and the map is under `docs/`. Run `trailhead pages REPO --check` and show
     the user its output: the files it would write, its notes and the steps left to do by hand.
@@ -135,6 +135,11 @@ suggest the change. Every `map.json` starts with the `note` field from the forma
     says there is nothing to write, skip this step. If it reports a problem (a lone marker, two
     map pictures), show it and leave the README to the user: never edit the README by hand
     for this step.
+15. Offer a rule that keeps the map current. First read "Have agents update the map" in
+    [docs/USAGE.md](../../docs/USAGE.md) (if a file tool can't open it, use `cat` with
+    `$SKILL_DIR/../..`): it has the text, where it goes and when not to offer it. Show the user
+    the file, the place and every edit. Only after a clear yes, make those edits and no others.
+    On an update, don't stop to ask: offer it in one line of your report.
 
 ## When render reports line problems
 
@@ -168,15 +173,14 @@ The map must stay true: never trade truth for tidy lines.
 
 ## Updating a map
 
-Use this when the repo has a map and the user asks to update or refresh it, or after a new
-repo-trailhead version.
+Use this also after a new repo-trailhead version.
 
 1. Run `trailhead refresh REPO` (with `--work` and `--out` if the map isn't in the default
    folders). It scans, upgrades an older format, re-draws the map and the quiz without changing
    their content, prints which version drew the map before and what changed since, and ends
    with a verdict.
 2. **Up to date:** report the versions and the re-drawn files. For versioned links, still
-   follow step 5 below to check the Pages redirect. Otherwise stop here.
+   follow step 5 below to check the Pages redirect. Otherwise follow step 15, then stop.
 3. **Boxes out of date, or new top-level parts with no box:** the content needs this skill. Do
    a rerun ("Rerunning" below) that changes only what the verdict names: rewrite the boxes it
    lists as out of date (their files changed), and place each new part: in an existing box's
@@ -186,7 +190,7 @@ repo-trailhead version.
 4. **The quiz was built from another map**, or this update changed boxes that quiz questions
    are about (their `box_id`): follow repo-quiz's "Rerunning" for those questions only.
 5. **Versioned links:** finish them as below, then follow steps 13 and 14 once. Otherwise,
-   if the README's trailhead block is out of date, follow step 14.
+   if the README's trailhead block is out of date, follow step 14. Then follow step 15.
 6. **The map can't be re-drawn as it is** (refresh stops after render's problems): this is a
    full rerun. Follow the steps from step 1.
 
