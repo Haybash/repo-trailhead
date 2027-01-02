@@ -135,11 +135,11 @@ suggest the change. Every `map.json` starts with the `note` field from the forma
     says there is nothing to write, skip this step. If it reports a problem (a lone marker, two
     map pictures), show it and leave the README to the user: never edit the README by hand
     for this step.
-15. Offer to add a rule that keeps the map current. First read [Have agents update the
-    map](../../docs/USAGE.md#have-agents-update-the-map) in `$SKILL_DIR/../../docs/USAGE.md`: it
-    has the text, where it goes and when not to offer it. Show the user the file, the place and
-    every edit. Only after a clear yes, make those edits and no others. On an update, don't
-    stop to ask: make the offer in one line of your report.
+15. Offer a rule that keeps the map current. First read "Have agents update the map" in
+    [docs/USAGE.md](../../docs/USAGE.md) (if a file tool can't open it, use `cat` with
+    `$SKILL_DIR/../..`): it has the text, where it goes and when not to offer it. Show the user
+    the file, the place and every edit. Only after a clear yes, make those edits and no others.
+    On an update, don't stop to ask: offer it in one line of your report.
 
 ## When render reports line problems
 

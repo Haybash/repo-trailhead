@@ -128,22 +128,23 @@ Where it goes:
   file reaches every agent the repo uses, the agent asks you which to use. The paths are those
   of the repo's own map.
 - If that file is generated, or a lock file holds a checksum of it or of a section, the agent
-  says so and follows the repo's own steps for changing it. A new heading outside the recorded
-  sections leaves their checksums alone.
+  says so and follows the repo's own steps for changing it. It checks the recorded checksums
+  again after the edit, since even a blank line can change one.
 - If the repo has no agent instructions, the agent shows you the text. It creates a file only if
   you ask for one.
-- If the repo squashes or rebases branches when it merges them, the rule says to update the map
-  after the merge instead of on the same branch. The map records a commit that must stay in the
-  history.
+- If the repo squashes or rebases branches when it merges them, the last two sentences of the rule
+  become: "After such a change is merged, update the map with the repo-atlas skill (from
+  repo-trailhead). If it is not merged yet or you cannot run the skill, say in your handoff that
+  the map still needs updating." The map records a commit that must stay in the history.
 
 The agent shows you every edit first and writes only after your yes. If nobody can answer, it
-puts the text in its report. It doesn't offer the rule when the instructions already have one, in
+puts the offer in its report. It doesn't offer the rule when the instructions already have one, in
 any words, or when the map won't stay in the repo (a git-ignored or temporary folder).
 
-If the file is part of a box on the map, `refresh` lists that box as out of date after the rule
-is added, until the next update. For a repo mapped before version 0.4.0, ask for an update of its
-map to get the offer, or paste the text in yourself. The rule is an instruction, not a check:
-`./trailhead refresh --check <repo>` tells you whether the map is out of date.
+If the file is new or is part of a box on the map, `refresh` lists it after the rule is added,
+until the next update. For a repo mapped before version 0.4.0, ask for an update of its map to get
+the offer, or paste the text in yourself. The rule is an instruction, not a check: `./trailhead
+refresh --check <repo>` tells you whether the map is out of date.
 
 ### What refresh does
 
