@@ -1,6 +1,20 @@
 # AI Guidance Toolkit adoption
 
-## Current adoption · 2027-01-01
+## Reconciliation with v2.18.0
+
+Under TASK-42.3 the maintainer approved checking this checkout against
+[the tagged release](https://github.com/Haybash/ai-guidance-toolkit/tree/v2.18.0)
+at `2d50824c434b1a27773fed4c835ab625119bd0e7`. The external copy matched the complete checksum inventory.
+
+[The root](../../AGENTS.md#required-on-every-task) already puts the exact
+reminder before the core read. [R16](maintenance.md#r16--effective-agent-aware-instruction-delivery)
+now requires that wording and order. The plan remains required before edits. Screenshot and line checks still apply to renderer, template and layout changes.
+
+Offline checks covered the root sections, read paths, rule text and recorded
+owners. The other 21 decisions stand. No read route changed and no live
+client checks or application assessment ran in this update.
+
+## Shared delivery with v2.17.0 · 2027-01-01
 
 The maintainer approved the shared delivery change across the five adoption PRs.
 Used the external [v2.17.0 tag](https://github.com/Haybash/ai-guidance-toolkit/tree/v2.17.0)
