@@ -2,6 +2,8 @@
 
 ## Required on every task
 
+A link never proves that a file loaded. Open it. Read adjoining files, callers and the documents that refer to the change.
+
 Before every task, you must read `.agent-rules/core.md` in full.
 Do this before planning, investigation, edits or review, even for a question or a one-line change.
 Resolve all paths from the repository root. Read consecutive ranges if a view is cut short.
@@ -41,8 +43,6 @@ Resolve paths from the repository root. Stop and report a missing required file.
 
 ## Checkout safeguards
 
-- A link never proves that a file loaded. Open it. Read adjoining files,
-  callers and the documents that refer to the change.
 - Limit supporting edits under R02 to the agreed task, its tests and affected
   documentation. Other files, renames and tools require a proposal and explicit
   approval. Never create Projects Hub tasks without approval.
