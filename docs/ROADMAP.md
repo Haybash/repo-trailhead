@@ -1,11 +1,11 @@
 # Roadmap
 
 Future tools and features, listed only. None of these are built in the MVP, which is the
-`repo-atlas` skill ([docs/PLAN.md](docs/PLAN.md)).
+`repo-atlas` skill ([docs/PLAN.md](PLAN.md)).
 
 | Tool or feature | Idea | Reuses |
 |---|---|---|
-| repo-quiz | A quiz page that teaches a repo's structure, built from its atlas. Planned in [docs/QUIZ-PLAN.md](docs/QUIZ-PLAN.md). | scanner, `map.json`, `map.svg` |
+| repo-quiz | A quiz page that teaches a repo's structure, built from its atlas. Planned in [docs/QUIZ-PLAN.md](QUIZ-PLAN.md). | scanner, `map.json`, `map.svg` |
 | Independent reviewer | Runs after `check_map.py` passes and before rendering. A script sends `facts.json` and `map.json` to a different model family through the Codex command line, and gets back a list of problems. It checks for missing parts, edges the facts don't support, and names a newcomer wouldn't recognise. One variant reads only the map, answers questions about the repo, then checks those answers against the facts. If Codex isn't available, a fresh Claude subagent does the review instead, and the result is labelled as weaker. The agent makes one round of fixes, and anything still disputed goes to the owner. Before building it, the owner must approve sending file paths and doc headings to OpenAI. Decide after M6 whether the private repo's map's grouping needs it. | `facts.json`, `map.json`, quiz machinery |
 | Reading path | A suggested order for reading the repo's docs, starting from the map. | `map.json`, doc link graph |
 | Glossary | Repo-specific terms with where each is defined. | scanner |
@@ -17,9 +17,6 @@ Future tools and features, listed only. None of these are built in the MVP, whic
 
 ## Housekeeping
 
-- **Close this repo's map's doc gaps.** `check` notes 6 boxes no doc covers (command, checks,
-  layout, line-checks, renderer, template). Link their files from the [orientation](.agent-rules/navigation.md#orientation)
-  instead of naming them in backticks, then rerun `/repo-atlas` here.
 - **One home for the roadmap.** `docs/PLAN.md` keeps a copy of this file's table; replace it
   with a link here.
 

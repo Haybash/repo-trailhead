@@ -2,9 +2,22 @@
 
 ## Current paths
 
-Keep the [root roadmap](../ROADMAP.md) and [orientation](navigation.md#orientation)
-until TASK-42.2 reviews the roadmap move and directory index. No layout
-migration was approved as part of guidance adoption.
+The [repository index](../docs/REPO_INDEX.md) lists the folders, and
+[docs/ROADMAP.md](../docs/ROADMAP.md) holds the roadmap. Update the index in the
+same change that adds, moves, renames, removes or repurposes a folder. The
+[index test](../tests/test_repo_index.py) checks its links and coverage, and
+that the roadmap is only in `docs/`. Check by hand that each description is
+still true. Single files and commands are in the
+[orientation](navigation.md#orientation).
+
+Folder changes can also leave the [visual map](../docs/repo-atlas/map.html) and
+[quiz](../docs/repo-quiz/quiz.html) out of date. Never edit either by hand.
+After committing a folder change, update the map on the same branch with the
+repo-atlas skill. It also says which quiz questions to update. If the change is
+not committed yet or you cannot run the skill, say in your handoff that the map
+still needs updating.
+
+GitHub Pages publishes `docs/`, so every file there is public on the site too.
 
 ## Placement
 

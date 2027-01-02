@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Browser checks of rendered map pages, for people building the tool: the first step of the
-end-to-end suite (ROADMAP.md).
+end-to-end suite (docs/ROADMAP.md).
 
 It renders a few fixture maps and opens them in Chromium through Playwright. Every problem
 tools/screenshots.py reports (console errors, outside requests, text that overflows a box, a

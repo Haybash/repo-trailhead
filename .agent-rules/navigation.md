@@ -2,15 +2,18 @@
 
 ## Orientation
 
-- `shared/`: code every tool uses. `shared/scan/scan.py` collects facts about a target repo;
-  `shared/schema/` holds the `facts.json`, `map.json` and `quiz.json` formats.
-- `skills/repo-atlas/`: the map skill. `SKILL.md` (agent steps), `scripts/` (check, layout,
-  line checks, render, `pages_setup.py` for `trailhead pages`, `readme_block.py` for `trailhead
-  readme`) and `template/` (the page look).
+The [repository index](../docs/REPO_INDEX.md) lists what each folder holds. This page covers
+single files, commands and how the parts connect.
+
+- **Shared code.** Every tool uses it. `shared/scan/scan.py` collects facts about a target repo;
+  `shared/schema/` has one file each for the `facts.json`, `map.json` and `quiz.json` formats.
+- **Map skill.** `skills/repo-atlas/SKILL.md` has the agent steps. Its `scripts/` check, lay out
+  and render the map, with `pages_setup.py` for `trailhead pages` and `readme_block.py` for
+  `trailhead readme`. Its `template/` sets the page look.
   `scripts/line_checks.py` holds the line rules' measures and limits, which `trailhead render`
   runs on every map.
-- `skills/repo-quiz/`: the quiz skill (plan: [docs/QUIZ-PLAN.md](../docs/QUIZ-PLAN.md)). `SKILL.md`
-  (agent steps). `scripts/check_quiz.py` checks a `quiz.json` bank; its format is
+- **Quiz skill.** `skills/repo-quiz/SKILL.md` has the agent steps (plan:
+  [docs/QUIZ-PLAN.md](../docs/QUIZ-PLAN.md)). `scripts/check_quiz.py` checks a `quiz.json` bank; its format is
   `shared/schema/quiz.schema.md`. `scripts/render_quiz.py` and `template/` make `quiz.html`,
   which loads the atlas's `map.css` and shows its `map.svg`.
 - `trailhead`: the command for the scripted steps (`scan`, `check`, `render`, `upgrade`,

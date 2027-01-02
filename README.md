@@ -64,7 +64,8 @@ In the mapped repo:
 | [AGENTS.md](AGENTS.md) | Rules for agents and people working on this repo |
 | [docs/PLAN.md](docs/PLAN.md), [docs/QUIZ-PLAN.md](docs/QUIZ-PLAN.md) | The build plans and their settled decisions |
 | [docs/DESIGN.md](docs/DESIGN.md) | The page's look and the line rules |
-| [ROADMAP.md](ROADMAP.md) | Future tools and known issues |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Future tools and known issues |
+| [docs/REPO_INDEX.md](docs/REPO_INDEX.md) | What each folder holds |
 
 Status: public beta. It works today, but commands and file formats may still change before 1.0.
 The current version is in [VERSION](VERSION).
