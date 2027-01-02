@@ -17,9 +17,6 @@ Future tools and features, listed only. None of these are built in the MVP, whic
 
 ## Housekeeping
 
-- **Close this repo's map's doc gaps.** `check` notes 6 boxes no doc covers (command, checks,
-  layout, line-checks, renderer, template). Link their files from the [orientation](../.agent-rules/navigation.md#orientation)
-  instead of naming them in backticks, then rerun `/repo-atlas` here.
 - **One home for the roadmap.** `docs/PLAN.md` keeps a copy of this file's table; replace it
   with a link here.
 

@@ -15,6 +15,10 @@ covered. A reviewer still judges the descriptions and depth. This repository
 has no CI. GitHub could require a check here because the repository is public.
 The maintainer chose local checks only, which is the recorded exception.
 
+The maintainer also asked how these files stay current. The
+[layout page](../layout.md#current-paths) now tells agents to update the visual map
+and quiz after a folder change too. Nothing tests that.
+
 ## Reconciliation with v2.18.0
 
 Under TASK-42.3 the maintainer approved checking this checkout against

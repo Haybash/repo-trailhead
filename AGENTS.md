@@ -54,7 +54,8 @@ Resolve paths from the repository root. Stop and report a missing required file.
 - Humans review and own correctness. No AI disclosure or licence header
   policy applies. Commit or push only when asked. Cite the Hub task in commits.
 - Update docs and code comments with the behavior they describe. Keep the
-  repository index and orientation current when paths change.
+  repository index, orientation and visual map current when paths change
+  ([steps](.agent-rules/layout.md#current-paths)).
 - Offer follow-ups to the
   Projects Hub under `repo-trailhead`.
 - Run `python3 -m unittest discover -s tests` before and after changes. Use
