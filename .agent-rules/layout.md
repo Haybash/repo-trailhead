@@ -13,8 +13,9 @@ still true. Single files and commands are in the
 Folder changes can also leave the [visual map](../docs/repo-atlas/map.html) and
 [quiz](../docs/repo-quiz/quiz.html) out of date. Never edit either by hand.
 After committing a folder change, update the map on the same branch with the
-repo-atlas skill. It also says which quiz questions to update. If you cannot
-run it, say in your handoff that the map still needs updating.
+repo-atlas skill. It also says which quiz questions to update. If the change is
+not committed yet or you cannot run the skill, say in your handoff that the map
+still needs updating.
 
 GitHub Pages publishes `docs/`, so every file there is public on the site too.
 
