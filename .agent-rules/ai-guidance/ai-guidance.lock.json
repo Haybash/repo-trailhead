@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "kit_id": "ai-guidance-toolkit",
-  "release": "2.17.0",
-  "checksums_sha256": "d38c03523a37fb5f58fe689f797c4c5778209d67767b13e8c90b4b29662d1f50",
+  "release": "2.18.0",
+  "checksums_sha256": "2669313af436e17b2544a70d4408d7b45c9cae47711b9b9611e305c343ac121c",
   "rules": {
     "R01": {
       "revision": 1,
@@ -375,15 +375,15 @@
       "checked_on": "2027-01-01"
     },
     "R16": {
-      "revision": 6,
-      "source_sha256": "342b98d64bbb9a9ffcd1674a77795bc9f4eb3f9becaf6a4ec1f90df9ae340641",
+      "revision": 7,
+      "source_sha256": "72fed5f9accdfba5cdbfc47c1ca3561db5424ab7b457dc0a36aec298a5ecf549",
       "disposition": "adapted",
       "layer": "file-scoped",
       "owners": [
         {
           "path": ".agent-rules/ai-guidance/maintenance.md",
           "section": "R16 — Effective, agent-aware instruction delivery",
-          "sha256": "342b98d64bbb9a9ffcd1674a77795bc9f4eb3f9becaf6a4ec1f90df9ae340641"
+          "sha256": "72fed5f9accdfba5cdbfc47c1ca3561db5424ab7b457dc0a36aec298a5ecf549"
         },
         {
           "path": "AGENTS.md",
@@ -393,7 +393,7 @@
         {
           "path": ".agent-rules/ai-guidance/maintenance.md",
           "section": "Local maintenance",
-          "sha256": "61b3aff35ae8780b8cf694516a6d571c6efc16bd64f7f80399342aec6f8a4a45"
+          "sha256": "bc9db617c64460fe58803223594791eda74519d0b75a2490ba2f0410a1c4e90f"
         },
         {
           "path": "AGENTS.md",

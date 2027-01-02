@@ -22,8 +22,14 @@ shared rules for every task in `.agent-rules/core.md`. Give them one owner.
 Keep scope, test integrity, validation, reporting, safety and documentation
 ownership mandatory for every task.
 
-Near the top of root `AGENTS.md`, under `## Required on every task`, write:
+Near the top of root `AGENTS.md`, before guidance links, begin
+`## Required on every task` with these two lines verbatim, in order.
+Use a separate paragraph for each.
+
+“A link never proves that a file loaded. Open it. Read adjoining files, callers and the documents that refer to the change.”
+
 “Before every task, you must read `.agent-rules/core.md` in full.”
+
 Require this before planning, investigation, edits or review, even for a
 question or a one-line change. Stop and report missing or unreadable required
 guidance. A link, a client import or the existence of a file is not evidence
