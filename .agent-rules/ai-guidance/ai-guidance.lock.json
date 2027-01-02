@@ -27,13 +27,8 @@
         },
         {
           "path": "AGENTS.md",
-          "section": "Checkout safeguards",
-          "sha256": "93ba8b5b335be5fd2c80fe4b08ee949fdad6e593745347e043f0b19870077f6a"
-        },
-        {
-          "path": "AGENTS.md",
           "section": "Required on every task",
-          "sha256": "a74b454ca9c8445d1e81af1725688c7dc49e151a65d88ede83399fbcace478f8"
+          "sha256": "a131009cef9a9e16c83aacf438baad809243b8eafdc69c4a28ecee8fa3078bd8"
         }
       ],
       "checked_on": "2027-01-01"
@@ -52,12 +47,12 @@
         {
           "path": "AGENTS.md",
           "section": "Checkout safeguards",
-          "sha256": "93ba8b5b335be5fd2c80fe4b08ee949fdad6e593745347e043f0b19870077f6a"
+          "sha256": "4c595f38f177e1182cfae34bb122a14e830443cfc69dd7d4a9ddd540ac0c02e0"
         },
         {
           "path": "AGENTS.md",
           "section": "Required on every task",
-          "sha256": "a74b454ca9c8445d1e81af1725688c7dc49e151a65d88ede83399fbcace478f8"
+          "sha256": "a131009cef9a9e16c83aacf438baad809243b8eafdc69c4a28ecee8fa3078bd8"
         }
       ],
       "checked_on": "2027-01-01"
@@ -95,7 +90,7 @@
         {
           "path": "AGENTS.md",
           "section": "Checkout safeguards",
-          "sha256": "93ba8b5b335be5fd2c80fe4b08ee949fdad6e593745347e043f0b19870077f6a"
+          "sha256": "4c595f38f177e1182cfae34bb122a14e830443cfc69dd7d4a9ddd540ac0c02e0"
         }
       ],
       "checked_on": "2027-01-01"
@@ -143,7 +138,7 @@
         {
           "path": "AGENTS.md",
           "section": "Checkout safeguards",
-          "sha256": "93ba8b5b335be5fd2c80fe4b08ee949fdad6e593745347e043f0b19870077f6a"
+          "sha256": "4c595f38f177e1182cfae34bb122a14e830443cfc69dd7d4a9ddd540ac0c02e0"
         },
         {
           "path": "AGENTS.md",
@@ -191,7 +186,7 @@
         {
           "path": "AGENTS.md",
           "section": "Checkout safeguards",
-          "sha256": "93ba8b5b335be5fd2c80fe4b08ee949fdad6e593745347e043f0b19870077f6a"
+          "sha256": "4c595f38f177e1182cfae34bb122a14e830443cfc69dd7d4a9ddd540ac0c02e0"
         }
       ],
       "checked_on": "2027-01-01"
@@ -215,7 +210,7 @@
         {
           "path": "AGENTS.md",
           "section": "Checkout safeguards",
-          "sha256": "93ba8b5b335be5fd2c80fe4b08ee949fdad6e593745347e043f0b19870077f6a"
+          "sha256": "4c595f38f177e1182cfae34bb122a14e830443cfc69dd7d4a9ddd540ac0c02e0"
         }
       ],
       "checked_on": "2027-01-01"
@@ -234,12 +229,12 @@
         {
           "path": "AGENTS.md",
           "section": "Checkout safeguards",
-          "sha256": "93ba8b5b335be5fd2c80fe4b08ee949fdad6e593745347e043f0b19870077f6a"
+          "sha256": "4c595f38f177e1182cfae34bb122a14e830443cfc69dd7d4a9ddd540ac0c02e0"
         },
         {
           "path": "AGENTS.md",
           "section": "Required on every task",
-          "sha256": "a74b454ca9c8445d1e81af1725688c7dc49e151a65d88ede83399fbcace478f8"
+          "sha256": "a131009cef9a9e16c83aacf438baad809243b8eafdc69c4a28ecee8fa3078bd8"
         }
       ],
       "checked_on": "2027-01-01"
@@ -263,7 +258,7 @@
         {
           "path": "AGENTS.md",
           "section": "Checkout safeguards",
-          "sha256": "93ba8b5b335be5fd2c80fe4b08ee949fdad6e593745347e043f0b19870077f6a"
+          "sha256": "4c595f38f177e1182cfae34bb122a14e830443cfc69dd7d4a9ddd540ac0c02e0"
         },
         {
           "path": "AGENTS.md",
@@ -273,7 +268,7 @@
         {
           "path": "AGENTS.md",
           "section": "Required on every task",
-          "sha256": "a74b454ca9c8445d1e81af1725688c7dc49e151a65d88ede83399fbcace478f8"
+          "sha256": "a131009cef9a9e16c83aacf438baad809243b8eafdc69c4a28ecee8fa3078bd8"
         },
         {
           "path": ".agent-rules/browser.md",
@@ -297,7 +292,7 @@
         {
           "path": "AGENTS.md",
           "section": "Checkout safeguards",
-          "sha256": "93ba8b5b335be5fd2c80fe4b08ee949fdad6e593745347e043f0b19870077f6a"
+          "sha256": "4c595f38f177e1182cfae34bb122a14e830443cfc69dd7d4a9ddd540ac0c02e0"
         },
         {
           "path": "AGENTS.md",
@@ -307,7 +302,7 @@
         {
           "path": "AGENTS.md",
           "section": "Required on every task",
-          "sha256": "a74b454ca9c8445d1e81af1725688c7dc49e151a65d88ede83399fbcace478f8"
+          "sha256": "a131009cef9a9e16c83aacf438baad809243b8eafdc69c4a28ecee8fa3078bd8"
         }
       ],
       "checked_on": "2027-01-01"
@@ -326,12 +321,12 @@
         {
           "path": "AGENTS.md",
           "section": "Checkout safeguards",
-          "sha256": "93ba8b5b335be5fd2c80fe4b08ee949fdad6e593745347e043f0b19870077f6a"
+          "sha256": "4c595f38f177e1182cfae34bb122a14e830443cfc69dd7d4a9ddd540ac0c02e0"
         },
         {
           "path": "AGENTS.md",
           "section": "Required on every task",
-          "sha256": "a74b454ca9c8445d1e81af1725688c7dc49e151a65d88ede83399fbcace478f8"
+          "sha256": "a131009cef9a9e16c83aacf438baad809243b8eafdc69c4a28ecee8fa3078bd8"
         }
       ],
       "checked_on": "2027-01-01"
@@ -350,12 +345,12 @@
         {
           "path": "AGENTS.md",
           "section": "Checkout safeguards",
-          "sha256": "93ba8b5b335be5fd2c80fe4b08ee949fdad6e593745347e043f0b19870077f6a"
+          "sha256": "4c595f38f177e1182cfae34bb122a14e830443cfc69dd7d4a9ddd540ac0c02e0"
         },
         {
           "path": "AGENTS.md",
           "section": "Required on every task",
-          "sha256": "a74b454ca9c8445d1e81af1725688c7dc49e151a65d88ede83399fbcace478f8"
+          "sha256": "a131009cef9a9e16c83aacf438baad809243b8eafdc69c4a28ecee8fa3078bd8"
         }
       ],
       "checked_on": "2027-01-01"
@@ -408,7 +403,7 @@
         {
           "path": "AGENTS.md",
           "section": "Required on every task",
-          "sha256": "a74b454ca9c8445d1e81af1725688c7dc49e151a65d88ede83399fbcace478f8"
+          "sha256": "a131009cef9a9e16c83aacf438baad809243b8eafdc69c4a28ecee8fa3078bd8"
         }
       ],
       "checked_on": "2027-01-01"
@@ -427,12 +422,12 @@
         {
           "path": "AGENTS.md",
           "section": "Checkout safeguards",
-          "sha256": "93ba8b5b335be5fd2c80fe4b08ee949fdad6e593745347e043f0b19870077f6a"
+          "sha256": "4c595f38f177e1182cfae34bb122a14e830443cfc69dd7d4a9ddd540ac0c02e0"
         },
         {
           "path": "AGENTS.md",
           "section": "Required on every task",
-          "sha256": "a74b454ca9c8445d1e81af1725688c7dc49e151a65d88ede83399fbcace478f8"
+          "sha256": "a131009cef9a9e16c83aacf438baad809243b8eafdc69c4a28ecee8fa3078bd8"
         }
       ],
       "checked_on": "2027-01-01"
@@ -451,12 +446,12 @@
         {
           "path": "AGENTS.md",
           "section": "Checkout safeguards",
-          "sha256": "93ba8b5b335be5fd2c80fe4b08ee949fdad6e593745347e043f0b19870077f6a"
+          "sha256": "4c595f38f177e1182cfae34bb122a14e830443cfc69dd7d4a9ddd540ac0c02e0"
         },
         {
           "path": "AGENTS.md",
           "section": "Required on every task",
-          "sha256": "a74b454ca9c8445d1e81af1725688c7dc49e151a65d88ede83399fbcace478f8"
+          "sha256": "a131009cef9a9e16c83aacf438baad809243b8eafdc69c4a28ecee8fa3078bd8"
         }
       ],
       "checked_on": "2027-01-01"
