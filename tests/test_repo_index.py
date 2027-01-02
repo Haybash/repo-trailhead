@@ -16,11 +16,21 @@ INDEX = "docs/REPO_INDEX.md"
 ROADMAP = "docs/ROADMAP.md"
 
 
+def visible(text: str) -> str:
+    """Return the text without HTML comments and code blocks, where a reader sees no table or link."""
+    return re.sub(r"(?ms)<!--.*?-->|^ *(```|~~~).*?^ *\1", "", text)
+
+
 def local_links(text: str) -> list[str]:
-    """Return the local Markdown link targets a reader can click, without anchors. Comments and code don't count."""
-    visible = re.sub(r"(?s)<!--.*?-->|```.*?```|`[^`\n]*`", "", text)
-    targets = re.findall(r"(?<!!)\[[^]]*\]\(([^)\s]+)\)", visible)
+    """Return the local Markdown link targets a reader can click, without titles and anchors."""
+    prose = re.sub(r"`[^`\n]*`", "code", visible(text))
+    targets = re.findall(r'(?<!!)\[[^]]+\]\(([^)\s]+)(?: +"[^"]*")?\)', prose)
     return [os.path.normpath(unquote(target.partition("#")[0])) for target in targets if ":" not in target]
+
+
+def table_cells(line: str) -> list[str]:
+    """Return the cells of a table row that starts and ends with a pipe."""
+    return [cell.strip() for cell in line.split("|")][1:-1]
 
 
 def index_problems(root: Path, files: list[str]) -> list[str]:
@@ -36,17 +46,17 @@ def index_problems(root: Path, files: list[str]) -> list[str]:
         problems.append("a second roadmap in the root")
     folders = {parent for name in files for parent in Path(name).parents}
     listed, text = set(), []
-    for block in re.split(r"\n\s*\n", (root / INDEX).read_text(encoding="utf-8")):
+    for block in re.split(r"\n\s*\n", visible((root / INDEX).read_text(encoding="utf-8"))):
         lines = [line.strip() for line in block.strip().splitlines()]
         if not lines or not lines[0].startswith("|"):
             text.append(block)
             continue
-        if lines[0] != "| Group | Directory | Contents |" or \
+        if table_cells(lines[0]) != ["Group", "Directory", "Contents"] or \
                 not re.fullmatch(r"\|( *:?-+:? *\|){3}", "".join(lines[1:2])):
             problems.append("table needs Group, Directory and Contents headings: " + lines[0])
         for row in lines[2:]:
-            cells = [cell.strip() for cell in row.strip("|").split("|")]
-            name = len(cells) == 3 and all(cells) and re.fullmatch(r"\[`([^`]+/)`\]\([^)\s]+\)", cells[1])
+            cells = table_cells(row)
+            name = len(cells) == 3 and all(cells) and re.fullmatch(r"\[`([^`]+/)`\]\([^)]+\)", cells[1])
             if not name:
                 problems.append("row needs a group, one folder link and contents: " + row)
                 continue
@@ -84,9 +94,15 @@ class RepoIndexTest(unittest.TestCase):
             ("other AGENTS.md link", {"AGENTS.md": "[map](docs/MAP.md)\n"}, files,
              [f"AGENTS.md does not link to {INDEX}"]),
             ("hidden link", {"AGENTS.md": f"<!-- {link} -->\n"}, files, [f"AGENTS.md does not link to {INDEX}"]),
-            ("same link written another way", {"README.md": f"[Index](./{INDEX}#folders)\n"}, files, []),
+            ("link in a code block", {"AGENTS.md": f"~~~\n{link}~~~\n"}, files,
+             [f"AGENTS.md does not link to {INDEX}"]),
+            ("link without words", {"AGENTS.md": f"[]({INDEX})\n"}, files, [f"AGENTS.md does not link to {INDEX}"]),
+            ("same link written another way", {"README.md": f'[Index](./{INDEX}#folders "Folders")\n'}, files, []),
             ("no roadmap", {}, [name for name in files if name != ROADMAP], [f"missing {ROADMAP}"]),
             ("two roadmaps", {}, files + ["ROADMAP.md"], ["a second roadmap in the root"]),
+            ("hidden index", {INDEX: f"<!--\n\n{good}\n-->\n"}, files,
+             ["misses ./", "misses docs/", "misses src/app/"]),
+            ("padded headings", {INDEX: good.replace("| Directory |", "| Directory  |")}, files, []),
             ("nested folder without a row", {INDEX: head + root_row + docs_row}, files, ["misses src/app/"]),
             ("root files without a row", {INDEX: head + docs_row + source_row}, files, ["misses ./"]),
             ("new folder", {}, files + ["tools/run.py"], ["misses tools/"]),
@@ -103,6 +119,8 @@ class RepoIndexTest(unittest.TestCase):
              ["row needs a group, one folder link and contents: | | [`src/app/`](../src/app/) | App |"]),
             ("row without contents", {INDEX: good + "| Source | [`src/app/`](../src/app/) |  |\n"}, files,
              ["row needs a group, one folder link and contents: | Source | [`src/app/`](../src/app/) |  |"]),
+            ("row with a fourth cell", {INDEX: good + "|| Source | [`src/app/`](../src/app/) | App |\n"}, files,
+             ["row needs a group, one folder link and contents: || Source | [`src/app/`](../src/app/) | App |"]),
             ("broken line under the headings", {INDEX: good.replace("|---|---|---|", "|broken|")}, files,
              ["table needs Group, Directory and Contents headings: | Group | Directory | Contents |"]),
             ("broken link in the contents", {INDEX: good.replace("| Guides |\n", "| [Guide](gone.md) |\n")}, files,
