@@ -135,10 +135,11 @@ suggest the change. Every `map.json` starts with the `note` field from the forma
     says there is nothing to write, skip this step. If it reports a problem (a lone marker, two
     map pictures), show it and leave the README to the user: never edit the README by hand
     for this step.
-15. Offer the rule in [Have agents update the
-    map](../../docs/USAGE.md#have-agents-update-the-map), unless the repo's agent instructions
-    already have one or the map won't stay in the repo. Show the user the file, the place and the
-    text. Only after a clear yes, add it and change nothing else.
+15. Offer to add a rule that keeps the map current. First read [Have agents update the
+    map](../../docs/USAGE.md#have-agents-update-the-map) in `$SKILL_DIR/../../docs/USAGE.md`: it
+    has the text, where it goes and when not to offer it. Show the user the file, the place and
+    every edit. Only after a clear yes, make those edits and no others. On an update, don't
+    stop to ask: make the offer in one line of your report.
 
 ## When render reports line problems
 
@@ -172,15 +173,14 @@ The map must stay true: never trade truth for tidy lines.
 
 ## Updating a map
 
-Use this when the repo has a map and the user asks to update or refresh it, or after a new
-repo-trailhead version.
+Use this also after a new repo-trailhead version.
 
 1. Run `trailhead refresh REPO` (with `--work` and `--out` if the map isn't in the default
    folders). It scans, upgrades an older format, re-draws the map and the quiz without changing
    their content, prints which version drew the map before and what changed since, and ends
    with a verdict.
 2. **Up to date:** report the versions and the re-drawn files. For versioned links, still
-   follow step 5 below to check the Pages redirect. Otherwise stop here.
+   follow step 5 below to check the Pages redirect. Otherwise follow step 15, then stop.
 3. **Boxes out of date, or new top-level parts with no box:** the content needs this skill. Do
    a rerun ("Rerunning" below) that changes only what the verdict names: rewrite the boxes it
    lists as out of date (their files changed), and place each new part: in an existing box's

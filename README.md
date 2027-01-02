@@ -37,8 +37,8 @@ ask your agent:
 
 At the end, the agent offers a quiz, a Pages site, links at the top of that repo's README and a
 rule that tells agents to keep the map current, each only after your yes. Later, "update the map
-of this repo" updates them. The full steps, including Copilot, updates and the commands that run
-without AI, are in [docs/USAGE.md](docs/USAGE.md).
+of this repo" updates the map and the quiz. The full steps, including Copilot, updates and the
+commands that run without AI, are in [docs/USAGE.md](docs/USAGE.md).
 
 ## What it writes
 
@@ -52,6 +52,7 @@ In the mapped repo:
 | `docs/repo-quiz/quiz.html` | The quiz page. One file, works offline; loads the map's `map.css`. | Yes |
 | `docs/repo-quiz/quiz.json` | The question bank. | Yes |
 | `README.md` | Links to the map and the quiz at the top, if you said yes. | Yes |
+| `AGENTS.md` or similar | The rule to update the map after a folder change, if you said yes. | Yes |
 | `.trailhead/` | Working files (`facts.json`, `layout.json`, and `previous.json` on a rerun). | No: add it to `.gitignore` |
 
 ## Docs

@@ -115,24 +115,35 @@ A map goes out of date when folders are added, moved or removed, and nothing rem
 that did it. So the repo-atlas skill offers to add this rule to the mapped repo's own agent
 instructions, such as `AGENTS.md`:
 
-> Folder changes can leave the visual map (`docs/repo-atlas/map.html`), and any quiz made from
-> it, out of date. Never edit either by hand. After committing a folder change, update the map on
-> the same branch with the repo-atlas skill. If the change is not committed yet or you cannot run
-> the skill, say in your handoff that the map still needs updating.
+> Adding, moving, renaming or removing a folder can leave the visual map
+> (`docs/repo-atlas/map.html`), and any quiz made from it, out of date. Never edit either by
+> hand. After committing such a change, update the map on the same branch with the repo-atlas
+> skill (from repo-trailhead). If the change is not committed yet or you cannot run the skill,
+> say in your handoff that the map still needs updating.
 
 Where it goes:
 
 - In the file agents read before they change folders: the one the repo's instructions name for
-  that, else `AGENTS.md`, else `CLAUDE.md`. The paths are those of the repo's own map.
-- If that file is generated, or the repo keeps a checksum of it, the agent says so and follows
-  the repo's own steps for changing it.
+  that, else `AGENTS.md`, else `CLAUDE.md` or `.github/copilot-instructions.md`. If no single
+  file reaches every agent the repo uses, the agent asks you which to use. The paths are those
+  of the repo's own map.
+- If that file is generated, or a lock file holds a checksum of it or of a section, the agent
+  says so and follows the repo's own steps for changing it. A new heading outside the recorded
+  sections leaves their checksums alone.
 - If the repo has no agent instructions, the agent shows you the text. It creates a file only if
   you ask for one.
+- If the repo squashes or rebases branches when it merges them, the rule says to update the map
+  after the merge instead of on the same branch. The map records a commit that must stay in the
+  history.
 
-The agent shows you the file, the place and the text, and writes only after your yes. It doesn't
-offer a rule the instructions already have. For a repo mapped before version 0.4.0, ask for an
-update of its map to get the offer, or paste the text in yourself. The rule is an instruction,
-not a check: `./trailhead refresh --check <repo>` tells you whether the map is out of date.
+The agent shows you every edit first and writes only after your yes. If nobody can answer, it
+puts the text in its report. It doesn't offer the rule when the instructions already have one, in
+any words, or when the map won't stay in the repo (a git-ignored or temporary folder).
+
+If the file is part of a box on the map, `refresh` lists that box as out of date after the rule
+is added, until the next update. For a repo mapped before version 0.4.0, ask for an update of its
+map to get the offer, or paste the text in yourself. The rule is an instruction, not a check:
+`./trailhead refresh --check <repo>` tells you whether the map is out of date.
 
 ### What refresh does
 
